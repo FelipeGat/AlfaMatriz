@@ -1,0 +1,70 @@
+OK  pkce_obrigatorio — recusado_no_inicio
+OK  callback_nao_registrado_recusado — status 400
+OK  senha_errada_sem_codigo — senha_recusada
+OK  otp_errado_sem_codigo — otp_recusado
+OK  outra_conta_negada_no_idp — negado (senha correta, sem o papel)
+OK  sem_mfa_exige_cadastro — parou em cadastrar_totp: precisa cadastrar o MFA (senha correta, papel presente)
+OK  sem_mfa_nao_obtem_acesso_sem_concluir — código inválido e nova ida ao /auth com a mesma sessão não emitem código
+OK  outros_clientes_nao_alterados — cliente de controle sem o fluxo dedicado: codigo
+OK  direct_grant_desligado — HTTP 400: senha direta não contorna o MFA
+OK  login_autorizado_com_mfa_emite_codigo — codigo
+OK  iss_na_resposta_de_autorizacao — iss do callback igual ao issuer
+OK  troca_de_codigo_com_pkce — HTTP 200
+OK  codigo_reutilizado_recusado — HTTP 400
+OK  reuso_de_codigo_revoga_o_que_foi_emitido — o token trocado antes passa a inativo (RFC 6749 §4.1.2), visto pela introspecção do Keycloak
+OK  token_tem_sub_do_usuario — mapper de sub presente
+OK  aud_fixada_pelo_mapper — aud contém o resource do adaptador
+OK  escopos_pedidos_no_token — os dois escopos de leitura
+OK  iss_do_token — issuer do IdP
+OK  token_dura_no_maximo_900s — 900s
+OK  pkce_errado_recusado — HTTP 400
+OK  refresh_rotaciona — novo refresh token emitido
+OK  refresh_antigo_recusado — HTTP 400
+OK  reuso_revoga_a_familia — HTTP 400: o refresh vigente também caiu
+OK  sessao_nova_para_o_adaptador — codigo
+OK  nao_inicia_sem_configuracao — saída 1
+OK  nao_inicia_issuer_http — saída 1
+OK  nao_inicia_idp_indisponivel — saída 1
+OK  nao_inicia_bearer_interno_ausente — saída 1
+OK  adaptador_inicia_com_idp_real — iniciar.mjs: metadata e issuer conferidos por HTTPS com certificado validado
+OK  metadata_separa_resource_e_issuer — resource do adaptador; issuer do IdP
+OK  sem_token_401_com_desafio — HTTP 401
+OK  assinatura_invalida_401 — HTTP 401
+OK  tools_list_com_token — 4 ferramentas somente leitura
+  admin GET /realms/cockpit/events?type=INTROSPECT_TOKEN&max=1000
+  admin GET /realms/cockpit/events?type=INTROSPECT_TOKEN&max=1000
+OK  consulta_completa_nas_duas_fontes — HTTP 200
+OK  bearer_interno_correto_nas_apis — 2 GET internos com o Bearer da própria fonte
+OK  uma_introspeccao_para_validar_e_uma_por_get_interno — 3 evento(s) para 2 GET internos
+OK  cada_get_interno_precedido_de_introspeccao — o k-ésimo GET só ocorre depois de k+1 introspecções (relógio do Keycloak × do laboratório, mesmo host)
+OK  financeiro_declarado_indisponivel — sem total zero
+OK  nenhum_caminho_financeiro_consultado — só rotas catalogadas
+OK  token_reduzido_so_matriz — escopo do gestor ausente no token
+OK  escopo_unico_gera_resultado_parcial — matriz consultada; gestor sem_escopo
+OK  fonte_sem_escopo_nao_e_consultada — zero GET ao gestor
+OK  nenhum_escopo_recusa_com_desafio_mcp — isError + _meta["mcp/www_authenticate"], zero GET interno
+OK  outro_sub_do_mesmo_issuer_403 — HTTP 403
+OK  audiencia_errada_recusada — HTTP 401
+OK  bloqueio_local_recusa_sem_consulta — par bloqueado e arquivo corrompido (falha fechada)
+OK  bloqueio_lido_a_cada_chamada — sem cache local
+OK  antes_da_revogacao_responde — HTTP 200
+  admin POST /realms/cockpit/users/:id/logout
+OK  revogacao_dentro_de_30s — recusado após 147 ms
+OK  revogada_sem_consulta_interna — nenhum GET interno após o logout
+OK  jwt_segue_valido_pela_assinatura — por isso a introspecção a cada chamada é obrigatória
+OK  refresh_da_mesma_sessao_tambem_revogado — HTTP 401
+OK  transporte_ok_com_ca_local_e_ip_global — TLS validado pela CA do laboratório
+OK  dns_misto_recusado — A global + A privado
+OK  ipv6_privado_recusado — fd00::/8
+OK  ipv6_documentacao_recusado — 2001:db8::/32
+OK  uma_resolucao_por_requisicao_e_ip_fixado — 1 consulta(s) A durante a conexão
+OK  rebinding_para_ip_privado_recusado — segunda resolução devolveu 10.x
+OK  certificado_com_nome_errado_recusado — SAN não cobre o host
+OK  ca_desconhecida_recusada — cadeia fora da CA do laboratório
+OK  destino_ip_literal_recusado_na_configuracao
+OK  destino_porta_explicita_recusado_na_configuracao
+OK  destino_http_recusado_na_configuracao
+OK  ca_local_nao_e_confianca_global — processo sem NODE_EXTRA_CA_CERTS não valida o IdP
+OK  logs_do_adaptador_sem_segredos — 37 segredos sintéticos; 13 linhas de log
+OK  respostas_do_adaptador_sem_segredos — 14 respostas
+OK  relatorio_sem_segredos
