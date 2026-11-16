@@ -1,6 +1,6 @@
 {
   "rotulo": "antes",
-  "quando": "2026-11-16T17:34:31.873Z",
+  "quando": "2026-11-16T18:00:02.006Z",
   "node": "v22.23.3",
   "escopo_varredura": [
     "log do adaptador (todas as instâncias)",
@@ -8,6 +8,11 @@
     "notas do harness antes da sanitização",
     "relatório serializado",
     "log do harness e log do Keycloak (modo varrer)"
+  ],
+  "fora_do_escopo_varredura": [
+    "respostas do endpoint OAuth do Keycloak (tokens e códigos, que o harness usa e não persiste)",
+    "tráfego de rede bruto",
+    "disco e banco do Keycloak"
   ],
   "verificacoes": [
     {
@@ -58,12 +63,12 @@
     {
       "id": "cadastro_sem_o_campo_totp_nao_conclui",
       "ok": true,
-      "nota": "desfecho pede_cadastro_totp, passos 302>200"
+      "nota": "desfecho pede_cadastro_totp, passos 302>200: só vale parar de novo no cadastro ou no login; sem_desfecho, página sem formulário e erro no callback reprovam"
     },
     {
       "id": "nenhuma_tentativa_de_burla_chegou_a_codigo",
       "ok": true,
-      "nota": "três tentativas acompanhadas até o desfecho (limite de 8 redirects)"
+      "nota": "três tentativas acompanhadas até um desfecho seguro explícito (limite de 8 redirects); sem_desfecho reprova"
     },
     {
       "id": "controle_positivo_cadastro_valido_do_mfa_conclui",
@@ -101,9 +106,19 @@
       "nota": "iss=igual ao issuer"
     },
     {
-      "id": "observacao_idp_ignora_resource_e_mantem_aud_do_mapper",
+      "id": "observacao_idp_ignora_resource_no_authorize",
       "ok": true,
-      "nota": "aud=2 valor(es); o IdP NÃO validou nem aplicou o parâmetro resource: FR-A8 não é cumprido pelo IdP"
+      "nota": "aud mantém o do mapper; o IdP não aplicou nem validou resource no authorize"
+    },
+    {
+      "id": "observacao_idp_ignora_resource_no_token",
+      "ok": true,
+      "nota": "HTTP 200; aud do mapper; resource de outro adaptador não aplicado no token"
+    },
+    {
+      "id": "observacao_idp_aceita_resource_malformado",
+      "ok": true,
+      "nota": "HTTP 200: o IdP não valida o formato; FR-A8 NÃO é cumprido pelo IdP (nesta configuração do 26.4.7)"
     },
     {
       "id": "login_autorizado_com_mfa_emite_codigo",
@@ -296,9 +311,19 @@
       "nota": "HTTP 200: kid desconhecido provoca nova leitura do JWKS"
     },
     {
+      "id": "rotacao_chave_antiga_segue_publicada_no_jwks",
+      "ok": true,
+      "nota": "kid antigo e novo no JWKS (assinatura): true/true"
+    },
+    {
+      "id": "rotacao_sessao_do_token_antigo_ativa_na_introspeccao",
+      "ok": true,
+      "nota": "a rotação de chave não revoga a sessão (introspecção do Keycloak)"
+    },
+    {
       "id": "rotacao_token_antigo_aceito_enquanto_a_chave_antiga_esta_publicada",
       "ok": true,
-      "nota": "HTTP 200"
+      "nota": "HTTP 200: esperado 200 (assinatura pela chave antiga publicada + introspecção ativa)"
     },
     {
       "id": "rotacao_assinatura_de_outra_chave_recusada",
@@ -323,7 +348,7 @@
     {
       "id": "revogacao_dentro_de_30s",
       "ok": true,
-      "nota": "recusado após 154 ms"
+      "nota": "recusado após 159 ms"
     },
     {
       "id": "revogada_sem_consulta_interna",
@@ -343,7 +368,7 @@
     {
       "id": "medida_revogacao_ms",
       "ok": true,
-      "valor": 154
+      "valor": 159
     },
     {
       "id": "transporte_ok_com_ca_local_e_ip_global",
@@ -430,7 +455,7 @@
     {
       "id": "logs_do_adaptador_sem_segredos",
       "ok": true,
-      "nota": "achados=[] 53 segredos sintéticos + 4 padrões; 14 linhas de log de 6 instâncias"
+      "nota": "achados=[] 61 segredos sintéticos + 4 padrões; 14 linhas de log de 6 instâncias"
     },
     {
       "id": "respostas_do_adaptador_sem_segredos",
@@ -449,7 +474,7 @@
     }
   ],
   "resumo": {
-    "total": 88,
+    "total": 92,
     "falhas": 0
   }
 }

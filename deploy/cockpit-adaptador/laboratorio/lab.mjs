@@ -182,8 +182,8 @@ async function verificar() {
     checar('nova_ida_ao_auth_nao_pula_o_cadastro', ['pede_cadastro_totp', 'pede_senha'].includes(d2.desfecho), `desfecho ${d2.desfecho}, passos ${d2.passos.join('>')}`);
     const omitido = await r.navegador.pedir(r.form.action, { method: 'POST', form: { ...r.form.campos, userLabel: 'lab' } });
     const d3 = await kc.seguirAteDesfecho(r.navegador, omitido);
-    checar('cadastro_sem_o_campo_totp_nao_conclui', d3.desfecho !== 'codigo' && d3.desfecho !== 'erro_no_callback', `desfecho ${d3.desfecho}, passos ${d3.passos.join('>')}`);
-    checar('nenhuma_tentativa_de_burla_chegou_a_codigo', ![d1, d2, d3].some(d => d.desfecho === 'codigo'), 'três tentativas acompanhadas até o desfecho (limite de 8 redirects)');
+    checar('cadastro_sem_o_campo_totp_nao_conclui', ['pede_cadastro_totp', 'pede_senha'].includes(d3.desfecho), `desfecho ${d3.desfecho}, passos ${d3.passos.join('>')}: só vale parar de novo no cadastro ou no login; sem_desfecho, página sem formulário e erro no callback reprovam`);
+    checar('nenhuma_tentativa_de_burla_chegou_a_codigo', [d1, d2, d3].every(d => ['pede_cadastro_totp', 'pede_senha'].includes(d.desfecho)), 'três tentativas acompanhadas até um desfecho seguro explícito (limite de 8 redirects); sem_desfecho reprova');
     // Controle positivo: outro usuário, mesmo papel, sem MFA, que cadastra o TOTP de verdade, conclui e recebe código.
     const nome = `semmfa-${rotulo}`; const senhaN = segredoConhecido(kc.segredo());
     const papel = (await A('GET', R('/roles/cockpit-acesso'))).corpo;
@@ -218,12 +218,24 @@ async function verificar() {
     if (dados.issErroAnunciado) checar('iss_no_erro_de_pkce_ausente', sem.iss === ISSUER, `iss=${sem.iss === ISSUER ? 'igual ao issuer' : 'AUSENTE/DIFERENTE'}`);
   });
   await seguro('resource_param', async () => {
+    // FR-A8: testa `resource` (RFC 8707) no authorize E no token, com um valor de outro adaptador e com um valor malformado. Observação, não aprovação: não relaxa a spec.
     const outroRes = 'https://outro-adaptador.cockpit.test/mcp';
+    const audDe = t => [].concat(kc.claims(t.access_token).aud);
     const L = await login('felipe', estado.senhas.felipe, { totp: true, extraAuth: { resource: outroRes } });
     const t = guardar((await kc.trocar({ clientId: cli, clientSecret: seg, code: L.code, verifier: L.verifier })).corpo);
-    const aud = [].concat(kc.claims(t.access_token).aud);
-    // FR-A8: observação, não aprovação. Se o IdP ignora `resource`, a defesa de audiência é só a do adaptador (provada em audiencia_errada_recusada).
-    checar('observacao_idp_ignora_resource_e_mantem_aud_do_mapper', aud.includes(RESOURCE) && !aud.includes(outroRes), `aud=${aud.length} valor(es); o IdP NÃO validou nem aplicou o parâmetro resource: FR-A8 não é cumprido pelo IdP`);
+    const audAuth = audDe(t);
+    const L2 = await login('felipe', estado.senhas.felipe, { totp: true });
+    const r2 = await kc.trocar({ clientId: cli, clientSecret: seg, code: L2.code, verifier: L2.verifier, extra: { resource: outroRes } });
+    const audTok = r2.status === 200 ? audDe(guardar(r2.corpo)) : [];
+    const L3 = await login('felipe', estado.senhas.felipe, { totp: true });
+    const r3 = await kc.trocar({ clientId: cli, clientSecret: seg, code: L3.code, verifier: L3.verifier, extra: { resource: 'não-é-uri' } });
+    if (r3.corpo?.access_token) guardar(r3.corpo);
+    const ignoraAuth = audAuth.includes(RESOURCE) && !audAuth.includes(outroRes);
+    const ignoraTok = r2.status === 200 && audTok.includes(RESOURCE) && !audTok.includes(outroRes);
+    const aceitaMalformado = r3.status === 200;
+    checar('observacao_idp_ignora_resource_no_authorize', ignoraAuth, `aud mantém o do mapper; o IdP não aplicou nem validou resource no authorize`);
+    checar('observacao_idp_ignora_resource_no_token', ignoraTok, `HTTP ${r2.status}; aud do mapper; resource de outro adaptador não aplicado no token`);
+    checar('observacao_idp_aceita_resource_malformado', aceitaMalformado, `HTTP ${r3.status}: o IdP não valida o formato; FR-A8 NÃO é cumprido pelo IdP (nesta configuração do 26.4.7)`);
   });
 
   // ---- Login completo do usuário autorizado (L1): tokens para o adaptador
@@ -332,8 +344,14 @@ async function verificar() {
     checar('rotacao_real_novo_token_com_outro_kid', !!kid1 && !!kid2 && kid1 !== kid2, 'o IdP passou a assinar com outra chave');
     const novoTok = await mcp(R2.access_token, 'tools/list', {});
     checar('rotacao_token_novo_aceito_apos_refetch_do_jwks', novoTok.status === 200, `HTTP ${novoTok.status}: kid desconhecido provoca nova leitura do JWKS`);
+    // Resultado inequívoco: a chave antiga segue no JWKS (assinatura) e a sessão segue ativa na introspecção; então o adaptador DEVE aceitar. 401 aqui seria defeito, não "talvez".
+    const jwksRot = await (await fetch(`${ISSUER}/protocol/openid-connect/certs`)).json();
+    const antigaPublicada = jwksRot.keys.some(k => k.kid === kid1), novaPublicada = jwksRot.keys.some(k => k.kid === kid2);
+    checar('rotacao_chave_antiga_segue_publicada_no_jwks', antigaPublicada && novaPublicada, `kid antigo e novo no JWKS (assinatura): ${antigaPublicada}/${novaPublicada}`);
+    const antigoAtivo = await ativa(R1.access_token);
+    checar('rotacao_sessao_do_token_antigo_ativa_na_introspeccao', antigoAtivo === true, 'a rotação de chave não revoga a sessão (introspecção do Keycloak)');
     const antigoTok = await mcp(R1.access_token, 'tools/list', {});
-    checar('rotacao_token_antigo_aceito_enquanto_a_chave_antiga_esta_publicada', antigoTok.status === 200 || antigoTok.status === 401, `HTTP ${antigoTok.status}`);
+    checar('rotacao_token_antigo_aceito_enquanto_a_chave_antiga_esta_publicada', antigoTok.status === 200, `HTTP ${antigoTok.status}: esperado 200 (assinatura pela chave antiga publicada + introspecção ativa)`);
     const tampa = await mcp(`${R2.access_token.split('.')[0]}.${R2.access_token.split('.')[1]}.${R1.access_token.split('.')[2]}`, 'tools/list', {});
     checar('rotacao_assinatura_de_outra_chave_recusada', tampa.status === 401, `HTTP ${tampa.status}: payload novo com assinatura da chave antiga`);
 
@@ -420,7 +438,7 @@ function fechar(upstream) {
   checar('logs_do_adaptador_sem_segredos', !aLog.length && nLinhas > 0, `achados=[${aLog}] ${conhecidos.size} segredos sintéticos + 4 padrões; ${nLinhas} linhas de log de ${saidasAdaptador.length} instâncias`);
   checar('respostas_do_adaptador_sem_segredos', !aResp.length && capturas.length > 0, `achados=[${aResp}] ${capturas.length} respostas`);
   const aNotas = varrerTexto(notasBrutas.join('\n'), conhecidos); checar('notas_brutas_do_harness_sem_segredos', !aNotas.length, `achados=[${aNotas}] notas antes da sanitização, para o relatório não depender só do filtro`);
-  const relatorio = { rotulo, quando: new Date().toISOString(), node: process.version, escopo_varredura: ['log do adaptador (todas as instâncias)', 'respostas HTTP do adaptador', 'notas do harness antes da sanitização', 'relatório serializado', 'log do harness e log do Keycloak (modo varrer)'], verificacoes, resumo: { total: verificacoes.length, falhas: verificacoes.filter(v => !v.ok).length } };
+  const relatorio = { rotulo, quando: new Date().toISOString(), node: process.version, escopo_varredura: ['log do adaptador (todas as instâncias)', 'respostas HTTP do adaptador', 'notas do harness antes da sanitização', 'relatório serializado', 'log do harness e log do Keycloak (modo varrer)'], fora_do_escopo_varredura: ['respostas do endpoint OAuth do Keycloak (tokens e códigos, que o harness usa e não persiste)', 'tráfego de rede bruto', 'disco e banco do Keycloak'], verificacoes, resumo: { total: verificacoes.length, falhas: verificacoes.filter(v => !v.ok).length } };
   const vazou = varrerTexto(JSON.stringify(relatorio, null, 2), conhecidos);
   checar('relatorio_sem_segredos', !vazou.length, `achados=[${vazou}]`);
   relatorio.verificacoes = verificacoes; relatorio.resumo = { total: verificacoes.length, falhas: verificacoes.filter(v => !v.ok).length };

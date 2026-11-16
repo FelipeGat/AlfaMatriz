@@ -77,3 +77,8 @@ Precisa de Docker, `openssl` e das imagens `quay.io/keycloak/keycloak:26.4.7` e 
 
 ## Escopo da varredura de segredos (e1012)
 Varridos: log do adaptador (todas as instâncias), respostas HTTP do adaptador, notas do harness antes da sanitização, relatório serializado (dentro do `lab.mjs`), e — pelo modo `varrer`, depois de cada rodada — o log do harness, o log do Keycloak (`docker logs`) e os relatórios. Procura valores sintéticos conhecidos (senhas, segredos de cliente, Bearers internos, chave do TOTP, senha do admin) e padrões (JWT, `Bearer`, `code=`, `client_secret=`/`password=`/`refresh_token=`). Tokens e códigos não são persistidos, então são cobertos pelos padrões. Controles de detecção plantam um segredo, um JWT, um Bearer e um `code=` e exigem o alarme; texto limpo não pode disparar. Não cobre tráfego de rede bruto nem o disco do Keycloak.
+
+## e1024
+- Rotação: o token antigo só é aceito se a chave antiga segue no JWKS e a sessão segue ativa na introspecção; as duas condições são verificadas à parte e o adaptador deve responder 200 (antes aceitava 200 ou 401).
+- MFA: as três tentativas de burla só passam se terminarem em `pede_cadastro_totp` ou `pede_senha`; `sem_desfecho` reprova.
+- A varredura NÃO cobre as respostas brutas do endpoint OAuth do Keycloak (tokens e códigos que o harness usa e não persiste), o tráfego de rede nem o disco do IdP; isso consta em `fora_do_escopo_varredura` do relatório.

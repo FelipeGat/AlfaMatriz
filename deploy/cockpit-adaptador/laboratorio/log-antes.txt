@@ -7,8 +7,8 @@ OK  outra_conta_negada_no_idp — negado (senha correta, sem o papel)
 OK  sem_mfa_exige_cadastro — parou em cadastrar_totp: precisa cadastrar o MFA (senha correta, papel presente)
 OK  cadastro_com_codigo_invalido_nao_conclui — desfecho pede_cadastro_totp, passos 200
 OK  nova_ida_ao_auth_nao_pula_o_cadastro — desfecho pede_senha, passos 200
-OK  cadastro_sem_o_campo_totp_nao_conclui — desfecho pede_cadastro_totp, passos 302>200
-OK  nenhuma_tentativa_de_burla_chegou_a_codigo — três tentativas acompanhadas até o desfecho (limite de 8 redirects)
+OK  cadastro_sem_o_campo_totp_nao_conclui — desfecho pede_cadastro_totp, passos 302>200: só vale parar de novo no cadastro ou no login; sem_desfecho, página sem formulário e erro no callback reprovam
+OK  nenhuma_tentativa_de_burla_chegou_a_codigo — três tentativas acompanhadas até um desfecho seguro explícito (limite de 8 redirects); sem_desfecho reprova
   admin GET /realms/cockpit/roles/cockpit-acesso
   admin POST /realms/cockpit/users
   admin POST /realms/cockpit/users/:id/role-mappings/realm
@@ -22,7 +22,9 @@ OK  direct_grant_desligado — HTTP 400, error=unauthorized_client: senha direta
 OK  pkce_plain_recusado — recusado_no_inicio/invalid_request: o cliente só aceita S256
 OK  iss_em_erro_conforme_o_anuncio — anunciado: o erro de autorização traz iss=igual ao issuer
 OK  iss_no_erro_de_pkce_ausente — iss=igual ao issuer
-OK  observacao_idp_ignora_resource_e_mantem_aud_do_mapper — aud=2 valor(es); o IdP NÃO validou nem aplicou o parâmetro resource: FR-A8 não é cumprido pelo IdP
+OK  observacao_idp_ignora_resource_no_authorize — aud mantém o do mapper; o IdP não aplicou nem validou resource no authorize
+OK  observacao_idp_ignora_resource_no_token — HTTP 200; aud do mapper; resource de outro adaptador não aplicado no token
+OK  observacao_idp_aceita_resource_malformado — HTTP 200: o IdP não valida o formato; FR-A8 NÃO é cumprido pelo IdP (nesta configuração do 26.4.7)
 OK  login_autorizado_com_mfa_emite_codigo — codigo
 OK  iss_na_resposta_de_autorizacao — iss do callback igual ao issuer
 OK  troca_de_codigo_com_pkce — HTTP 200
@@ -65,13 +67,15 @@ OK  audiencia_errada_recusada — HTTP 401
   admin POST /realms/cockpit/components
 OK  rotacao_real_novo_token_com_outro_kid — o IdP passou a assinar com outra chave
 OK  rotacao_token_novo_aceito_apos_refetch_do_jwks — HTTP 200: kid desconhecido provoca nova leitura do JWKS
-OK  rotacao_token_antigo_aceito_enquanto_a_chave_antiga_esta_publicada — HTTP 200
+OK  rotacao_chave_antiga_segue_publicada_no_jwks — kid antigo e novo no JWKS (assinatura): true/true
+OK  rotacao_sessao_do_token_antigo_ativa_na_introspeccao — a rotação de chave não revoga a sessão (introspecção do Keycloak)
+OK  rotacao_token_antigo_aceito_enquanto_a_chave_antiga_esta_publicada — HTTP 200: esperado 200 (assinatura pela chave antiga publicada + introspecção ativa)
 OK  rotacao_assinatura_de_outra_chave_recusada — HTTP 401: payload novo com assinatura da chave antiga
 OK  bloqueio_local_recusa_sem_consulta — par bloqueado e arquivo corrompido (falha fechada)
 OK  bloqueio_lido_a_cada_chamada — sem cache local
 OK  antes_da_revogacao_responde — HTTP 200
   admin POST /realms/cockpit/users/:id/logout
-OK  revogacao_dentro_de_30s — recusado após 154 ms
+OK  revogacao_dentro_de_30s — recusado após 159 ms
 OK  revogada_sem_consulta_interna — nenhum GET interno após o logout
 OK  jwt_segue_valido_pela_assinatura — por isso a introspecção a cada chamada é obrigatória
 OK  refresh_da_mesma_sessao_tambem_revogado — HTTP 401
@@ -92,7 +96,7 @@ OK  controle_varredura_detecta_jwt — JWT plantado
 OK  controle_varredura_detecta_bearer — cabeçalho de autorização plantado
 OK  controle_varredura_detecta_code_na_url — code plantado
 OK  controle_varredura_texto_limpo_nao_dispara — sem falso positivo
-OK  logs_do_adaptador_sem_segredos — achados=[] 53 segredos sintéticos + 4 padrões; 14 linhas de log de 6 instâncias
+OK  logs_do_adaptador_sem_segredos — achados=[] 61 segredos sintéticos + 4 padrões; 14 linhas de log de 6 instâncias
 OK  respostas_do_adaptador_sem_segredos — achados=[] 17 respostas
 OK  notas_brutas_do_harness_sem_segredos — achados=[] notas antes da sanitização, para o relatório não depender só do filtro
 OK  relatorio_sem_segredos — achados=[]

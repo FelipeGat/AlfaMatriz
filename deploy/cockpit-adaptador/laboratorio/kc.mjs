@@ -138,9 +138,9 @@ export async function continuar(nav, r, { totpChave, ultimo, codigoTotp }) {
   }
   return { fim: 'inesperado' };
 }
-export async function trocar({ clientId, clientSecret, code, verifier }) {
+export async function trocar({ clientId, clientSecret, code, verifier, extra = {} }) {
   const r = await fetch(`${IDP}/realms/${REALM}/protocol/openid-connect/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, client_secret: clientSecret, code, redirect_uri: CALLBACK, ...(verifier ? { code_verifier: verifier } : {}) }) });
+    body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, client_secret: clientSecret, code, redirect_uri: CALLBACK, ...(verifier ? { code_verifier: verifier } : {}), ...extra }) });
   return { status: r.status, corpo: await r.json().catch(() => ({})) };
 }
 export async function renovar({ clientId, clientSecret, refresh, escopo }) {
