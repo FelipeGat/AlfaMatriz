@@ -50,6 +50,8 @@ echo "== Keycloak ($KC_IMG)"; docker image inspect "$KC_IMG" --format '{{.Id}}' 
 subir_kc
 echo "== preparar (realm, fluxo dedicado, usuários, TOTP real)"; lab preparar
 echo "== verificar: antes do backup"; lab verificar antes 2> "$LAB/saida/log-antes.txt" || ANTES=$?; cat "$LAB/saida/log-antes.txt"
+docker logs "$KC" > "$LAB/saida/kc-antes.log" 2>&1 || true
+lab varrer antes 2>&1 | tail -1 || VARR_ANTES=1
 
 echo "== backup do banco do Keycloak, destruição e restauração em volume novo"
 docker stop "$KC" >/dev/null
@@ -58,9 +60,11 @@ docker rm "$KC" >/dev/null; docker volume rm "$VOL" >/dev/null; docker volume cr
 docker run --rm --user 0 -v "$VOL":/d -v "$LAB/backup":/b:ro "$NODE_IMG" sh -c 'tar xzf /b/kc.tgz -C /d && chown -R 1000:1000 /d'
 subir_kc
 echo "== verificar: depois da restauração"; lab verificar depois 2> "$LAB/saida/log-depois.txt" || DEPOIS=$?; cat "$LAB/saida/log-depois.txt"
+docker logs "$KC" > "$LAB/saida/kc-depois.log" 2>&1 || true
+lab varrer depois 2>&1 | tail -1 || VARR_DEPOIS=1
 
-for r in antes depois; do cp "$LAB/saida/relatorio-$r.json" "$AQUI/relatorio-$r.json"; cp "$LAB/saida/log-$r.txt" "$AQUI/log-$r.txt"; done
+for r in antes depois; do cp "$LAB/saida/relatorio-$r.json" "$AQUI/relatorio-$r.json"; cp "$LAB/saida/varredura-$r.json" "$AQUI/varredura-$r.json"; cp "$LAB/saida/log-$r.txt" "$AQUI/log-$r.txt"; done
 cp "$LAB/saida/imagem-keycloak.txt" "$AQUI/imagem-keycloak.txt"
 echo "saída: antes=${ANTES:-0} depois=${DEPOIS:-0} (0 = sem falhas)"
 echo "Segredos e backup em $LAB (fora do repositório): apague com rm -rf \"$LAB\""
-exit $(( ${ANTES:-0} + ${DEPOIS:-0} ))
+exit $(( ${ANTES:-0} + ${DEPOIS:-0} + $(grep -c '"ok": false' "$LAB/saida/varredura-antes.json" "$LAB/saida/varredura-depois.json" | awk -F: '{s+=$2} END{print s+0}') ))

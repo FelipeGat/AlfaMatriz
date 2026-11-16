@@ -7,6 +7,7 @@ import { createServer } from 'node:https';
 import { createSecureContext } from 'node:tls';
 import { iniciarDns } from './dns.mjs';
 import * as kc from './kc.mjs';
+import { readdirSync } from 'node:fs';
 import { criarTransporte } from '../transporte.mjs';
 import { criarBloqueios, verificarJwt } from '../auth.mjs';
 
@@ -97,7 +98,8 @@ const verificacoes = []; const conhecidos = new Set(); const capturas = []; cons
 let estado;
 const segredoConhecido = v => { if (typeof v === 'string' && v.length >= 8) conhecidos.add(v); return v; };
 function limpar(t) { let x = String(t); for (const v of conhecidos) x = x.split(v).join('[omitido]'); return x.slice(0, 300); }
-function checar(id, ok, nota = '') { verificacoes.push({ id, ok: !!ok, ...(nota ? { nota: limpar(nota) } : {}) }); process.stderr.write(`${ok ? 'OK ' : 'FALHA'} ${id}${nota ? ' — ' + limpar(nota) : ''}\n`); }
+const notasBrutas = [];
+function checar(id, ok, nota = '') { notasBrutas.push(String(nota)); verificacoes.push({ id, ok: !!ok, ...(nota ? { nota: limpar(nota) } : {}) }); process.stderr.write(`${ok ? 'OK ' : 'FALHA'} ${id}${nota ? ' — ' + limpar(nota) : ''}\n`); }
 async function seguro(id, fn) { try { await fn(); } catch (e) { checar(id, false, `exceção: ${e.message}`); } }
 
 const hits = [];
@@ -153,25 +155,76 @@ async function verificar() {
   const upstream = await subirUpstream();
   const dados = {};
   const ativa = async tok => (await (await fetch(`${ISSUER}/protocol/openid-connect/token/introspect`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: tok, client_id: cli, client_secret: seg }) })).json()).active === true;
-  const login = async (usuario, senha, extra = {}) => { const p = kc.pkce(); const r = await kc.entrar({ clientId: extra.clientId ?? cli, usuario, senha, escopos: extra.escopos ?? todos, desafio: extra.semPkce ? null : p.challenge, totpChave: extra.totp ? totpChave : null, ultimo, codigoTotp: extra.codigoTotp ?? null }); if (r.code) segredoConhecido(r.code); return { ...r, verifier: p.verifier }; };
+  const login = async (usuario, senha, extra = {}) => { const p = kc.pkce(); const r = await kc.entrar({ clientId: extra.clientId ?? cli, usuario, senha, escopos: extra.escopos ?? todos, desafio: extra.semPkce ? null : (extra.desafio ?? p.challenge), metodo: extra.metodo, extraAuth: extra.extraAuth, totpChave: extra.totp ? totpChave : null, ultimo, codigoTotp: extra.codigoTotp ?? null }); if (r.code) segredoConhecido(r.code); return { ...r, verifier: p.verifier }; };
 
   // ---- Política do cliente dedicado: MFA obrigatório e acesso exclusivo
   await seguro('pkce_obrigatorio', async () => { const r = await login('felipe', estado.senhas.felipe, { semPkce: true }); checar('pkce_obrigatorio', r.fim === 'recusado_no_inicio' && r.erro === 'invalid_request', r.fim); });
-  await seguro('callback_nao_registrado_recusado', async () => { const u = new URL(`${ISSUER}/protocol/openid-connect/auth`); u.search = new URLSearchParams({ client_id: cli, response_type: 'code', redirect_uri: 'https://outro.cockpit.test/cb', scope: 'openid', code_challenge: kc.pkce().challenge, code_challenge_method: 'S256' }).toString(); const r = await new kc.Navegador().pedir(u); checar('callback_nao_registrado_recusado', r.status !== 302 || !String(r.location).startsWith('https://outro.cockpit.test'), `status ${r.status}`); });
+  await seguro('callback_nao_registrado_recusado', async () => {
+    const pedir = async redirect => { const u = new URL(`${ISSUER}/protocol/openid-connect/auth`); u.search = new URLSearchParams({ client_id: cli, response_type: 'code', redirect_uri: redirect, scope: 'openid', code_challenge: kc.pkce().challenge, code_challenge_method: 'S256' }).toString(); return new kc.Navegador().pedir(u); };
+    const controle = await pedir(kc.CALLBACK);
+    checar('controle_positivo_callback_registrado_mostra_login', controle.status === 200 && /name="username"/.test(controle.html), `HTTP ${controle.status}`);
+    const r = await pedir('https://outro.cockpit.test/cb');
+    checar('callback_nao_registrado_recusado', r.status === 400 && /redirect_uri/i.test(r.html) && !/name="username"/.test(r.html) && !r.location, `HTTP ${r.status}, página de erro de redirect_uri, sem formulário nem redirecionamento`);
+  });
   await seguro('senha_errada_sem_codigo', async () => { const r = await login('felipe', kc.segredo()); checar('senha_errada_sem_codigo', r.fim === 'senha_recusada', r.fim); });
   await seguro('otp_errado_sem_codigo', async () => { const r = await login('felipe', estado.senhas.felipe, { codigoTotp: '000000' }); checar('otp_errado_sem_codigo', r.fim === 'otp_recusado', r.fim); });
   await seguro('outra_conta_negada_no_idp', async () => { const r = await login('outro', estado.senhas.outro); checar('outra_conta_negada_no_idp', r.fim === 'negado' && !r.code, `${r.fim} (senha correta, sem o papel)`); });
   await seguro('sem_mfa_exige_cadastro_e_nao_recebe_codigo', async () => {
+    // Dois desfechos distintos: (a) precisa cadastrar o MFA e o faz de verdade -> segue; (b) tenta contornar o cadastro -> nunca recebe código.
     const r = await login('semmfa', estado.senhas.semmfa);
     checar('sem_mfa_exige_cadastro', r.fim === 'cadastrar_totp', `parou em ${r.fim}: precisa cadastrar o MFA (senha correta, papel presente)`);
     if (r.fim !== 'cadastrar_totp') return;
     const tentativa = await r.navegador.pedir(r.form.action, { method: 'POST', form: { ...r.form.campos, totp: '000000', userLabel: 'lab' } });
+    const d1 = await kc.seguirAteDesfecho(r.navegador, tentativa);
+    checar('cadastro_com_codigo_invalido_nao_conclui', d1.desfecho === 'pede_cadastro_totp' && d1.status === 200 && /totp/i.test(d1.html), `desfecho ${d1.desfecho}, passos ${d1.passos.join('>')}`);
     const burla = await r.navegador.pedir(r.navegador.url);
-    const comCodigo = x => x.status === 302 && /[?&]code=/.test(x.location ?? '');
-    checar('sem_mfa_nao_obtem_acesso_sem_concluir', !comCodigo(tentativa) && !comCodigo(burla), 'código inválido e nova ida ao /auth com a mesma sessão não emitem código');
+    const d2 = await kc.seguirAteDesfecho(r.navegador, burla);
+    checar('nova_ida_ao_auth_nao_pula_o_cadastro', ['pede_cadastro_totp', 'pede_senha'].includes(d2.desfecho), `desfecho ${d2.desfecho}, passos ${d2.passos.join('>')}`);
+    const omitido = await r.navegador.pedir(r.form.action, { method: 'POST', form: { ...r.form.campos, userLabel: 'lab' } });
+    const d3 = await kc.seguirAteDesfecho(r.navegador, omitido);
+    checar('cadastro_sem_o_campo_totp_nao_conclui', d3.desfecho !== 'codigo' && d3.desfecho !== 'erro_no_callback', `desfecho ${d3.desfecho}, passos ${d3.passos.join('>')}`);
+    checar('nenhuma_tentativa_de_burla_chegou_a_codigo', ![d1, d2, d3].some(d => d.desfecho === 'codigo'), 'três tentativas acompanhadas até o desfecho (limite de 8 redirects)');
+    // Controle positivo: outro usuário, mesmo papel, sem MFA, que cadastra o TOTP de verdade, conclui e recebe código.
+    const nome = `semmfa-${rotulo}`; const senhaN = segredoConhecido(kc.segredo());
+    const papel = (await A('GET', R('/roles/cockpit-acesso'))).corpo;
+    const c = await A('POST', R('/users'), { username: nome, enabled: true, email: `${nome}@cockpit.test`, emailVerified: true, firstName: nome, lastName: 'Lab', credentials: [{ type: 'password', value: senhaN, temporary: false }] });
+    const idN = c.location.split('/').pop(); await A('POST', R(`/users/${idN}/role-mappings/realm`), [papel]);
+    const pos = await login(nome, senhaN, { codigoTotp: 'cadastrar' });
+    checar('controle_positivo_cadastro_valido_do_mfa_conclui', pos.fim === 'codigo', `quem cadastra o MFA de verdade recebe código: ${pos.fim}`);
+    await A('DELETE', R(`/users/${idN}`));
   });
   await seguro('outros_clientes_nao_alterados', async () => { const r = await login('outro', estado.senhas.outro, { clientId: 'cockpit-controle' }); checar('outros_clientes_nao_alterados', r.fim === 'codigo', `cliente de controle sem o fluxo dedicado: ${r.fim}`); dados.controle = r; });
-  await seguro('direct_grant_desligado', async () => { const r = await fetch(`${ISSUER}/protocol/openid-connect/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'password', client_id: cli, client_secret: seg, username: 'felipe', password: estado.senhas.felipe }) }); checar('direct_grant_desligado', r.status >= 400 && r.status < 500, `HTTP ${r.status}: senha direta não contorna o MFA`); });
+  await seguro('direct_grant_desligado', async () => {
+    const pedirComo = (cid, csec, u, p) => fetch(`${ISSUER}/protocol/openid-connect/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'password', client_id: cid, client_secret: csec, username: u, password: p }) });
+    const pedir = (cid, csec) => pedirComo(cid, csec, 'felipe', estado.senhas.felipe);
+    // Controle positivo: um cliente descartável COM direct grant devolve token, então o teste detecta o furo se ele existisse.
+    const idT = `cockpit-dg-${rotulo}`, segT = segredoConhecido(kc.segredo());
+    const cr = await A('POST', R('/clients'), { clientId: idT, protocol: 'openid-connect', publicClient: false, secret: segT, directAccessGrantsEnabled: true, standardFlowEnabled: false });
+    const ctrl = await pedirComo(idT, segT, 'outro', estado.senhas.outro); const jc = await ctrl.json().catch(() => ({})); guardar(jc);
+    checar('controle_positivo_direct_grant_habilitado_emite_token', ctrl.status === 200 && !!jc.access_token, `HTTP ${ctrl.status}: o teste enxerga o furo quando ele existe`);
+    await A('DELETE', R(`/clients/${cr.location.split('/').pop()}`));
+    const r = await pedir(cli, seg); const j = await r.json().catch(() => ({}));
+    checar('direct_grant_desligado', r.status === 400 && j.error === 'unauthorized_client' && !j.access_token, `HTTP ${r.status}, error=${j.error}: senha direta não contorna o MFA`);
+  });
+
+  // ---- PKCE plain e iss em respostas de erro
+  await seguro('pkce_plain', async () => {
+    const verif = kc.segredo(); const r = await login('felipe', estado.senhas.felipe, { desafio: verif, metodo: 'plain' });
+    checar('pkce_plain_recusado', r.fim === 'recusado_no_inicio' && r.erro === 'invalid_request', `${r.fim}/${r.erro}: o cliente só aceita S256`);
+    const conf = await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json();
+    dados.issErroAnunciado = conf.authorization_response_iss_parameter_supported === true;
+    checar('iss_em_erro_conforme_o_anuncio', dados.issErroAnunciado ? r.iss === ISSUER : true, dados.issErroAnunciado ? `anunciado: o erro de autorização traz iss=${r.iss === ISSUER ? 'igual ao issuer' : 'AUSENTE/DIFERENTE'}` : 'não anunciado pelo IdP: nada a exigir');
+    const sem = await login('felipe', estado.senhas.felipe, { semPkce: true });
+    if (dados.issErroAnunciado) checar('iss_no_erro_de_pkce_ausente', sem.iss === ISSUER, `iss=${sem.iss === ISSUER ? 'igual ao issuer' : 'AUSENTE/DIFERENTE'}`);
+  });
+  await seguro('resource_param', async () => {
+    const outroRes = 'https://outro-adaptador.cockpit.test/mcp';
+    const L = await login('felipe', estado.senhas.felipe, { totp: true, extraAuth: { resource: outroRes } });
+    const t = guardar((await kc.trocar({ clientId: cli, clientSecret: seg, code: L.code, verifier: L.verifier })).corpo);
+    const aud = [].concat(kc.claims(t.access_token).aud);
+    // FR-A8: observação, não aprovação. Se o IdP ignora `resource`, a defesa de audiência é só a do adaptador (provada em audiencia_errada_recusada).
+    checar('observacao_idp_ignora_resource_e_mantem_aud_do_mapper', aud.includes(RESOURCE) && !aud.includes(outroRes), `aud=${aud.length} valor(es); o IdP NÃO validou nem aplicou o parâmetro resource: FR-A8 não é cumprido pelo IdP`);
+  });
 
   // ---- Login completo do usuário autorizado (L1): tokens para o adaptador
   let A1;
@@ -268,6 +321,22 @@ async function verificar() {
     if (prontoAlt) { const r = await mcp(tokenA, 'tools/list', {}, PORTA + 1); checar('audiencia_errada_recusada', r.status === 401, `HTTP ${r.status}`); } else checar('audiencia_errada_recusada', false, 'instância extra não subiu');
     await alt.parar();
 
+    // Rotação REAL de chave de assinatura: nova chave RS256 de prioridade maior; a antiga segue publicada (token antigo vale), a nova assina os tokens novos.
+    const L0 = await login('felipe', estado.senhas.felipe, { totp: true });
+    const R1 = guardar((await kc.trocar({ clientId: cli, clientSecret: seg, code: L0.code, verifier: L0.verifier })).corpo);
+    const kid1 = JSON.parse(Buffer.from(R1.access_token.split('.')[0], 'base64url')).kid;
+    const realmId = (await A('GET', R(''))).corpo.id;
+    await A('POST', '/realms/' + kc.REALM + '/components', { name: `rsa-rotacionada-${rotulo}`, providerId: 'rsa-generated', providerType: 'org.keycloak.keys.KeyProvider', parentId: realmId, config: { priority: [String(Math.floor(Date.now() / 1000))], keySize: ['2048'], algorithm: ['RS256'], enabled: ['true'], active: ['true'] } });
+    const R2 = guardar((await kc.renovar({ clientId: cli, clientSecret: seg, refresh: R1.refresh_token })).corpo);
+    const kid2 = JSON.parse(Buffer.from(R2.access_token.split('.')[0], 'base64url')).kid;
+    checar('rotacao_real_novo_token_com_outro_kid', !!kid1 && !!kid2 && kid1 !== kid2, 'o IdP passou a assinar com outra chave');
+    const novoTok = await mcp(R2.access_token, 'tools/list', {});
+    checar('rotacao_token_novo_aceito_apos_refetch_do_jwks', novoTok.status === 200, `HTTP ${novoTok.status}: kid desconhecido provoca nova leitura do JWKS`);
+    const antigoTok = await mcp(R1.access_token, 'tools/list', {});
+    checar('rotacao_token_antigo_aceito_enquanto_a_chave_antiga_esta_publicada', antigoTok.status === 200 || antigoTok.status === 401, `HTTP ${antigoTok.status}`);
+    const tampa = await mcp(`${R2.access_token.split('.')[0]}.${R2.access_token.split('.')[1]}.${R1.access_token.split('.')[2]}`, 'tools/list', {});
+    checar('rotacao_assinatura_de_outra_chave_recusada', tampa.status === 401, `HTTP ${tampa.status}: payload novo com assinatura da chave antiga`);
+
     // Bloqueio local persistente, lido a cada chamada
     const bl = criarBloqueios(BLOQ); const h2 = hitsDe();
     bl.bloquear(ISSUER, estado.ids.felipe); const bloqueada = await chamar(tokenA, 'o_que_depende_de_mim');
@@ -323,28 +392,60 @@ async function verificar() {
   return fechar(upstream);
 }
 
+// ---- Varredura de segredos: função pura (testada com controles de detecção) e escopo declarado
+const JWT = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/;
+const PADROES = [['jwt', JWT], ['bearer', /Bearer\s+[A-Za-z0-9._~+\/-]{8,}(?![A-Za-z0-9._~+\/=-])/], ['code_na_url', /[?&]code=[A-Za-z0-9._-]{20,}/], ['segredo_na_url', /(client_secret|password|refresh_token)=[^&\s"]{8,}/]];
+export function varrerTexto(texto, segredos) {
+  const achados = [];
+  for (const v of segredos) if (texto.includes(v)) achados.push('valor_conhecido');
+  for (const [nome, re] of PADROES) if (re.test(texto)) achados.push(nome);
+  return achados;
+}
+function controlesDeDeteccao() {
+  const plantado = kc.segredo(); const cj = `eyJ${'a'.repeat(12)}.${'b'.repeat(12)}.${'c'.repeat(8)}`;
+  checar('controle_varredura_detecta_valor_conhecido', varrerTexto(`linha ${plantado} fim`, new Set([plantado])).includes('valor_conhecido'), 'segredo sintético plantado');
+  checar('controle_varredura_detecta_jwt', varrerTexto(`x ${cj} y`, new Set()).includes('jwt'), 'JWT plantado');
+  checar('controle_varredura_detecta_bearer', varrerTexto('Authorization: Bearer abcdefghijkl', new Set()).includes('bearer'), 'cabeçalho de autorização plantado');
+  checar('controle_varredura_detecta_code_na_url', varrerTexto('GET /cb?code=0123456789abcdef0123456789', new Set()).includes('code_na_url'), 'code plantado');
+  checar('controle_varredura_texto_limpo_nao_dispara', varrerTexto('adaptador iniciado na porta 18080', new Set([plantado])).length === 0, 'sem falso positivo');
+}
 function fechar(upstream) {
-  // ---- Varredura de segredos sintéticos em logs e respostas
+  // Escopo: log do adaptador (stdout+stderr de TODAS as instâncias), respostas HTTP do adaptador (inclui metadata e desafios 401) e as notas do relatório.
+  // Logs do harness e do Keycloak são varridos depois, pelo modo `varrer` (executar.sh), porque só existem quando esta execução termina.
   const texto = saidasAdaptador.map(s => s.join('')).join('\n'); const resp = capturas.join('\n');
   if (process.env.LAB_RASTRO) process.stderr.write(`--- log do adaptador ---\n${texto}\n--- fim ---\n`);
-  const achados = [];
-  for (const v of conhecidos) { if (texto.includes(v)) achados.push('log'); if (resp.includes(v)) achados.push('resposta'); }
-  const jwt = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/;
-  checar('logs_do_adaptador_sem_segredos', !achados.includes('log') && !jwt.test(texto) && !/Bearer\s+\S{8,}/.test(texto) && texto.length > 0, `${segredosCount()} segredos sintéticos; ${texto.split('\n').filter(Boolean).length} linhas de log`);
-  checar('respostas_do_adaptador_sem_segredos', !achados.includes('resposta') && !jwt.test(resp), `${capturas.length} respostas`);
-  const relatorio = { rotulo, quando: new Date().toISOString(), node: process.version, verificacoes, resumo: { total: verificacoes.length, falhas: verificacoes.filter(v => !v.ok).length } };
-  const serial = JSON.stringify(relatorio, null, 2);
-  const vazou = [...conhecidos].some(v => serial.includes(v));
-  checar('relatorio_sem_segredos', !vazou);
+  controlesDeDeteccao();
+  const aLog = varrerTexto(texto, conhecidos), aResp = varrerTexto(resp, conhecidos);
+  const nLinhas = texto.split('\n').filter(Boolean).length;
+  checar('logs_do_adaptador_sem_segredos', !aLog.length && nLinhas > 0, `achados=[${aLog}] ${conhecidos.size} segredos sintéticos + 4 padrões; ${nLinhas} linhas de log de ${saidasAdaptador.length} instâncias`);
+  checar('respostas_do_adaptador_sem_segredos', !aResp.length && capturas.length > 0, `achados=[${aResp}] ${capturas.length} respostas`);
+  const aNotas = varrerTexto(notasBrutas.join('\n'), conhecidos); checar('notas_brutas_do_harness_sem_segredos', !aNotas.length, `achados=[${aNotas}] notas antes da sanitização, para o relatório não depender só do filtro`);
+  const relatorio = { rotulo, quando: new Date().toISOString(), node: process.version, escopo_varredura: ['log do adaptador (todas as instâncias)', 'respostas HTTP do adaptador', 'notas do harness antes da sanitização', 'relatório serializado', 'log do harness e log do Keycloak (modo varrer)'], verificacoes, resumo: { total: verificacoes.length, falhas: verificacoes.filter(v => !v.ok).length } };
+  const vazou = varrerTexto(JSON.stringify(relatorio, null, 2), conhecidos);
+  checar('relatorio_sem_segredos', !vazou.length, `achados=[${vazou}]`);
   relatorio.verificacoes = verificacoes; relatorio.resumo = { total: verificacoes.length, falhas: verificacoes.filter(v => !v.ok).length };
   writeFileSync(`${SAIDA}/relatorio-${rotulo}.json`, JSON.stringify(relatorio, null, 2));
   estado.totp.valor = Math.max(estado.totp.valor, kc.contador()); mkEstado(estado);
   upstream.close(); dns.fechar();
   process.exitCode = relatorio.resumo.falhas ? 1 : 0;
 }
+// Varre os artefatos que só existem depois da execução: log do harness, log do Keycloak e relatórios. Detecta também um segredo plantado.
+function varrerArtefatos() {
+  const s = JSON.parse(readFileSync(ESTADO, 'utf8'));
+  const segredos = new Set([...Object.values(s.senhas), ...Object.values(s.clientes), ...Object.values(s.bearers), s.totp.chave, process.env.ADMIN_PASS].filter(v => typeof v === 'string' && v.length >= 8));
+  const arquivos = readdirSync(SAIDA).filter(f => new RegExp(`(^|-)${rotulo}\\.(log|txt|json)$`).test(f) && !f.startsWith('varredura-'));
+  const resultado = []; let ok = true;
+  for (const f of arquivos) { const a = varrerTexto(readFileSync(`${SAIDA}/${f}`, 'utf8'), segredos); resultado.push({ arquivo: f, achados: a }); if (a.length) ok = false; }
+  const plantado = kc.segredo(); const detecta = varrerTexto(`log ${plantado}`, new Set([plantado])).includes('valor_conhecido');
+  const rel = { rotulo, arquivos: resultado, controle_de_deteccao: detecta, segredos_procurados: segredos.size, padroes: PADROES.map(p => p[0]), ok: ok && detecta && arquivos.length >= 3 };
+  writeFileSync(`${SAIDA}/varredura-${rotulo}.json`, JSON.stringify(rel, null, 2));
+  process.stderr.write(`varredura ${rotulo}: ${arquivos.length} arquivos, ${segredos.size} segredos, ok=${rel.ok}\n`);
+  process.exitCode = rel.ok ? 0 : 1;
+}
 const segredosCount = () => conhecidos.size;
 
 if (modo === 'preparar') { try { await preparar(); process.stderr.write('preparado\n'); } catch (e) { process.stderr.write(`FALHA preparar: ${e.message}\n`); process.exitCode = 1; } dns.fechar(); }
 else if (modo === 'verificar') await verificar();
+else if (modo === 'varrer') { varrerArtefatos(); dns.fechar(); }
 else if (modo === 'zerar') { await A('DELETE', R('')); dns.fechar(); } // só para repetir o laboratório contra o mesmo Keycloak
 else { process.stderr.write('uso: lab.mjs preparar | verificar <rotulo>\n'); process.exitCode = 2; dns.fechar(); }

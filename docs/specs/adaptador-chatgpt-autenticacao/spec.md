@@ -112,3 +112,9 @@ Reproduzíveis por `laboratorio/executar.sh`; resultado em `relatorio-antes.json
 - **DNS/TLS reais:** DNS misto, IPv6 ULA e de documentação recusados; uma resolução A por requisição com conexão ao IP validado; troca para 10.x na segunda resolução recusada; certificado com nome errado e CA desconhecida recusados; processo sem a CA do laboratório recusa o IdP.
 - **Segredos:** nenhum segredo sintético nem padrão JWT/Bearer no log do adaptador, nas respostas HTTP e nos relatórios.
 - **Ainda NÃO provado:** hostname de implantação com certificado publicamente confiável (segunda evidência, a fazer antes de conectar a conta), IPv6 global real, MFA para outros clientes do IdP de produção (fora do escopo: só o cliente dedicado), dimensionamento/custo, e o cliente ChatGPT (callback exato, desafios MCP e escopos parciais no cliente real).
+
+## Portão FR-A8 — situação em 16/11/2026 (e1012)
+- **Não cumprido pelo IdP; cumprido apenas pelo adaptador.** O laboratório (`observacao_idp_ignora_resource_e_mantem_aud_do_mapper`) pede autorização com `resource` de outro adaptador e o Keycloak 26.4.7 emite o token com o `aud` do mapper, sem validar nem aplicar o parâmetro. Portanto a parte "validação do parâmetro `resource` no provedor" **não é atendida**.
+- **Atendido:** a defesa de audiência do adaptador (`aud == resource`), com teste negativo real (`audiencia_errada_recusada`, instância com outro resource rejeita o token).
+- **Decisão que permanece em aberto (do dono):** aceitar essa defesa só no adaptador como compensação documentada, ou trocar de IdP/configuração que honre `resource`. Até lá a publicação não declara conformidade com FR-A8.
+- **Também provado no e1012:** PKCE `plain` recusado; `iss` nas respostas de erro conforme o anúncio do IdP; rotação real de chave de assinatura (kid novo, JWKS relido, assinatura cruzada recusada); tentativas de contornar o cadastro de MFA acompanhadas até o desfecho, com controle positivo.

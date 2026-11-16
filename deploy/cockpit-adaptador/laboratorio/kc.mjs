@@ -76,18 +76,33 @@ const codigoDe = loc => { try { const u = new URL(loc); return u.origin + u.path
  *  { fim: 'codigo', code, iss } | { fim: 'negado' } | { fim: 'cadastrar_totp', navegador, pagina } |
  *  { fim: 'pede_otp', ... } | { fim: 'senha_recusada' } | { fim: 'otp_recusado' }
  */
-export async function entrar({ clientId, usuario, senha, escopos, desafio, totpChave = null, ultimo = null, codigoTotp = null, state = aleatorio(8) }) {
+export async function entrar({ clientId, usuario, senha, escopos, desafio, metodo = 'S256', extraAuth = {}, totpChave = null, ultimo = null, codigoTotp = null, state = aleatorio(8) }) {
   const nav = new Navegador();
   const u = new URL(`${IDP}/realms/${REALM}/protocol/openid-connect/auth`);
   u.search = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: CALLBACK, scope: escopos, state, nonce: aleatorio(8),
-    ...(desafio ? { code_challenge: desafio, code_challenge_method: 'S256' } : {}) }).toString();
+    ...(desafio ? { code_challenge: desafio, code_challenge_method: metodo } : {}), ...extraAuth }).toString();
   nav.url = u.href;
   let r = await nav.pedir(u);
-  if (r.status === 302) { const c = codigoDe(r.location); return c?.erro ? { fim: 'recusado_no_inicio', erro: c.erro } : { fim: 'inesperado', status: r.status }; }
+  if (r.status === 302) { const c = codigoDe(r.location); return c?.erro ? { fim: 'recusado_no_inicio', erro: c.erro, iss: c.iss } : { fim: 'inesperado', status: r.status }; }
   let f = formulario(r.html);
   if (!f?.campos.hasOwnProperty('username')) return { fim: 'inesperado', status: r.status };
   r = await nav.pedir(f.action, { method: 'POST', form: { username: usuario, password: senha, credentialId: '' } });
   return continuar(nav, r, { totpChave, ultimo, codigoTotp });
+}
+/** Segue os redirects da mesma sessão até um desfecho limitado: código emitido, formulário ou erro. Nunca segue além de `max` passos. */
+export async function seguirAteDesfecho(nav, r, max = 8) {
+  const passos = [r.status];
+  for (let i = 0; i < max && r.status === 302; i++) {
+    const c = codigoDe(r.location);
+    if (c?.code) return { desfecho: 'codigo', passos };
+    if (c?.erro) return { desfecho: 'erro_no_callback', erro: c.erro, passos };
+    r = await nav.pedir(r.location); passos.push(r.status);
+  }
+  if (r.status === 302) return { desfecho: 'sem_desfecho', passos };
+  const f = formulario(r.html);
+  const campos = f ? Object.keys(f.campos) : [];
+  const desfecho = campos.includes('totpSecret') ? 'pede_cadastro_totp' : campos.includes('otp') ? 'pede_otp' : campos.includes('username') ? 'pede_senha' : 'pagina_sem_formulario';
+  return { desfecho, passos, status: r.status, html: r.html };
 }
 export async function continuar(nav, r, { totpChave, ultimo, codigoTotp }) {
   for (let i = 0; i < 6; i++) {
