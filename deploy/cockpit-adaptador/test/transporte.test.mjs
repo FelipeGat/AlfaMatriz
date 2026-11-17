@@ -96,7 +96,16 @@ test('introspecção privada: configuração incorreta e peer divergente recusad
   await assert.rejects(criarTransporte({destinos:[endpoint],resolver:async()=>[{address:'127.0.0.1',family:4}]})(endpoint,{method:'POST'}));
 });
 
-test('HTTPS real: IPs globais sem rota recusam sem uncaughtException', () => {
+test('HTTPS real: IPs globais sem rota recusam sem uncaughtException', (t) => {
+  // Sem unshare com namespace de usuário a prova não roda: fica PENDENTE (skip), nunca aprovada
+  // por omissão nem reprovada por causa do host. Ver test/README.md.
+  const previa = spawnSync('unshare', ['-r', '-n', 'true'], { encoding: 'utf8', timeout: 5000, env: { PATH: process.env.PATH ?? '' } });
+  if (previa.error || previa.status !== 0) {
+    const motivo = previa.error?.code === 'ENOENT' ? 'comando unshare ausente (pacote util-linux)'
+      : `unshare -r -n recusado pelo host (${(previa.stderr || previa.error?.message || `saída ${previa.status}`).trim()})`;
+    t.skip(`PENDENTE: regressão do IP sem rota não executada — ${motivo}; exige namespace de usuário sem privilégio`);
+    return;
+  }
   // Namespace sem interfaces/rotas: nenhuma conexão externa é possível.
   const modulo = new URL('../transporte.mjs', import.meta.url).href;
   const codigo = `

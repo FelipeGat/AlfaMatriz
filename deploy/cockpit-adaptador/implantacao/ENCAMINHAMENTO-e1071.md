@@ -58,3 +58,49 @@ A via de emissão para auth-cockpit.alfasolucoes.cloud ainda não está definida
 - **CA privada:** emitir certificado com SAN do hostname exato e cadeia válida; confiar na CA somente no processo Node do adaptador por NODE_EXTRA_CA_CERTS na unidade do serviço. O arquivo deve conter apenas os certificados públicos da CA, fora do Git de implantação; chave da CA protegida separadamente. Não instalar confiança global nem usar NODE_TLS_REJECT_UNAUTHORIZED=0. Essa confiança adicional vale para o processo inteiro, não só para a introspecção: usar CA dedicada e restrita ao Cockpit, mantendo allowlist, pinagem, SNI e validação de peer. Emissor, distribuição, renovação e responsável não confirmados.
 
 As duas opções precisam de renovação e teste de expiração/cadeia/hostname. O TLS entre proxy e Keycloak também exige cadeia confiável e SNI validado; a escolha acima não resolve automaticamente esse segundo trecho. Certificado Cloudflare Origin CA isoladamente não é confiança pública padrão do Node. Nada foi emitido, instalado ou presumido. TLS público dos dois hostnames permanece um portão separado; confiança privada no Node não o comprova.
+
+## Decisão: ACME DNS-01 preferencial (e1076, 17/11/2026)
+
+Decisão do dono em 17/11/2026: **ACME DNS-01 é a via preferencial**; a CA privada fica como alternativa, só por decisão explícita. A introspecção privada continua desligada até a homologação real. Nada foi emitido nem instalado.
+
+### Viabilidade no provedor DNS
+
+Confirmado por consulta DNS pública em 17/11/2026, sem credencial:
+
+- a zona `alfasolucoes.cloud` é servida pela Cloudflare (NS `benedict.ns.cloudflare.com` e `ashley.ns.cloudflare.com`);
+- não há registro CAA no ápice da zona — nenhuma restrição publicada sobre qual CA pode emitir;
+- `cockpit.alfasolucoes.cloud` e `auth-cockpit.alfasolucoes.cloud` não resolvem; provisionamento não confirmado.
+
+Não confirmado, e depende do acesso do dono à conta Cloudflare:
+
+- que a conta permite criar token de API restrito à zona (Painel → My Profile → API Tokens → Create Token → modelo "Edit zone DNS", Zone Resources = só `alfasolucoes.cloud`);
+- que não há CAA nem política em outro nível que bloqueie a CA escolhida na hora da emissão.
+
+DNS-01 não exige que o hostname já resolva nem abre HTTP público: o desafio é um TXT em `_acme-challenge.auth-cockpit.alfasolucoes.cloud`.
+
+Limite conhecido: o token da Cloudflare é restrito por zona, não por registro — quem o tem altera qualquer registro de `alfasolucoes.cloud`. Mitigações, a decidir: guardar o token só na VM do Cockpit, em arquivo `0600` do usuário do emissor, fora do Git; ou delegar `_acme-challenge.auth-cockpit` por CNAME a uma zona dedicada, de modo que o token não alcance a zona principal.
+
+### Proposta de emissão e renovação (não aplicada)
+
+- Emissor na própria VM do Cockpit, cliente ACME e CA **a escolher** (não homologados). Certificado só para o SAN `auth-cockpit.alfasolucoes.cloud`, sem curinga.
+- Ensaiar primeiro no ambiente de staging da CA, para não gastar limite de emissão.
+- Renovação automática por timer do cliente ACME, com gancho que recarrega o proxy. O processo Node não reinicia: ele valida a cadeia a cada conexão, pelas raízes públicas padrão, sem `NODE_EXTRA_CA_CERTS`.
+- Monitorar a validade (alerta com folga de dias, valor a definir) e a última renovação bem-sucedida. Prazo de validade e janela de renovação dependem da CA: conferir na emissão, não presumir.
+- Provar na homologação: emissão, renovação forçada com recarga do proxy, e introspecção funcionando depois da troca do certificado.
+
+### Recuperação
+
+- O certificado e a chave são reemitíveis: não entram no backup como segredo a preservar. Recuperar a VM = reinstalar o emissor, repor o token DNS e emitir de novo.
+- Token DNS vazado ou perdido: revogar no painel da Cloudflare, criar outro e reemitir; se houver suspeita de uso, revogar também o certificado na CA.
+- Renovação falhando até o vencimento: a introspecção passa a falhar na validação TLS, e o adaptador **recusa todas as consultas** (falha fechada). Não contornar com `NODE_TLS_REJECT_UNAUTHORIZED=0` nem confiança global; corrigir a emissão ou, por decisão explícita, passar à CA privada.
+- O trecho proxy → Keycloak (8443) continua exigindo cadeia e SNI próprios; o certificado ACME do listener 443 não o cobre.
+
+## Como rodar o inventário (e1076)
+
+O roteiro é `deploy/cockpit-adaptador/implantacao/inventario-proxmox.sh` (branch `Felipe`, a partir de `7b6eb1e`; ainda sem push). Só lê (`pvesh get` e `ip -j route show`), filtra os campos e não imprime erro bruto. No painel do Proxmox: Datacenter → nó → **Shell**, como root:
+
+1. `cat > /root/inventario-proxmox.sh` — colar o conteúdo do arquivo e encerrar com Ctrl+D;
+2. `bash /root/inventario-proxmox.sh | tee /root/inventario-cockpit.json`;
+3. devolver a saída. Ela traz nomes de VMs, armazenamentos e endereços da rede interna, sem senhas nem tokens — conferir antes de colar.
+
+O nome do nó sai do `hostname` da máquina. Se alguma linha vier `não confirmado`, o comando correspondente falhou ali; a linha diz qual. Não é coberto por este roteiro e segue manual: reserva de IP no roteador, comprovação de IP fixo de saída, túnel/UUID/conector na Cloudflare e o responsável pela restauração.
