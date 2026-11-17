@@ -80,6 +80,8 @@ DNS-01 não exige que o hostname já resolva nem abre HTTP público: o desafio �
 
 Limite conhecido: o token da Cloudflare é restrito por zona, não por registro — quem o tem altera qualquer registro de `alfasolucoes.cloud`. Mitigações, a decidir: guardar o token só na VM do Cockpit, em arquivo `0600` do usuário do emissor, fora do Git; ou delegar `_acme-challenge.auth-cockpit` por CNAME a uma zona dedicada, de modo que o token não alcance a zona principal.
 
+Proposta inicial aceita pelo dono em 17/11/2026 (e1078): a configuração simples — token restrito à zona, guardado **somente no componente que executa o ACME**, em arquivo `0600` do usuário do emissor, fora do Git e dos logs. Guardar na VM reduz a exposição (menos lugares onde o token existe), mas **não reduz a permissão**: o token continua podendo alterar a zona `alfasolucoes.cloud` inteira. A delegação por CNAME fica como endurecimento posterior, se o risco deixar de ser aceito.
+
 ### Proposta de emissão e renovação (não aplicada)
 
 - Emissor na própria VM do Cockpit, cliente ACME e CA **a escolher** (não homologados). Certificado só para o SAN `auth-cockpit.alfasolucoes.cloud`, sem curinga.
@@ -87,6 +89,22 @@ Limite conhecido: o token da Cloudflare é restrito por zona, não por registro 
 - Renovação automática por timer do cliente ACME, com gancho que recarrega o proxy. O processo Node não reinicia: ele valida a cadeia a cada conexão, pelas raízes públicas padrão, sem `NODE_EXTRA_CA_CERTS`.
 - Monitorar a validade (alerta com folga de dias, valor a definir) e a última renovação bem-sucedida. Prazo de validade e janela de renovação dependem da CA: conferir na emissão, não presumir.
 - Provar na homologação: emissão, renovação forçada com recarga do proxy, e introspecção funcionando depois da troca do certificado.
+
+### Recomendação de cliente, autoridade e alertas (e1078 — proposta, não homologada)
+
+Recomendação técnica para decisão do dono. Nada instalado nem emitido; as características abaixo são do conhecimento de quem recomenda e **não foram reconferidas nas fontes oficiais nesta rodada** — conferir na instalação.
+
+- **Cliente: certbot com o plugin `dns-cloudflare`**, pelos pacotes da distribuição da VM (`certbot` e `python3-certbot-dns-cloudflare` no Debian). Motivo: é empacotado e atualizado pelo sistema, já traz o timer de renovação do systemd e aceita gancho de recarga (`--deploy-hook`), sem binário avulso para manter. Versão do pacote a registrar na instalação.
+- **Autoridade: Let's Encrypt**, ensaiando antes no ambiente de staging dela (`--test-cert`). É a autoridade padrão do certbot e suas raízes estão no conjunto que o Node confia por padrão — o que dispensa `NODE_EXTRA_CA_CERTS`.
+- **Token:** arquivo de credenciais do plugin, `0600` de root, fora do Git; nunca na linha de comando, em variável de unidade do systemd nem em log. Conferir na homologação que o log do certbot não o registra.
+- **Renovação:** o timer do pacote, com `--deploy-hook` recarregando o proxy. Não fixar dias à mão: deixar o cliente renovar na janela padrão dele (em torno do último terço da validade).
+- **Alertas** (verificação diária, pelo canal de alertas já usado pela casa), definidos pelo que resta de validade, e não pela data de emissão:
+  - **aviso** com 20 dias ou menos — significa que a renovação automática já deveria ter acontecido e não aconteceu;
+  - **crítico** com 7 dias ou menos;
+  - **aviso imediato** quando a execução do timer de renovação termina em falha.
+- Os limiares pressupõem a validade de 90 dias. A validade efetiva é a do certificado emitido (`notAfter`): **conferir na emissão**; se a autoridade passar a emitir prazos menores, reescalar os limiares na mesma proporção.
+- A autoridade não deve ser tratada como fonte de aviso de vencimento: o monitoramento é nosso.
+- Em aberto: qual proxy da VM recebe o certificado (define o comando do gancho de recarga) e por onde sai o alerta.
 
 ### Recuperação
 

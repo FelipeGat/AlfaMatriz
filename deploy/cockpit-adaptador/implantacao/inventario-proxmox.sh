@@ -14,10 +14,14 @@ def consulta(nome,cmd,campos=None):
         if campos:
             filtrar=lambda d:{k:d[k] for k in campos if k in d}
             dados=[filtrar(x) for x in dados] if isinstance(dados,list) else filtrar(dados)
+        # cpuinfo traz a lista inteira de flags do processador: fica só o que dimensiona a VM.
+        if isinstance(dados,dict) and isinstance(dados.get('cpuinfo'),dict):
+            dados['cpuinfo']={k:dados['cpuinfo'][k] for k in ('model','sockets','cores','cpus') if k in dados['cpuinfo']}
         print(json.dumps({nome:dados},ensure_ascii=False))
     except Exception: print(json.dumps({nome:'não confirmado'},ensure_ascii=False))
 print(json.dumps({'no':node,'escopo':'somente leitura; sem credenciais'},ensure_ascii=False))
-consulta('capacidade',['pvesh','get',f'/nodes/{node}/status','--output-format','json'],['cpu','maxcpu','memory','rootfs','swap'])
+# O total de CPUs do nó vem em cpuinfo; maxcpu só existe na listagem do cluster.
+consulta('capacidade',['pvesh','get',f'/nodes/{node}/status','--output-format','json'],['cpu','cpuinfo','loadavg','memory','rootfs','swap','pveversion'])
 consulta('armazenamento',['pvesh','get',f'/nodes/{node}/storage','--output-format','json'],['storage','type','active','enabled','total','used','avail','content','shared'])
 consulta('ocupacao',['pvesh','get','/cluster/resources','--type','vm','--output-format','json'],['vmid','name','node','status','type','maxmem','maxdisk','maxcpu'])
 consulta('proximo_vmid',['pvesh','get','/cluster/nextid','--output-format','json'])
