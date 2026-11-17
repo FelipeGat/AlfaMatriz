@@ -49,3 +49,12 @@ Complementos manuais no mesmo levantamento:
 Homologar restauração em ambiente isolado, incluindo banco dedicado escolhido, imagem compatível, MFA, audiência, vínculo do código, refresh, revogação e introspecção privada antes das APIs reais. RPO/RTO ainda não medidos. Retorno de versão sempre restaura imagem E banco anteriores juntos. Função experimental pode interromper login/renovação; em regressão de segurança suspender Cockpit. B não é fallback automático: exige decisão explícita sobre spec.
 
 Pendências preservadas: financeiro indisponível (não zero), link da atividade e tarefas 1.1/1.7/4.4. Varredura histórica não cobre OAuth bruto, tráfego ou disco do IdP. Não houve limpeza, criação de VM, alteração de rede, push ou produção.
+
+## Certificado do proxy privado — opções para decisão (e1073)
+
+A via de emissão para auth-cockpit.alfasolucoes.cloud ainda não está definida. Não habilitar a opção de loopback antes de escolher e homologar uma destas propostas:
+
+- **ACME DNS-01:** emitir certificado publicamente confiável para o hostname exato, com token DNS restrito à zona e às permissões mínimas necessárias ao desafio. Guardar o token fora do Git, limitar acesso ao emissor e definir renovação automática, monitoramento de validade e recarga do proxy. DNS-01 dispensa abrir HTTP público para o desafio. Provedor ACME, emissor, local dos arquivos e responsável não confirmados.
+- **CA privada:** emitir certificado com SAN do hostname exato e cadeia válida; confiar na CA somente no processo Node do adaptador por NODE_EXTRA_CA_CERTS na unidade do serviço. O arquivo deve conter apenas os certificados públicos da CA, fora do Git de implantação; chave da CA protegida separadamente. Não instalar confiança global nem usar NODE_TLS_REJECT_UNAUTHORIZED=0. Essa confiança adicional vale para o processo inteiro, não só para a introspecção: usar CA dedicada e restrita ao Cockpit, mantendo allowlist, pinagem, SNI e validação de peer. Emissor, distribuição, renovação e responsável não confirmados.
+
+As duas opções precisam de renovação e teste de expiração/cadeia/hostname. O TLS entre proxy e Keycloak também exige cadeia confiável e SNI validado; a escolha acima não resolve automaticamente esse segundo trecho. Certificado Cloudflare Origin CA isoladamente não é confiança pública padrão do Node. Nada foi emitido, instalado ou presumido. TLS público dos dois hostnames permanece um portão separado; confiança privada no Node não o comprova.

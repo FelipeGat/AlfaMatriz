@@ -29,3 +29,7 @@ T-9: consulta real CF1 às duas fontes com origem, atualização, cobertura e li
 - Não há imagem Keycloak no inventário local de imagens; isso não prova ausência de uma instalação remota.
 - Worktree Gestor: HEAD `4f32e577`, com alterações de outras frentes preservadas. Resource `AtividadeCentralResource::campos` contém tipo, quando, numero, origem_id e origem, sem link. Lacuna reconfirmada por leitura nesta execução.
 - Nenhuma configuração de produção foi lida; não houve confirmação de cobertura financeira ou conexão do ChatGPT.
+
+## Ajuste de transporte privado e1071 — candidato local
+
+Pedido de 17/11 autoriza resolver a incompatibilidade sem abrir destinos privados genericamente. Manter issuer/URL canônicos; permitir opt-in somente para POST no endpoint exato de introspecção derivado do issuer, conexão fixa 127.0.0.1:443 no proxy do mesmo namespace. TLS/SNI, peer, timeout, limite, audiência e credencial de recurso preservados. Discovery/JWKS e outros destinos mantêm regra global/DNS misto. Não habilitar na implantação até QA e teste real do novo caminho. Não altera os critérios FR-A8 nem reclassifica relatórios anteriores. Operação: implantação/ENCAMINHAMENTO-e1071.md.

@@ -12,8 +12,10 @@ export function global(ip) {
   b.addSubnet('2001::',23,'ipv6'); b.addSubnet('2001:db8::',32,'ipv6'); b.addSubnet('2002::',16,'ipv6'); b.addSubnet('3fff::',20,'ipv6');
   return !b.check(ip,'ipv6');
 }
-export function criarTransporte({ destinos, resolver = lookup, solicitar = https.request }) {
+export function criarTransporte({ destinos, introspeccaoLoopback, resolver = lookup, solicitar = https.request }) {
   const permitidos = new Set(destinos.map(s => validar(s).href));
+  const privada = introspeccaoLoopback === undefined ? null : validar(introspeccaoLoopback);
+  if (privada && (!permitidos.has(privada.href) || privada.search || !/^\/realms\/[^/]+\/protocol\/openid-connect\/token\/introspect$/.test(privada.pathname))) throw new Error('Exceção de introspecção inválida');
   function validar(s) {
     const u = new URL(s);
     if (u.protocol !== 'https:' || u.username || u.password || u.hash || u.port || isIP(u.hostname) || u.hostname.startsWith('[')) throw new Error('Destino de autenticação inválido');
@@ -28,13 +30,18 @@ export function criarTransporte({ destinos, resolver = lookup, solicitar = https
       return await Promise.race([
         new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error()); }, 5000); }),
         (async () => {
-          const enderecos = await resolver(u.hostname, { all: true, verbatim: true });
-          if (!enderecos.length || enderecos.some(e => !global(e.address) || isIP(e.address) !== e.family)) throw new Error();
+          const local = privada?.href === u.href;
+          if (local && method !== 'POST') throw new Error();
+          // Única exceção: endpoint fixo de introspecção no proxy da mesma VM.
+          // Não usa DNS privado nem aceita endereço vindo do cliente MCP.
+          const enderecos = local ? [{ address: '127.0.0.1', family: 4 }] : await resolver(u.hostname, { all: true, verbatim: true });
+          if (!enderecos.length || (!local && enderecos.some(e => !global(e.address) || isIP(e.address) !== e.family))) throw new Error();
           if (controller.signal.aborted) throw new Error();
           const ip = enderecos[0];
           return await new Promise((resolve, reject) => {
             const req = solicitar(u, { method, headers, signal: controller.signal, agent: false, servername: u.hostname, rejectUnauthorized: true,
-              lookup: (_host, options, cb) => cb(null, ...(options?.all ? [[ip]] : [ip.address, ip.family])),
+              // O ClientRequest precisa instalar seus tratadores antes de um connect sem rota.
+              lookup: (_host, options, cb) => process.nextTick(cb, null, ...(options?.all ? [[ip]] : [ip.address, ip.family])),
             }, res => {
               if (res.statusCode !== 200) { res.destroy(); reject(new Error()); return; }
               let size = 0; const chunks = [];

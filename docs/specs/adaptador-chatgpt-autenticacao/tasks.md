@@ -42,3 +42,12 @@
 - T-4b iniciada em `deploy/cockpit-adaptador/transporte.mjs`; entrada em `iniciar.mjs`, com configuração obrigatória antes de escutar. Testes locais totais: 34 passaram, incluindo DNS misto, IPv6, peer divergente, limites, redirects e mesmo sub/outro issuer.
 - Imagem Keycloak real obtida e versão executada sem rede; digest e limitações em `deploy/cockpit-adaptador/EXECUCAO-e1000.md`. T-1c parcial; T-3b/T-5b não executadas. Não tratar testes simulados como validação real.
 - QA independente solicitado para transporte/entrada. Nenhum commit ou deploy.
+
+## e1071 — fechamento de inventário e transporte privado
+- [x] Preparar roteiro administrativo somente leitura com campos selecionados, sem imprimir credenciais.
+- [x] Isolar o 403 observado: Cloudflare 1010 com Python padrão; mesma rota com User-Agent descritivo retorna 401 JSON de autenticação, sem alteração de proteção.
+- [x] Implementar candidata opt-in de introspecção fixa em loopback com TLS ativo; adicionar regressões para método/URL exatos, peer e preservação dos bloqueios privados nos demais destinos. 39 testes Node passaram (simulados) em e1071; 40 depois da regressão do lookup (e1073).
+- [x] Revisão independente e teste TLS real do caminho privado (e1072 e e1074, 17/11/2026): 40 testes Node e 10 provas HTTPS em loopback com CA sintética; o lookup síncrono que derrubava o processo em IP sem rota foi corrigido com `process.nextTick`, e a regressão falha contra o transporte da base. Aprovado só no escopo de código e laboratório; a opção segue desligada.
+- [ ] Homologar o caminho privado com Keycloak, proxy e certificado reais e a introspecção negada no ingresso público; decidir a emissão do certificado do proxy (ACME DNS-01 ou CA privada só no processo Node).
+- [ ] Obter inventário via console Proxmox: SSH parou em verificação de chave de host; capacidade/storage/rede não confirmados.
+- [ ] Definir destino e responsável de backup; homologar recuperação com banco dedicado escolhido antes de dados reais.

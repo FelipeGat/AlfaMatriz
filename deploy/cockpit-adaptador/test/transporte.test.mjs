@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { global, criarTransporte, criarIdp } from '../transporte.mjs';
 import { configurar } from '../iniciar.mjs';
@@ -18,7 +19,7 @@ test('CA9: destino literal, URL não aprovada e userinfo recusados', async () =>
   for (const s of ['https://127.0.0.1/certs','https://[::1]/certs','http://idp.example.org/certs','https://user@idp.example.org/certs']) assert.throws(() => criarTransporte({destinos:[s]}));
   const t = criarTransporte({destinos:[url]}); await assert.rejects(t('https://outro.example.org/certs'));
 });
-function simular({status = 200, corpo = '{}', peer = '8.8.8.8'} = {}) {
+function simular({status = 200, corpo = '{}', peer = '8.8.8.8', esperado = '8.8.8.8'} = {}) {
   return (u, opts, callback) => {
     const req = new EventEmitter(); let destruido = false;
     req.setTimeout = () => {}; req.destroy = () => { destruido = true; req.emit('error',new Error('segredo-sintetico')); };
@@ -26,7 +27,7 @@ function simular({status = 200, corpo = '{}', peer = '8.8.8.8'} = {}) {
       const socket = new EventEmitter(); socket.authorized = true; socket.remoteAddress = peer;
       req.emit('socket',socket); socket.emit('secureConnect');
       if (destruido) return;
-      opts.lookup(u.hostname, {}, (err, address) => assert.equal(address,'8.8.8.8'));
+      opts.lookup(u.hostname, {}, (err, address) => assert.equal(address,esperado));
       const res = new EventEmitter(); res.statusCode = status; res.destroy = () => {};
       callback(res); res.emit('data',Buffer.from(corpo)); res.emit('end');
     });
@@ -62,4 +63,58 @@ test('JWKS: falha e concorrência não multiplicam atualizações', async () => 
   const r=await Promise.allSettled([idp.obterJwk('k'),idp.obterJwk('k'),idp.obterJwk('k')]);
   assert.ok(r.every(i=>i.status==='rejected')); assert.equal(vezes,1);
   assert.equal(await idp.obterJwk('k'),null); assert.equal(vezes,1);
+});
+
+test('introspecção privada: apenas POST no endpoint exato usa loopback com TLS/SNI', async () => {
+  const endpoint = 'https://idp.example.org/realms/cockpit/protocol/openid-connect/token/introspect';
+  let dns = 0; let conexoes = 0;
+  const solicitar = (u, op, cb) => {
+    conexoes++;
+    assert.equal(op.rejectUnauthorized, true);
+    assert.equal(op.servername, 'idp.example.org');
+    assert.equal(u.href, endpoint);
+    return simular({peer:'127.0.0.1',esperado:'127.0.0.1'})(u,op,cb);
+  };
+  const t = criarTransporte({destinos:[url,endpoint], introspeccaoLoopback:endpoint,
+    resolver:async()=>{ dns++; return [{address:'127.0.0.1',family:4}]; }, solicitar});
+  assert.deepEqual(await t(endpoint,{method:'POST'}),{});
+  assert.equal(dns,0);
+  await assert.rejects(t(endpoint));
+  await assert.rejects(t(endpoint+'?extra=1',{method:'POST'}));
+  await assert.rejects(t(url));
+  assert.equal(dns,1); assert.equal(conexoes,1);
+});
+test('introspecção privada: configuração incorreta e peer divergente recusados', async () => {
+  const endpoint = 'https://idp.example.org/realms/cockpit/protocol/openid-connect/token/introspect';
+  for (const invalido of [url,endpoint+'?x=1',endpoint+'/extra']) {
+    assert.throws(()=>criarTransporte({destinos:[invalido],introspeccaoLoopback:invalido}));
+  }
+  assert.throws(()=>criarTransporte({destinos:[url],introspeccaoLoopback:endpoint}));
+  await assert.rejects(criarTransporte({destinos:[endpoint],introspeccaoLoopback:endpoint,
+    solicitar:simular()})(endpoint,{method:'POST'}));
+  // Sem a opção, o mesmo endpoint continua recusando DNS privado.
+  await assert.rejects(criarTransporte({destinos:[endpoint],resolver:async()=>[{address:'127.0.0.1',family:4}]})(endpoint,{method:'POST'}));
+});
+
+test('HTTPS real: IPs globais sem rota recusam sem uncaughtException', () => {
+  // Namespace sem interfaces/rotas: nenhuma conexão externa é possível.
+  const modulo = new URL('../transporte.mjs', import.meta.url).href;
+  const codigo = `
+    import assert from 'node:assert/strict';
+    const { criarTransporte } = await import(${JSON.stringify(modulo)});
+    process.on('uncaughtException', () => process.exit(91));
+    const url = 'https://idp.example.org/certs';
+    for (const [address, family] of [['8.8.8.8', 4], ['2606:4700::1111', 6]]) {
+      await assert.rejects(criarTransporte({
+        destinos: [url], resolver: async () => [{ address, family }]
+      })(url), { message: 'Transporte de autenticação recusado' });
+    }
+    console.log('duas recusas tratadas');
+  `;
+  const filho = spawnSync('unshare', ['-r', '-n', process.execPath, '--input-type=module', '-e', codigo],
+    { encoding: 'utf8', timeout: 15000, env: {} });
+  assert.ifError(filho.error);
+  assert.equal(filho.status, 0, filho.stderr + filho.stdout);
+  assert.equal(filho.signal, null);
+  assert.match(filho.stdout, /duas recusas tratadas/);
 });

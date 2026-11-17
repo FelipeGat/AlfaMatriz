@@ -22,13 +22,15 @@ export function configurar(env) {
   if (!isAbsolute(caminho)) throw new Error('Configuração inválida');
   const porta = Number(ler('COCKPIT_PORTA'));
   if (!Number.isInteger(porta) || porta < 1024 || porta > 65535) throw new Error('Configuração inválida');
+  if (env.COCKPIT_INTROSPECCAO_LOOPBACK !== undefined && !['0','1'].includes(env.COCKPIT_INTROSPECCAO_LOOPBACK)) throw new Error('Configuração inválida');
+  const introspeccaoLoopback = env.COCKPIT_INTROSPECCAO_LOOPBACK === '1' ? `${issuer}/protocol/openid-connect/token/introspect` : undefined;
   const fontes = Object.fromEntries(['matriz','gestor'].map(n => [n, { base: https(`COCKPIT_${n.toUpperCase()}_URL`), bearer: ler(`COCKPIT_${n.toUpperCase()}_BEARER`) }]));
-  return { issuer, resource, identidades: [{ issuer, sub: ler('COCKPIT_SUB') }], caminho, porta, fontes,
+  return { issuer, resource, introspeccaoLoopback, identidades: [{ issuer, sub: ler('COCKPIT_SUB') }], caminho, porta, fontes,
     clientId: ler('COCKPIT_CLIENT_ID'), clientSecret: ler('COCKPIT_CLIENT_SECRET') };
 }
 export async function iniciar(env = process.env) {
   const c = configurar(env);
-  const transporte = criarTransporte({ destinos: [`${c.issuer}/.well-known/openid-configuration`, `${c.issuer}/protocol/openid-connect/certs`, `${c.issuer}/protocol/openid-connect/token/introspect`] });
+  const transporte = criarTransporte({ introspeccaoLoopback: c.introspeccaoLoopback, destinos: [`${c.issuer}/.well-known/openid-configuration`, `${c.issuer}/protocol/openid-connect/certs`, `${c.issuer}/protocol/openid-connect/token/introspect`] });
   const idp = await criarIdp(c, transporte);
   const bloqueios = criarBloqueios(c.caminho);
   const verificarSessao = criarVerificadorDeSessao({ bloqueios, introspectar: idp.introspectar });

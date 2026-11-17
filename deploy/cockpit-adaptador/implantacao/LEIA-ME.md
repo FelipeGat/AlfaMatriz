@@ -38,7 +38,9 @@ Realm proposto: cockpit. Caminhos abaixo são allowlist candidata derivada do c�
 
 Tudo o mais negado, especialmente /admin, /realms/master e console/account. Logout público não incluído; logout administrativo do ensaio ocorre por canal privado, não pelo ingresso público. Se cliente real precisar de end_session_endpoint, levantar método/caminho e revisar allowlist antes de liberar.
 
-Introspecção: negar ao público por regra exata ANTES das regras de prefixo. Para manter o transporte atual sem mudança de código, usar mesmo hostname HTTPS global e restringir essa rota ao IP público de saída fixo do adaptador na borda/proxy, além da autenticação de cliente de recurso. IP de saída ainda DESCONHECIDO; se não houver identidade de rede estável, implantação bloqueada até solução revisada. Cloudflare Access com cabeçalhos adicionais não é suportado pelo cliente atual. Roteamento por DNS privado/loopback também não serve sem revisão do transporte. Não desativar checagem de audiência nem ampliar aud para contornar.
+**Trecho histórico superado pela atualização e1071 abaixo e pelo ENCAMINHAMENTO-e1071.md; não aplicar a exigência de saída pública fixa a essa candidata privada.** O texto seguinte registra a alternativa anterior, sem a exceção revisada de loopback.
+
+Introspecção (alternativa histórica): negar ao público por regra exata ANTES das regras de prefixo. Para manter o transporte atual sem mudança de código, usar mesmo hostname HTTPS global e restringir essa rota ao IP público de saída fixo do adaptador na borda/proxy, além da autenticação de cliente de recurso. IP de saída ainda DESCONHECIDO; se não houver identidade de rede estável, implantação bloqueada até solução revisada. Cloudflare Access com cabeçalhos adicionais não é suportado pelo cliente atual. Roteamento por DNS privado/loopback também não serve sem revisão do transporte. Não desativar checagem de audiência nem ampliar aud para contornar.
 
 ## Lista única de ações do administrador (não executadas)
 
