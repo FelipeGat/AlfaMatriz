@@ -80,7 +80,8 @@ export async function entrar({ clientId, usuario, senha, escopos, desafio, metod
   const nav = new Navegador();
   const u = new URL(`${IDP}/realms/${REALM}/protocol/openid-connect/auth`);
   u.search = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: CALLBACK, scope: escopos, state, nonce: aleatorio(8),
-    ...(desafio ? { code_challenge: desafio, code_challenge_method: metodo } : {}), ...extraAuth }).toString();
+    ...(desafio ? { code_challenge: desafio, code_challenge_method: metodo } : {}) }).toString();
+  for (const [nome, valor] of Object.entries(extraAuth)) for (const v of [].concat(valor)) u.searchParams.append(nome, v);
   nav.url = u.href;
   let r = await nav.pedir(u);
   if (r.status === 302) { const c = codigoDe(r.location); return c?.erro ? { fim: 'recusado_no_inicio', erro: c.erro, iss: c.iss } : { fim: 'inesperado', status: r.status }; }

@@ -410,6 +410,206 @@ async function verificar() {
   return fechar(upstream);
 }
 
+// Demonstração separada: A exige resource; B mede somente audiência fixa.
+async function alternativas({ focoDiagnostico = false } = {}) {
+  estado = JSON.parse(readFileSync(ESTADO, 'utf8'));
+  for (const v of [...Object.values(estado.senhas), ...Object.values(estado.clientes), ...Object.values(estado.bearers), estado.totp.chave, process.env.ADMIN_PASS]) segredoConhecido(v);
+  const tipo = process.env.ALTERNATIVA;
+  if (!['A', 'B'].includes(tipo)) throw new Error('alternativa ausente');
+  const cli = 'cockpit-chatgpt', seg = estado.clientes[cli], escopos = `openid ${ESC.matriz} ${ESC.gestor}`;
+  const ultimo = { valor: estado.totp.valor }, totpChave = Buffer.from(estado.totp.chave, 'hex');
+  const outro = 'https://outro-adaptador.cockpit.test/mcp';
+  const upstream = await subirUpstream();
+  let adaptador, rs, rsOutro;
+  const pedidoToken = async campos => {
+    const form = new URLSearchParams({ client_id: cli, client_secret: seg });
+    for (const [k, v] of Object.entries(campos)) for (const item of [].concat(v)) form.append(k, item);
+    const r = await fetch(`${ISSUER}/protocol/openid-connect/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form });
+    return { status: r.status, corpo: guardar(await r.json()) };
+  };
+  const emitir = async (resourceAuth, resourceToken, scope = escopos) => {
+    const p = kc.pkce();
+    const l = await kc.entrar({ clientId: cli, usuario: 'felipe', senha: estado.senhas.felipe, escopos: scope, desafio: p.challenge, totpChave, ultimo,
+      extraAuth: resourceAuth === undefined ? {} : { resource: resourceAuth } });
+    if (l.code) segredoConhecido(l.code);
+    if (l.fim !== 'codigo') return { status: 0, corpo: { error: l.erro }, fim: l.fim };
+    return pedidoToken({ grant_type: 'authorization_code', code: l.code, redirect_uri: kc.CALLBACK, code_verifier: p.verifier,
+      ...(resourceToken === undefined ? {} : { resource: resourceToken }) });
+  };
+  const unica = t => { const aud = [].concat(kc.claims(t?.access_token ?? '').aud); return aud.length === 1 && aud[0] === RESOURCE; };
+  try {
+    // Nova configuração só em A; não modifica a spec nem qualquer implantação.
+    if (tipo === 'A') {
+      // O servidor de recursos (adaptador) introspecciona com a PRÓPRIA credencial: o Keycloak 26.8 recusa introspecção por cliente fora da audiência do token (diagnóstico e1044).
+      const recursoConfidencial = async (clientId, url) => {
+        const ex = (await A('GET', R(`/clients?clientId=${encodeURIComponent(clientId)}`))).corpo;
+        let id = ex[0]?.id;
+        if (!id) { const c = await A('POST', R('/clients'), { clientId, protocol: 'openid-connect', publicClient: false, bearerOnly: false, standardFlowEnabled: false, directAccessGrantsEnabled: false, serviceAccountsEnabled: false, attributes: { resource_url: url } }); id = c.location.split('/').pop(); }
+        return { id, secret: segredoConhecido((await A('GET', R(`/clients/${id}/client-secret`))).corpo.value) };
+      };
+      // clientId = URI do recurso: com resource-indicators o aud do token é a URI, e o Keycloak exige o cliente que introspecciona dentro dele (diagnóstico e1044/e1046).
+      rs = await recursoConfidencial(RESOURCE, RESOURCE);
+      rsOutro = await recursoConfidencial(outro, outro);
+      checar('A_cliente_recurso_configurado', true);
+      const caminho = `/clients/${estado.ids[cli]}/protocol-mappers/models`;
+      const mappers = (await A('GET', R(caminho))).corpo;
+      const m = mappers.find(m => m.name === 'aud-adaptador');
+      await A('PUT', R(`${caminho}/${m.id}`), { ...m, config: { ...m.config, 'included.custom.audience': '', 'included.client.audience': RESOURCE } });
+    }
+    // O scope padrão roles inclui audience-resolve (account). Retirar só do cliente de laboratório.
+    const defaults = (await A('GET', R(`/clients/${estado.ids[cli]}/default-client-scopes`))).corpo;
+    const roles = defaults.find(s => s.name === 'roles');
+    if (roles) await A('DELETE', R(`/clients/${estado.ids[cli]}/default-client-scopes/${roles.id}`));
+    checar(`${tipo}_scope_roles_sem_audience_resolve`, !(await A('GET', R(`/clients/${estado.ids[cli]}/default-client-scopes`))).corpo.some(s => s.name === 'roles'));
+    const opcionais = (await A('GET', R(`/clients/${estado.ids[cli]}/optional-client-scopes`))).corpo;
+    const offline = opcionais.find(s => s.name === 'offline_access');
+    if (offline) await A('DELETE', R(`/clients/${estado.ids[cli]}/optional-client-scopes/${offline.id}`));
+    const conf = (await A('GET', R(`/clients/${estado.ids[cli]}`))).corpo;
+    checar(`${tipo}_cliente_sem_direct_grant`, conf.directAccessGrantsEnabled === false);
+    adaptador = subirAdaptador(tipo === 'A' ? { substituir: { COCKPIT_CLIENT_ID: RESOURCE, COCKPIT_CLIENT_SECRET: rs.secret } } : {});
+    checar(`${tipo}_adaptador_pronto`, await adaptador.pronto());
+    const certo = await emitir(RESOURCE, RESOURCE);
+    checar(`${tipo}_recurso_correto_aud_unica`, certo.status === 200 && unica(certo.corpo));
+    if (certo.corpo.access_token) {
+      if (tipo === 'A') {
+        // Mesmo JWT e mesma sessão: muda SOMENTE a credencial autenticada de introspecção.
+        const peloSolicitante = await pedidoTokenIntrospect(certo.corpo.access_token, cli, seg);
+        const peloRecurso = await pedidoTokenIntrospect(certo.corpo.access_token, RESOURCE, rs.secret);
+        const claimsNominais = kc.claims(certo.corpo.access_token);
+        const sessoes = (await A('GET', R(`/users/${estado.ids.felipe}/sessions`))).corpo;
+        checar('A_diagnostico_sessao_existe', Array.isArray(sessoes) && sessoes.some(s => s.id === claimsNominais.sid));
+        checar('A_diagnostico_solicitante_fora_do_aud', ![].concat(claimsNominais.aud).includes(cli));
+        checar('A_diagnostico_introspeccao_solicitante_inativa', peloSolicitante.active === false);
+        checar('A_diagnostico_introspeccao_recurso_ativa', peloRecurso.active === true && peloRecurso.sub === estado.ids.felipe);
+        checar('A_diagnostico_audiencia_nao_alargada', unica(certo.corpo));
+      }
+      const lista = await mcp(certo.corpo.access_token, 'tools/list', {});
+      checar(`${tipo}_token_correto_aceito`, lista.status === 200 && Array.isArray(lista.json?.result?.tools));
+      const antes = hits.length;
+      const chamada = await chamar(certo.corpo.access_token, 'o_que_depende_de_mim');
+      checar(`${tipo}_controle_positivo_dois_gets`, chamada.status === 200 && chamada.json?.result?.isError !== true && hits.length === antes + 2);
+    }
+    const variantes = [
+      ['outro', outro], ['malformado', 'não-é-uri'], ['multiplos', [RESOURCE, outro]], ['duplicado', [RESOURCE, RESOURCE]], ['barra_final', RESOURCE + '/'],
+      ['host_maiusculo', 'https://ADAPTADOR.cockpit.test/mcp'], ['porta_padrao', 'https://adaptador.cockpit.test:443/mcp'],
+      ['porta_diferente', 'https://adaptador.cockpit.test:8443/mcp'], ['fragmento', RESOURCE + '#x'], ['query', RESOURCE + '?x=1'],
+    ];
+    // Um login com MFA por variante; sem pressupor equivalência de canonicalização.
+    if (tipo === 'A') {
+      for (const [nome, authUri, tokenUri] of [['authorize_outro_token_correto', outro, RESOURCE], ['authorize_correto_token_outro', RESOURCE, outro]]) {
+        const r = await emitir(authUri, tokenUri);
+        checar(`A_vinculo_${nome}`, (r.status === 0 && r.corpo.error === 'invalid_target') || (r.status === 400 && r.corpo.error === 'invalid_target' && !r.corpo.access_token), `HTTP token=${r.status}; error=${r.corpo.error ?? 'nenhum'}`);
+      }
+    }
+    for (const [nome, uri] of focoDiagnostico ? [] : variantes) {
+      const r = await emitir(uri, uri);
+      if (tipo === 'A' && ['outro', 'barra_final', 'host_maiusculo', 'porta_padrao', 'porta_diferente'].includes(nome)) {
+        // Critério revisado (decisão do dono em 17/11/2026): a RFC 8707 §2.1 só diz "should reject" no authorize e o MCP exige a validação
+        // de audiência no servidor; recusar cedo é política nossa. Basta o IdP não emitir access token, no authorize OU no token, com
+        // invalid_target. A política estrita (barra final, host em maiúsculas e :443 recusados) continua. O id antigo A_authorize_<nome>
+        // NÃO é emitido aqui: os relatórios e1043/e1058/e1060 preservam a falha contra o critério antigo.
+        const noAuthorize = r.status === 0 && r.corpo.error === 'invalid_target';
+        const noToken = r.status === 400 && r.corpo.error === 'invalid_target' && !r.corpo.access_token;
+        checar(`A_recusa_sem_token_${nome}`, noAuthorize || noToken, `estágio=${noAuthorize ? 'authorize' : noToken ? 'token' : 'nenhum'}; HTTP=${r.status}; error=${r.corpo.error ?? 'nenhum'}; access_token=${r.corpo.access_token ? 'EMITIDO' : 'não'}`);
+        continue;
+      }
+      checar(`${tipo}_authorize_${nome}`, tipo === 'B' ? (r.status === 200 && unica(r.corpo)) || (['multiplos', 'duplicado'].includes(nome) && r.status === 0 && r.corpo.error === 'invalid_request') : (['multiplos', 'duplicado'].includes(nome) ? (nome === 'duplicado' && r.status === 200 && unica(r.corpo)) || (r.status === 0 && ['invalid_target', 'invalid_request'].includes(r.corpo.error)) : r.status === 0 && r.corpo.error === 'invalid_target'),
+        `HTTP token=${r.status}; error=${r.corpo.error ?? 'nenhum'}`);
+      if (tipo === 'A' && ['outro', 'barra_final', 'host_maiusculo', 'porta_padrao', 'porta_diferente'].includes(nome)) {
+        // Critério adicional; NÃO substitui o critério anterior de recusa já no authorize.
+        checar(`A_barreira_final_token_${nome}`, r.status === 400 && r.corpo.error === 'invalid_target' && !r.corpo.access_token);
+      }
+    }
+    for (const [nome, uri] of focoDiagnostico ? [] : [['outro', outro], ['malformado', 'não-é-uri'], ['multiplos', [RESOURCE, outro]]]) {
+      const r = await emitir(RESOURCE, uri);
+      checar(`${tipo}_token_${nome}`, tipo === 'B' ? (r.status === 200 && unica(r.corpo)) || (nome === 'multiplos' && r.status === 400 && r.corpo.error === 'invalid_request') : r.status === 400 && (r.corpo.error === 'invalid_target' || (nome === 'multiplos' && r.corpo.error === 'invalid_request')), `HTTP ${r.status}; error=${r.corpo.error ?? 'nenhum'}`);
+    }
+    if (!focoDiagnostico) {
+    const ausente = await emitir(undefined, undefined);
+    checar(`${tipo}_ausente_politica_observada`, tipo === 'B' ? ausente.status === 200 && unica(ausente.corpo) : ausente.status === 200 || ausente.corpo.error === 'invalid_target', `HTTP ${ausente.status}; error=${ausente.corpo.error ?? 'nenhum'}; aud=${ausente.corpo.access_token ? JSON.stringify(kc.claims(ausente.corpo.access_token).aud) : 'sem token'}`);
+    for (const [nome, uri] of [['correto', RESOURCE], ['outro', outro], ['malformado', 'não-é-uri'], ['ausente', undefined]]) {
+      const inicial = await emitir(RESOURCE, RESOURCE);
+      const r = await pedidoToken({ grant_type: 'refresh_token', refresh_token: inicial.corpo.refresh_token, ...(uri === undefined ? {} : { resource: uri }) });
+      const negar = tipo === 'A' && ['outro', 'malformado'].includes(nome);
+      checar(`${tipo}_refresh_${nome}`, negar ? r.status === 400 && r.corpo.error === 'invalid_target' : r.status === 200 && unica(r.corpo), `HTTP ${r.status}; error=${r.corpo.error ?? 'nenhum'}`);
+      if (nome === 'correto' && r.status === 200) {
+        checar(`${tipo}_refresh_rotaciona`, !!r.corpo.refresh_token && r.corpo.refresh_token !== inicial.corpo.refresh_token);
+        const reuso = await pedidoToken({ grant_type: 'refresh_token', refresh_token: inicial.corpo.refresh_token, resource: RESOURCE });
+        checar(`${tipo}_refresh_reuso_recusado`, reuso.status === 400 && reuso.corpo.error === 'invalid_grant');
+        const familia = await pedidoToken({ grant_type: 'refresh_token', refresh_token: r.corpo.refresh_token, resource: RESOURCE });
+        checar(`${tipo}_refresh_reuso_revoga_familia`, familia.status === 400 && familia.corpo.error === 'invalid_grant');
+      }
+    }
+    const off = await emitir(RESOURCE, RESOURCE, escopos + ' offline_access');
+    checar(`${tipo}_offline_nao_concedido`, (off.status === 0 && off.corpo.error === 'invalid_scope') || (off.status >= 400 && off.corpo.error === 'invalid_scope') || (off.status === 200 && !kc.claims(off.corpo.access_token).scope.split(' ').includes('offline_access')), `HTTP ${off.status}; error=${off.corpo.error ?? 'nenhum'}`);
+    }
+    // Outro cliente SOMENTE no laboratório: mesma identidade, scopes e sessão válidos.
+    let outroId, t;
+    if (tipo === 'A') {
+      // Em A o outro recurso é registrado no IdP (resource_url) e o MESMO cliente Cockpit o pede por resource: token legítimo, aud = outro, sessão e escopos válidos.
+      // O Keycloak só aceita outro resource se o cliente tiver mapper de audiência para ele (política do IdP); o mapper existe só durante este passo do laboratório.
+      const camMap = `/clients/${estado.ids[cli]}/protocol-mappers/models`;
+      await A('POST', R(camMap), { name: 'aud-outro-lab', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper', config: { 'included.client.audience': outro, 'access.token.claim': 'true', 'id.token.claim': 'false', 'introspection.token.claim': 'true' } });
+      try {
+        const controleOutro = await emitir(outro, outro, escopos);
+        t = guardar(controleOutro.corpo);
+        if (focoDiagnostico) {
+          // Ambos estão permitidos no mapper: uma recusa cruzada deve decorrer do grant,
+          // e não simplesmente da ausência do destino na lista de recursos do cliente.
+          const controleCockpit = await emitir(RESOURCE, RESOURCE);
+          checar('A_binding_dois_recursos_controle_cockpit', controleCockpit.status === 200 && unica(controleCockpit.corpo));
+          const audOutro = [].concat(kc.claims(t.access_token ?? '').aud);
+          checar('A_binding_dois_recursos_controle_outro', controleOutro.status === 200 && audOutro.length === 1 && audOutro[0] === outro);
+          for (const [nome, authUri, tokenUri] of [['cockpit_para_outro', RESOURCE, outro], ['outro_para_cockpit', outro, RESOURCE]]) {
+            const r = await emitir(authUri, tokenUri);
+            checar(`A_binding_dois_recursos_${nome}`, r.status === 400 && r.corpo.error === 'invalid_target' && !r.corpo.access_token,
+              `HTTP token=${r.status}; error=${r.corpo.error ?? 'nenhum'}`);
+          }
+        }
+      }
+      finally { const m = (await A('GET', R(camMap))).corpo.find(m => m.name === 'aud-outro-lab'); if (m) await A('DELETE', R(`${camMap}/${m.id}`)); }
+    } else {
+      const caminho = `/clients/${estado.ids[cli]}`;
+      const original = (await A('GET', R(caminho))).corpo;
+      const outroCli = `outro-recurso-${rotulo}`, outroSeg = segredoConhecido(kc.segredo());
+      const novo = { ...original, clientId: outroCli, secret: outroSeg, protocolMappers: [{ name: 'outro-aud', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper', config: { 'included.custom.audience': outro, 'access.token.claim': 'true', 'introspection.token.claim': 'true' } }] };
+      delete novo.id;
+      const cr = await A('POST', R('/clients'), novo); outroId = cr.location.split('/').pop();
+      const defaultsOutro = (await A('GET', R(`/clients/${outroId}/default-client-scopes`))).corpo;
+      for (const s of defaultsOutro.filter(s => s.name === 'roles')) await A('DELETE', R(`/clients/${outroId}/default-client-scopes/${s.id}`));
+      const scopes = (await A('GET', R('/client-scopes'))).corpo;
+      for (const nome of Object.values(ESC)) await A('PUT', R(`/clients/${outroId}/optional-client-scopes/${scopes.find(s => s.name === nome).id}`));
+      const p = kc.pkce();
+      const l = await kc.entrar({ clientId: outroCli, usuario: 'felipe', senha: estado.senhas.felipe, escopos, desafio: p.challenge, totpChave, ultimo });
+      if (l.code) segredoConhecido(l.code);
+      t = guardar((await kc.trocar({ clientId: outroCli, clientSecret: outroSeg, code: l.code, verifier: p.verifier })).corpo);
+
+    }
+    const jwks = await (await fetch(`${ISSUER}/protocol/openid-connect/certs`)).json();
+    let valida = false;
+    try { const c = await verificarJwt(t.access_token, { issuer: ISSUER, resource: outro, identidades: [{ issuer: ISSUER, sub: estado.ids.felipe }] }, { obterJwk: async kid => jwks.keys.find(k => k.kid === kid) }); valida = !!c; } catch {}
+    const claims = kc.claims(t.access_token);
+    const intros = tipo === 'A' ? await pedidoTokenIntrospect(t.access_token, outro, rsOutro.secret) : await pedidoTokenIntrospect(t.access_token, cli, seg);
+    checar(`${tipo}_outro_token_assinatura_identidade_tempo_validos`, valida);
+    checar(`${tipo}_outro_token_scopes_validos`, Object.values(ESC).every(s => claims.scope.split(' ').includes(s)));
+    checar(`${tipo}_outro_token_sessao_ativa`, intros.active === true && intros.sub === estado.ids.felipe);
+    checar(`${tipo}_outro_token_aud_isolada`, [].concat(claims.aud).length === 1 && [].concat(claims.aud)[0] === outro);
+    const antes = hits.length;
+    const resposta = await chamar(t.access_token, 'o_que_depende_de_mim');
+    checar(`${tipo}_outro_token_401_zero_get`, resposta.status === 401 && hits.length === antes, `HTTP ${resposta.status}`);
+    let motivo;
+    try { await verificarJwt(t.access_token, { issuer: ISSUER, resource: RESOURCE, identidades: [{ issuer: ISSUER, sub: estado.ids.felipe }] }, { obterJwk: async kid => jwks.keys.find(k => k.kid === kid) }); } catch (e) { motivo = e.motivo; }
+    checar(`${tipo}_recusa_isolada_por_audiencia`, valida && motivo === 'invalid_token', `motivo=${motivo}`);
+    if (outroId) await A('DELETE', R(`/clients/${outroId}`));
+  } finally {
+    if (adaptador) await adaptador.parar();
+    fechar(upstream);
+  }
+}
+async function pedidoTokenIntrospect(token, clientId, clientSecret) {
+  return (await fetch(`${ISSUER}/protocol/openid-connect/token/introspect`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token, client_id: clientId, client_secret: clientSecret }) })).json();
+}
+
 // ---- Varredura de segredos: função pura (testada com controles de detecção) e escopo declarado
 const JWT = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/;
 const PADROES = [['jwt', JWT], ['bearer', /Bearer\s+[A-Za-z0-9._~+\/-]{8,}(?![A-Za-z0-9._~+\/=-])/], ['code_na_url', /[?&]code=[A-Za-z0-9._-]{20,}/], ['segredo_na_url', /(client_secret|password|refresh_token)=[^&\s"]{8,}/]];
@@ -463,6 +663,8 @@ function varrerArtefatos() {
 const segredosCount = () => conhecidos.size;
 
 if (modo === 'preparar') { try { await preparar(); process.stderr.write('preparado\n'); } catch (e) { process.stderr.write(`FALHA preparar: ${e.message}\n`); process.exitCode = 1; } dns.fechar(); }
+else if (modo === 'alternativas') await alternativas();
+else if (modo === 'diagnostico-a' && process.env.ALTERNATIVA === 'A') await alternativas({ focoDiagnostico: true });
 else if (modo === 'verificar') await verificar();
 else if (modo === 'varrer') { varrerArtefatos(); dns.fechar(); }
 else if (modo === 'zerar') { await A('DELETE', R('')); dns.fechar(); } // só para repetir o laboratório contra o mesmo Keycloak

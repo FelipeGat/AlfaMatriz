@@ -1,0 +1,54 @@
+  admin GET /realms/cockpit/clients/:id/default-client-scopes
+  admin GET /realms/cockpit/clients/:id/default-client-scopes
+OK  B_scope_roles_sem_audience_resolve
+  admin GET /realms/cockpit/clients/:id/optional-client-scopes
+  admin GET /realms/cockpit/clients/:id
+OK  B_cliente_sem_direct_grant
+OK  B_adaptador_pronto
+OK  B_recurso_correto_aud_unica
+OK  B_token_correto_aceito
+OK  B_controle_positivo_dois_gets
+OK  B_authorize_outro — HTTP token=200; error=nenhum
+OK  B_authorize_malformado — HTTP token=200; error=nenhum
+OK  B_authorize_multiplos — HTTP token=0; error=invalid_request
+OK  B_authorize_duplicado — HTTP token=0; error=invalid_request
+OK  B_authorize_barra_final — HTTP token=200; error=nenhum
+OK  B_authorize_host_maiusculo — HTTP token=200; error=nenhum
+OK  B_authorize_porta_padrao — HTTP token=200; error=nenhum
+OK  B_authorize_porta_diferente — HTTP token=200; error=nenhum
+OK  B_authorize_fragmento — HTTP token=200; error=nenhum
+OK  B_authorize_query — HTTP token=200; error=nenhum
+OK  B_token_outro — HTTP 200; error=nenhum
+OK  B_token_malformado — HTTP 200; error=nenhum
+OK  B_token_multiplos — HTTP 400; error=invalid_request
+OK  B_ausente_politica_observada — HTTP 200; error=nenhum; aud="https://adaptador.cockpit.test/mcp"
+OK  B_refresh_correto — HTTP 200; error=nenhum
+OK  B_refresh_rotaciona
+OK  B_refresh_reuso_recusado
+OK  B_refresh_reuso_revoga_familia
+OK  B_refresh_outro — HTTP 200; error=nenhum
+OK  B_refresh_malformado — HTTP 200; error=nenhum
+OK  B_refresh_ausente — HTTP 200; error=nenhum
+OK  B_offline_nao_concedido — HTTP 0; error=invalid_scope
+  admin GET /realms/cockpit/clients/:id
+  admin POST /realms/cockpit/clients
+  admin GET /realms/cockpit/clients/:id/default-client-scopes
+  admin GET /realms/cockpit/client-scopes
+  admin PUT /realms/cockpit/clients/:id/optional-client-scopes/:id
+  admin PUT /realms/cockpit/clients/:id/optional-client-scopes/:id
+OK  B_outro_token_assinatura_identidade_tempo_validos
+OK  B_outro_token_scopes_validos
+OK  B_outro_token_sessao_ativa
+OK  B_outro_token_aud_isolada
+OK  B_outro_token_401_zero_get — HTTP 401
+OK  B_recusa_isolada_por_audiencia — motivo=invalid_token
+  admin DELETE /realms/cockpit/clients/:id
+OK  controle_varredura_detecta_valor_conhecido — segredo sintético plantado
+OK  controle_varredura_detecta_jwt — JWT plantado
+OK  controle_varredura_detecta_bearer — cabeçalho de autorização plantado
+OK  controle_varredura_detecta_code_na_url — code plantado
+OK  controle_varredura_texto_limpo_nao_dispara — sem falso positivo
+OK  logs_do_adaptador_sem_segredos — achados=[] 91 segredos sintéticos + 4 padrões; 1 linhas de log de 1 instâncias
+OK  respostas_do_adaptador_sem_segredos — achados=[] 3 respostas
+OK  notas_brutas_do_harness_sem_segredos — achados=[] notas antes da sanitização, para o relatório não depender só do filtro
+OK  relatorio_sem_segredos — achados=[]

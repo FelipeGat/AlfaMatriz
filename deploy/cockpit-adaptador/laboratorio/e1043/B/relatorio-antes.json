@@ -1,0 +1,225 @@
+{
+  "rotulo": "antes",
+  "quando": "2026-11-16T19:18:01.138Z",
+  "node": "v22.23.3",
+  "escopo_varredura": [
+    "log do adaptador (todas as instâncias)",
+    "respostas HTTP do adaptador",
+    "notas do harness antes da sanitização",
+    "relatório serializado",
+    "log do harness e log do Keycloak (modo varrer)"
+  ],
+  "fora_do_escopo_varredura": [
+    "respostas do endpoint OAuth do Keycloak (tokens e códigos, que o harness usa e não persiste)",
+    "tráfego de rede bruto",
+    "disco e banco do Keycloak"
+  ],
+  "verificacoes": [
+    {
+      "id": "B_scope_roles_sem_audience_resolve",
+      "ok": true
+    },
+    {
+      "id": "B_cliente_sem_direct_grant",
+      "ok": true
+    },
+    {
+      "id": "B_adaptador_pronto",
+      "ok": true
+    },
+    {
+      "id": "B_recurso_correto_aud_unica",
+      "ok": true
+    },
+    {
+      "id": "B_token_correto_aceito",
+      "ok": true
+    },
+    {
+      "id": "B_controle_positivo_dois_gets",
+      "ok": true
+    },
+    {
+      "id": "B_authorize_outro",
+      "ok": true,
+      "nota": "HTTP token=200; error=nenhum"
+    },
+    {
+      "id": "B_authorize_malformado",
+      "ok": true,
+      "nota": "HTTP token=200; error=nenhum"
+    },
+    {
+      "id": "B_authorize_multiplos",
+      "ok": true,
+      "nota": "HTTP token=0; error=invalid_request"
+    },
+    {
+      "id": "B_authorize_duplicado",
+      "ok": true,
+      "nota": "HTTP token=0; error=invalid_request"
+    },
+    {
+      "id": "B_authorize_barra_final",
+      "ok": true,
+      "nota": "HTTP token=200; error=nenhum"
+    },
+    {
+      "id": "B_authorize_host_maiusculo",
+      "ok": true,
+      "nota": "HTTP token=200; error=nenhum"
+    },
+    {
+      "id": "B_authorize_porta_padrao",
+      "ok": true,
+      "nota": "HTTP token=200; error=nenhum"
+    },
+    {
+      "id": "B_authorize_porta_diferente",
+      "ok": true,
+      "nota": "HTTP token=200; error=nenhum"
+    },
+    {
+      "id": "B_authorize_fragmento",
+      "ok": true,
+      "nota": "HTTP token=200; error=nenhum"
+    },
+    {
+      "id": "B_authorize_query",
+      "ok": true,
+      "nota": "HTTP token=200; error=nenhum"
+    },
+    {
+      "id": "B_token_outro",
+      "ok": true,
+      "nota": "HTTP 200; error=nenhum"
+    },
+    {
+      "id": "B_token_malformado",
+      "ok": true,
+      "nota": "HTTP 200; error=nenhum"
+    },
+    {
+      "id": "B_token_multiplos",
+      "ok": true,
+      "nota": "HTTP 400; error=invalid_request"
+    },
+    {
+      "id": "B_ausente_politica_observada",
+      "ok": true,
+      "nota": "HTTP 200; error=nenhum; aud=\"https://adaptador.cockpit.test/mcp\""
+    },
+    {
+      "id": "B_refresh_correto",
+      "ok": true,
+      "nota": "HTTP 200; error=nenhum"
+    },
+    {
+      "id": "B_refresh_rotaciona",
+      "ok": true
+    },
+    {
+      "id": "B_refresh_reuso_recusado",
+      "ok": true
+    },
+    {
+      "id": "B_refresh_reuso_revoga_familia",
+      "ok": true
+    },
+    {
+      "id": "B_refresh_outro",
+      "ok": true,
+      "nota": "HTTP 200; error=nenhum"
+    },
+    {
+      "id": "B_refresh_malformado",
+      "ok": true,
+      "nota": "HTTP 200; error=nenhum"
+    },
+    {
+      "id": "B_refresh_ausente",
+      "ok": true,
+      "nota": "HTTP 200; error=nenhum"
+    },
+    {
+      "id": "B_offline_nao_concedido",
+      "ok": true,
+      "nota": "HTTP 0; error=invalid_scope"
+    },
+    {
+      "id": "B_outro_token_assinatura_identidade_tempo_validos",
+      "ok": true
+    },
+    {
+      "id": "B_outro_token_scopes_validos",
+      "ok": true
+    },
+    {
+      "id": "B_outro_token_sessao_ativa",
+      "ok": true
+    },
+    {
+      "id": "B_outro_token_aud_isolada",
+      "ok": true
+    },
+    {
+      "id": "B_outro_token_401_zero_get",
+      "ok": true,
+      "nota": "HTTP 401"
+    },
+    {
+      "id": "B_recusa_isolada_por_audiencia",
+      "ok": true,
+      "nota": "motivo=invalid_token"
+    },
+    {
+      "id": "controle_varredura_detecta_valor_conhecido",
+      "ok": true,
+      "nota": "segredo sintético plantado"
+    },
+    {
+      "id": "controle_varredura_detecta_jwt",
+      "ok": true,
+      "nota": "JWT plantado"
+    },
+    {
+      "id": "controle_varredura_detecta_bearer",
+      "ok": true,
+      "nota": "cabeçalho de autorização plantado"
+    },
+    {
+      "id": "controle_varredura_detecta_code_na_url",
+      "ok": true,
+      "nota": "code plantado"
+    },
+    {
+      "id": "controle_varredura_texto_limpo_nao_dispara",
+      "ok": true,
+      "nota": "sem falso positivo"
+    },
+    {
+      "id": "logs_do_adaptador_sem_segredos",
+      "ok": true,
+      "nota": "achados=[] 91 segredos sintéticos + 4 padrões; 1 linhas de log de 1 instâncias"
+    },
+    {
+      "id": "respostas_do_adaptador_sem_segredos",
+      "ok": true,
+      "nota": "achados=[] 3 respostas"
+    },
+    {
+      "id": "notas_brutas_do_harness_sem_segredos",
+      "ok": true,
+      "nota": "achados=[] notas antes da sanitização, para o relatório não depender só do filtro"
+    },
+    {
+      "id": "relatorio_sem_segredos",
+      "ok": true,
+      "nota": "achados=[]"
+    }
+  ],
+  "resumo": {
+    "total": 43,
+    "falhas": 0
+  }
+}

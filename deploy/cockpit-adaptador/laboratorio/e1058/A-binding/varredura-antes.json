@@ -1,0 +1,26 @@
+{
+  "rotulo": "antes",
+  "arquivos": [
+    {
+      "arquivo": "kc-antes.log",
+      "achados": []
+    },
+    {
+      "arquivo": "log-antes.txt",
+      "achados": []
+    },
+    {
+      "arquivo": "relatorio-antes.json",
+      "achados": []
+    }
+  ],
+  "controle_de_deteccao": true,
+  "segredos_procurados": 9,
+  "padroes": [
+    "jwt",
+    "bearer",
+    "code_na_url",
+    "segredo_na_url"
+  ],
+  "ok": true
+}

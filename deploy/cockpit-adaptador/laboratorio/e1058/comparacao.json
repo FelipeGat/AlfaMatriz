@@ -1,0 +1,63 @@
+{
+  "data": "2026-11-17",
+  "base": "b2e0a96695f95518ff1c77af6a8410d92ef3d7ac",
+  "versao": "26.8.2",
+  "feature": "resource-indicators",
+  "conjuntos": {
+    "A-completa": {
+      "antes": {
+        "resumo": {
+          "total": 56,
+          "falhas": 5
+        },
+        "falhas": [
+          "A_authorize_outro",
+          "A_authorize_barra_final",
+          "A_authorize_host_maiusculo",
+          "A_authorize_porta_padrao",
+          "A_authorize_porta_diferente"
+        ],
+        "varredura": true
+      },
+      "depois": {
+        "resumo": {
+          "total": 56,
+          "falhas": 5
+        },
+        "falhas": [
+          "A_authorize_outro",
+          "A_authorize_barra_final",
+          "A_authorize_host_maiusculo",
+          "A_authorize_porta_padrao",
+          "A_authorize_porta_diferente"
+        ],
+        "varredura": true
+      }
+    },
+    "A-binding": {
+      "antes": {
+        "resumo": {
+          "total": 33,
+          "falhas": 0
+        },
+        "falhas": [],
+        "varredura": true
+      },
+      "depois": {
+        "resumo": {
+          "total": 33,
+          "falhas": 0
+        },
+        "falhas": [],
+        "varredura": true
+      }
+    }
+  },
+  "limites": [
+    "B não reproduzida nesta retomada",
+    "Revisão independente até aqui estática e de relatórios; reprodução pendente",
+    "Cinco critérios antecipados permanecem falhos; spec preservada",
+    "Sem TLS público ou cliente ChatGPT",
+    "Varredura exclui respostas OAuth brutas, tráfego e disco/banco do IdP"
+  ]
+}

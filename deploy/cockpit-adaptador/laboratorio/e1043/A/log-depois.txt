@@ -1,0 +1,58 @@
+  admin GET /realms/cockpit/clients?clientId=cockpit-resource
+OK  A_cliente_recurso_configurado
+  admin GET /realms/cockpit/clients/:id/protocol-mappers/models
+  admin PUT /realms/cockpit/clients/:id/protocol-mappers/models/:id
+  admin GET /realms/cockpit/clients/:id/default-client-scopes
+  admin GET /realms/cockpit/clients/:id/default-client-scopes
+OK  A_scope_roles_sem_audience_resolve
+  admin GET /realms/cockpit/clients/:id/optional-client-scopes
+  admin GET /realms/cockpit/clients/:id
+OK  A_cliente_sem_direct_grant
+OK  A_adaptador_pronto
+OK  A_recurso_correto_aud_unica
+OK  A_token_correto_aceito
+FALHA A_controle_positivo_dois_gets
+FALHA A_authorize_outro — HTTP token=400; error=invalid_target
+OK  A_authorize_malformado — HTTP token=0; error=invalid_target
+OK  A_authorize_multiplos — HTTP token=0; error=invalid_request
+OK  A_authorize_duplicado — HTTP token=0; error=invalid_request
+FALHA A_authorize_barra_final — HTTP token=400; error=invalid_target
+FALHA A_authorize_host_maiusculo — HTTP token=400; error=invalid_target
+FALHA A_authorize_porta_padrao — HTTP token=400; error=invalid_target
+FALHA A_authorize_porta_diferente — HTTP token=400; error=invalid_target
+OK  A_authorize_fragmento — HTTP token=0; error=invalid_target
+OK  A_authorize_query — HTTP token=0; error=invalid_target
+OK  A_token_outro — HTTP 400; error=invalid_target
+OK  A_token_malformado — HTTP 400; error=invalid_target
+OK  A_token_multiplos — HTTP 400; error=invalid_request
+OK  A_ausente_politica_observada — HTTP 200; error=nenhum; aud="cockpit-resource"
+OK  A_refresh_correto — HTTP 200; error=nenhum
+OK  A_refresh_rotaciona
+OK  A_refresh_reuso_recusado
+OK  A_refresh_reuso_revoga_familia
+OK  A_refresh_outro — HTTP 400; error=invalid_target
+OK  A_refresh_malformado — HTTP 400; error=invalid_target
+OK  A_refresh_ausente — HTTP 200; error=nenhum
+OK  A_offline_nao_concedido — HTTP 0; error=invalid_scope
+  admin GET /realms/cockpit/clients/:id
+  admin POST /realms/cockpit/clients
+  admin GET /realms/cockpit/clients/:id/default-client-scopes
+  admin GET /realms/cockpit/client-scopes
+  admin PUT /realms/cockpit/clients/:id/optional-client-scopes/:id
+  admin PUT /realms/cockpit/clients/:id/optional-client-scopes/:id
+OK  A_outro_token_assinatura_identidade_tempo_validos
+OK  A_outro_token_scopes_validos
+FALHA A_outro_token_sessao_ativa
+OK  A_outro_token_aud_isolada
+OK  A_outro_token_401_zero_get — HTTP 401
+OK  A_recusa_isolada_por_audiencia — motivo=invalid_token
+  admin DELETE /realms/cockpit/clients/:id
+OK  controle_varredura_detecta_valor_conhecido — segredo sintético plantado
+OK  controle_varredura_detecta_jwt — JWT plantado
+OK  controle_varredura_detecta_bearer — cabeçalho de autorização plantado
+OK  controle_varredura_detecta_code_na_url — code plantado
+OK  controle_varredura_texto_limpo_nao_dispara — sem falso positivo
+OK  logs_do_adaptador_sem_segredos — achados=[] 52 segredos sintéticos + 4 padrões; 2 linhas de log de 1 instâncias
+OK  respostas_do_adaptador_sem_segredos — achados=[] 3 respostas
+OK  notas_brutas_do_harness_sem_segredos — achados=[] notas antes da sanitização, para o relatório não depender só do filtro
+OK  relatorio_sem_segredos — achados=[]

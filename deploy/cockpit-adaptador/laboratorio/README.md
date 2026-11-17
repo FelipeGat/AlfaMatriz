@@ -82,3 +82,19 @@ Varridos: log do adaptador (todas as instâncias), respostas HTTP do adaptador, 
 - Rotação: o token antigo só é aceito se a chave antiga segue no JWKS e a sessão segue ativa na introspecção; as duas condições são verificadas à parte e o adaptador deve responder 200 (antes aceitava 200 ou 401).
 - MFA: as três tentativas de burla só passam se terminarem em `pede_cadastro_totp` ou `pede_senha`; `sem_desfecho` reprova.
 - A varredura NÃO cobre as respostas brutas do endpoint OAuth do Keycloak (tokens e códigos que o harness usa e não persiste), o tráfego de rede nem o disco do IdP; isso consta em `fora_do_escopo_varredura` do relatório.
+
+## Demonstração FR-A8 e1043
+
+`executar-alternativas.sh` roda critérios separados em realm/volume descartáveis, sem sobrescrever os relatórios históricos. `ALTERNATIVA=B` usa 26.4.7; A usa `ALTERNATIVA=A`, `KC_IMG` fixado e `KC_FEATURES=resource-indicators`. Usar `LAB` novo e executar sequencialmente: os recursos Docker têm nomes fixos. Não editar os scripts durante a execução. Não copiar estado, chaves, ambiente ou backup para o repo.
+
+Resultados e limites completos em `../../../docs/specs/adaptador-chatgpt-autenticacao/demonstracao-fr-a8-e1043.md` (a partir da raiz do repositório: `docs/specs/adaptador-chatgpt-autenticacao/demonstracao-fr-a8-e1043.md`). B passou 43/43 antes e depois; A teve 7 falhas em 44 nas duas rodadas. A não está aprovada; B não atende ao FR-A8 vigente. O conjunto de precondições da recusa de outro recurso está agregado em `e1043/comparacao.json`; uma verificação local de JWT não substitui a prova de sessão ativa.
+
+## Diagnóstico focado de A — e1058
+
+Continuidade e resultados: `docs/specs/adaptador-chatgpt-autenticacao/diagnostico-a-e1057.md`, a partir da raiz. Não sobrescrever os conjuntos e1043/e1057/e1058: cada um identifica seu próprio código por hashes.
+
+Na 26.8.2, o cliente de introspecção precisa pertencer ao `aud` do token. No laboratório A, o cliente recurso confidencial tem `clientId` e `resource_url` iguais à URI canônica; o cliente OAuth usa Included Client Audience apontando para ele. A credencial usada por `iniciar.mjs` para introspecção é a do cliente recurso, distinta da credencial OAuth e dos Bearers internos. Não ativar as opções que pulam a checagem de audiência.
+
+`MODO_LAB=diagnostico-a` executa os controles causais com o mesmo JWT e o ensaio de vínculo entre dois recursos autorizáveis: A→A/B→B positivos e A→B/B→A negativos. Essa permissão adicional existe só no realm descartável, não na configuração de implantação. O modo focado não repete a matriz completa de URI/refresh. A execução normal mantém as cinco asserções de recusa antecipada e registra separadamente `A_barreira_final_token_*`; falha antecipada não é convertida em aprovação por uma recusa posterior.
+
+Sempre usar LAB novo e executar sequencialmente. Copiar para revisão somente artefatos sanitizados após verificar as varreduras; não copiar ambiente, estado, certificados/chaves ou backup. Limites da varredura permanecem os declarados acima.
