@@ -54,3 +54,7 @@ Introspecção: negar ao público por regra exata ANTES das regras de prefixo. P
 Não há URL disponível confirmada. URL candidata de conexão: https://cockpit.alfasolucoes.cloud/mcp. Não configurar a conta antes da aprovação operacional/TLS. Financeiro continua indisponível, nunca zero; link da atividade e tarefas 1.1/1.7/4.4 permanecem pendentes. Varredura não cobre respostas OAuth brutas, tráfego nem disco do IdP. Temporários preservados.
 
 Verificação desta rodada: somente documentação/modelos e diff; não repetir baterias Node/Keycloak por essa mudança. Serviço e modelos NÃO executados nem homologados no servidor. Não há manifesto executável completo de Keycloak/banco/ingresso porque host, banco, identidade de rede e TLS de origem não foram confirmados; preencher esses dados antes de gerar configuração aplicável, evitando defaults inseguros.
+
+## Atualização e1071 — 17/11/2026
+
+O encaminhamento vigente está em `ENCAMINHAMENTO-e1071.md`, com roteiro `inventario-proxmox.sh` e modelos sanitizados. Ele substitui a exigência de saída pública fixa para introspecção pela candidata privada opt-in: POST no endpoint exato, IP 127.0.0.1:443, SNI e certificado do issuer público, proxy no mesmo namespace do Node. Listener público 127.0.0.1:8080 para cloudflared nega introspecção; listener TLS privado 443 aceita somente essa rota. Alteração local de runtime ainda depende de QA e prova real; não confundir com laboratório 2773cb0 aprovado. A opção não está habilitada nem instalada. Host, storage, rede, destino de backup e responsável continuam não confirmados.
