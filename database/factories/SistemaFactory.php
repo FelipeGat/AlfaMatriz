@@ -96,6 +96,22 @@ class SistemaFactory extends Factory
     }
 
     /**
+     * O AlfaHealth, ex-AlfaMed: o slug ficou `alfamed` (âncora do contrato) e
+     * por isso o estado leva o nome dele. Entrou no ciclo com licença espelhada
+     * e gerenciada na T-651; não mede uso nem provisiona cliente.
+     */
+    public function alfamed(): static
+    {
+        return $this->state([
+            'nome' => 'AlfaHealth',
+            'slug' => 'alfamed',
+            'unidade_cobranca' => 'vidas agregadas',
+            'base_url' => 'https://health.alfasolucoes.cloud',
+            'capacidades' => ['sincroniza', 'sincroniza_licencas', 'gerencia_licenca'],
+        ]);
+    }
+
+    /**
      * Um sistema de dentro de casa: existe para a tarefa apontar, e não se
      * vende. Sem categoria e sem unidade de cobrança porque não tem nem uma
      * nem outra — um interno com esses campos preenchidos passaria despercebido
