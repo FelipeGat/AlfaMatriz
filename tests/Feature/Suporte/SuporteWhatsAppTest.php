@@ -11,6 +11,7 @@ use App\Models\User;
 use Database\Seeders\PerfilPermissaoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -70,6 +71,26 @@ class SuporteWhatsAppTest extends TestCase
         $corpo = json_encode(['entry' => [['changes' => [['field' => 'messages', 'value' => ['metadata' => ['phone_number_id' => '999']] + $this->mensagem('wamid.2', '5511911112222', 'x')]]]]]);
         $this->call('POST', route('suporte.webhook'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $corpo, 'segredo')], $corpo)->assertOk();
         $this->assertSame(1, SuporteConversa::count());
+    }
+
+    public function test_duas_mensagens_do_mesmo_telefone_ao_mesmo_tempo_ficam_na_mesma_conversa(): void
+    {
+        // T-685: entre o "não achei" e o insert, outra requisição cria a conversa do número. O SQLite
+        // enxerga a linha na releitura; o snapshot do MySQL (REPEATABLE READ) não, e o `lockForUpdate`
+        // de `conversaDoTelefone` cobre isso — aqui se garante o resultado: uma conversa, mensagem salva.
+        $rival = false;
+        DB::listen(function ($q) use (&$rival) {
+            if (! $rival && str_contains($q->sql, 'from "suporte_conversas"')) {
+                $rival = true;
+                DB::table('suporte_conversas')->insert(['telefone' => '5527997653144', 'created_at' => now(), 'updated_at' => now()]);
+            }
+        });
+
+        $this->webhook($this->mensagem('wamid.corrida', '5527997653144', 'oi'))->assertOk();
+
+        $c = SuporteConversa::sole();
+        $this->assertSame(1, SuporteMensagem::where('conversa_id', $c->id)->where('wamid', 'wamid.corrida')->count(), 'a mensagem não se perde');
+        $this->assertSame(1, $c->nao_lidas);
     }
 
     public function test_resposta_pelo_app_do_celular_tira_o_pedro_da_conversa(): void
