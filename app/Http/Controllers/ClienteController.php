@@ -357,9 +357,20 @@ class ClienteController extends Controller
         $dados = $this->validarOperacaoLicenca($request);
 
         try {
-            (new GerenciadorLicencaService($sistema))->renovar($cliente, $dados);
+            $renovada = (new GerenciadorLicencaService($sistema))->renovar($cliente, $dados);
         } catch (\RuntimeException $e) {
             return back()->withErrors(['licenca' => $e->getMessage()])->withInput();
+        }
+
+        // Renovação na fila não aparece na linha (que mostra a licença em
+        // vigor, T-657): a mensagem é o único lugar onde quem renovou vê o
+        // período que acabou de agendar.
+        if ($renovada['na_fila'] ?? false) {
+            $periodo = collect([$renovada['inicio_em'] ?? null, $renovada['fim_em'] ?? null])
+                ->map(fn ($data) => $data ? \Illuminate\Support\Carbon::parse($data)->format('d/m/Y') : '?')
+                ->implode(' a ');
+
+            return back()->with('status', 'Renovação agendada: começa quando a licença em vigor terminar ('.$periodo.').');
         }
 
         return back()->with('status', 'Licença renovada com sucesso.');
