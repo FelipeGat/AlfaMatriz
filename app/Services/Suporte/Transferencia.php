@@ -213,7 +213,8 @@ class Transferencia
     {
         $quem = $c->nome_perfil ?: $c->telefoneLegivel();
         $this->noSino($c, $alvo, ($chamado ? 'Chamaram você no WhatsApp: ' : 'Na fila do WhatsApp: ').$quem.' — '.$c->fila_motivo, 'atencao');
-        if ($this->telegram->configurado()) {
+        // Fora do horário o grupo não é acordado: a conversa entra no resumo da abertura (AlertasDoSuporte).
+        if (Horario::aberto() && $this->telegram->configurado()) {
             $this->telegram->enviar('🙋 <b>'.e($alvo ? 'Para '.$alvo->name : 'Fila do WhatsApp').'</b>: '.e($quem)."\n".e((string) $c->fila_motivo)."\n".e(route('suporte.conversas', $c->id)));
         }
     }
