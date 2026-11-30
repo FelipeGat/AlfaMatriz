@@ -102,7 +102,9 @@
                         // Um cliente pode ter licença em mais de um sistema, com
                         // estados diferentes. Mostrar só o primeiro escondia
                         // justamente o que precisa de ação.
-                        $ativos = $cliente->sistemas->where('pivot.ativo', true);
+                        // `aparece()` e não `pivot.ativo`: o cliente que aguarda
+                        // licença chega com ativo=false e sumiria daqui (T-689).
+                        $ativos = $cliente->sistemas->filter(fn ($s) => $s->pivot->aparece());
                         $licenciados = $ativos->filter(fn ($s) => $s->pivot->estado() !== 'sem_licenca')
                             ->sortBy(fn ($s) => $s->pivot->gravidade())
                             ->values();

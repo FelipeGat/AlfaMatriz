@@ -45,7 +45,11 @@ class ClienteController extends Controller
                 ->orWhere('cidade', 'like', "%{$busca}%")))
             ->when(! $temEscopo && $filtroRevenda, fn ($q) => $q->where('revenda_id', $filtroRevenda))
             ->when($request->query('sistema'), fn ($q, $sistema) => $q->whereHas('sistemas',
-                fn ($s) => $s->where('sistemas.id', $sistema)->where('cliente_sistema.ativo', true)))
+                // A mesma regra de ClienteSistema::aparece(): o pendente chega
+                // com ativo=false e é o que precisa do Liberar (T-689).
+                fn ($s) => $s->where('sistemas.id', $sistema)->where(fn ($v) => $v
+                    ->where('cliente_sistema.ativo', true)
+                    ->orWhere('cliente_sistema.status_saas', 'pendente'))))
             ->when($request->query('status') === 'ativo', fn ($q) => $q->where('ativo', true))
             ->when($request->query('status') === 'inativo', fn ($q) => $q->where('ativo', false))
             ->orderBy('nome')
