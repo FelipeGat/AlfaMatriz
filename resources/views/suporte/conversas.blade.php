@@ -55,7 +55,7 @@
         {{-- Filtros (os mesmos do Gestor, com a situação do suporte no lugar do setor). --}}
         <form method="GET" action="{{ route('suporte.conversas') }}" x-data="{ filtros: {{ array_filter([$filtros['situacao'], $filtros['atendente'], $filtros['periodo'], $filtros['janela']]) || $filtros['nao_lidas'] ? 'true' : 'false' }} }"
               class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2 {{ $atual ? 'max-lg:hidden' : '' }}">
-            <input type="search" name="busca" value="{{ $filtros['busca'] }}" placeholder="Buscar cliente ou número" class="min-w-0 flex-1 rounded-control border border-btn-line bg-canvas px-2 py-1 text-[12.5px] text-ink lg:w-52 lg:flex-none">
+            <input type="search" name="busca" value="{{ $filtros['busca'] }}" placeholder="Cliente ou número" class="min-w-0 flex-1 rounded-control border border-btn-line bg-canvas px-2 py-1 text-[12.5px] text-ink lg:w-52 lg:flex-none">
             {{-- Celular: os cinco filtros ficam atrás de um botão; abertos já na tela se algum estiver ativo. --}}
             <button type="button" @click="filtros = ! filtros" :aria-expanded="filtros.toString()" class="{{ $botao }} lg:hidden">Filtros</button>
             <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto" :class="filtros ? '' : 'max-lg:hidden'">
@@ -92,7 +92,8 @@
             @endif
         </form>
 
-        <div class="grid min-h-[70vh] gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
+        {{-- A coluna única do celular é `minmax(0,1fr)`: com `auto` ela cresce até o conteúdo mais largo (nome de cliente, trecho de mensagem) e a página passa dos 393px do iPhone, cortando a lista à direita. --}}
+        <div class="grid min-h-[70vh] grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
             {{-- Conversas --}}
             <section class="rounded-panel border border-line bg-surface {{ $atual ? 'max-lg:hidden' : '' }}">
                 <p class="border-b border-line px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Conversas ({{ $lista->count() }})</p>

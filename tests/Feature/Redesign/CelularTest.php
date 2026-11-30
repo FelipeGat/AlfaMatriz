@@ -109,6 +109,20 @@ class CelularTest extends TestCase
         $resposta->assertSee('<thead>', escape: false);
     }
 
+    /**
+     * No iPhone 16 (393px) a grade do Suporte, sem coluna definida, crescia até o
+     * conteúdo mais largo (597px) e cortava a lista à direita. O que se prova daqui
+     * é a declaração da coluna única; a largura de verdade é de `tests/Mobile/iphone16.mjs`.
+     */
+    public function test_o_suporte_declara_coluna_unica_que_nao_cresce_com_o_conteudo(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('suporte.conversas'))->assertOk()
+            ->assertSee('grid-cols-[minmax(0,1fr)]', escape: false)
+            ->assertSee('Cliente ou número', escape: false);
+    }
+
     private function trechoDasAbas(string $html): string
     {
         $inicio = strpos($html, 'class="abas-celular');
