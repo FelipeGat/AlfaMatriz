@@ -237,6 +237,54 @@ class RecebimentoDoVigiaTest extends TestCase
         $this->assertCount(1, $this->mensagensDoTelegram(), 'Repetido não avisa no Telegram.');
     }
 
+    /**
+     * T-698: o Duplicate entry (1062) do AlfaJornada chegou como reincidência
+     * do 1452, porque a linha do Hibernate só se distingue pelos códigos.
+     */
+    public function test_erros_sql_do_hibernate_com_codigos_diferentes_sao_tarefas_diferentes(): void
+    {
+        $hibernate = fn (string $codigo) => $this->erro([
+            'mensagem' => "SQL Error: {$codigo}, SQLState: 23000",
+            'excecao' => null,
+            'trecho' => null,
+        ]);
+
+        $this->enviar([$hibernate('1452'), $hibernate('1062')])->assertOk();
+
+        $this->assertSame(2, Tarefa::count());
+        $this->assertEqualsCanonicalizing(
+            ['SQL Error: 1452, SQLState: 23000', 'SQL Error: 1062, SQLState: 23000'],
+            VigiaErro::pluck('padrao')->all(),
+        );
+    }
+
+    /**
+     * T-698: a migração recalcula a assinatura gravada pela regra antiga, e a
+     * próxima ocorrência cai na mesma linha e na mesma tarefa — sem "Erro novo".
+     */
+    public function test_migracao_mantem_o_erro_sql_gravado_ligado_a_tarefa_dele(): void
+    {
+        $linha = ['mensagem' => 'SQL Error: 1452, SQLState: 23000', 'excecao' => null, 'trecho' => null];
+        $this->enviar([$this->erro($linha)])->assertOk();
+
+        $antigo = ['padrao' => 'SQL Error: {n}, SQLState: {n}'];
+        $antigo['assinatura'] = hash('sha256', implode("\n", ['', $antigo['padrao'], '']));
+        VigiaErro::query()->update($antigo);
+
+        $migracao = require database_path('migrations/2026_11_30_160000_vigia_recalcula_assinaturas_do_hibernate.php');
+        $migracao->up();
+
+        Carbon::setTestNow(now()->addHour());
+        $this->enviar([$this->erro($linha + ['quando' => now()->subMinutes(5)->toIso8601String()])])->assertOk();
+
+        $this->assertSame(1, Tarefa::count());
+        $this->assertSame(1, VigiaErro::count());
+        $this->assertSame(2, VigiaErro::first()->total);
+
+        $migracao->down();
+        $this->assertSame($antigo, VigiaErro::first()->only(['padrao', 'assinatura']));
+    }
+
     public function test_tarefa_arquivada_nao_recebe_o_comentario_diario(): void
     {
         $this->enviar([$this->erro()])->assertOk();

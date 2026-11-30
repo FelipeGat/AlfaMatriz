@@ -54,6 +54,21 @@ class AssinaturaDeErro
     /** A mensagem com o que varia entre ocorrências trocado por marcadores. */
     public static function normalizar(string $texto): string
     {
+        // O "SQL Error: 1062, SQLState: 23000" do Hibernate é o único lugar em
+        // que o número é o PRÓPRIO erro, e não um dado: a frase não diz mais
+        // nada, e com os códigos virando {n} todo erro de banco virava um só —
+        // o Duplicate entry do AlfaJornada reabriu como reincidência do 1452
+        // (T-698). O trecho fica literal; o resto da linha segue a regra. No
+        // Laravel ("SQLSTATE[23000]: ... 1062 Duplicate entry") a frase do
+        // MySQL já separa os erros, e mexer ali refaria as assinaturas gravadas.
+        if (preg_match('/SQL Error: -?\d+, SQLState: (?:[0-9A-Z]{5}|null)\b/i', $texto, $m, PREG_OFFSET_CAPTURE)) {
+            [$codigos, $inicio] = $m[0];
+            $antes = substr($texto, 0, $inicio);
+            $depois = substr($texto, $inicio + strlen($codigos));
+
+            return trim(self::normalizar($antes).' '.$codigos.' '.self::normalizar($depois));
+        }
+
         $trocas = [
             // A ordem importa: o UUID e a data têm dígitos, e o marcador de
             // número os picotaria em pedaços antes de serem reconhecidos.
