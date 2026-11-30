@@ -894,6 +894,21 @@
 }
 
 /*
+ * A Central de IA no celular: a altura do cockpit é a da janela menos o que
+ * há acima dele (a topbar do celular, medida em `central-ia.js`) e menos o
+ * respiro de 96px que o <main> guarda para a pílula de abas. A conta de
+ * computador (`100dvh - 7.5rem`) supunha uma topbar de 56px: no celular a
+ * caixa de mensagem ficava sob a pílula, e com o teclado aberto (a janela
+ * encolhe) a conversa sumia numa área em branco. O piso de 28rem deixa a
+ * página rolar em vez de espremer a conversa a zero.
+ */
+@media (max-width: 767px) {
+    [data-central-ia] {
+        height: max(28rem, calc(100dvh - var(--central-topo, 9rem) - 96px - env(safe-area-inset-bottom))) !important;
+    }
+}
+
+/*
  * A folha de filtros do celular (`x-folha-filtros`, no formulário com
  * `data-folha-filtros`).
  *

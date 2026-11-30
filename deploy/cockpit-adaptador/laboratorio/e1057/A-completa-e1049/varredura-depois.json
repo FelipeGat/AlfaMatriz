@@ -1,0 +1,26 @@
+{
+  "rotulo": "depois",
+  "arquivos": [
+    {
+      "arquivo": "kc-depois.log",
+      "achados": []
+    },
+    {
+      "arquivo": "log-depois.txt",
+      "achados": []
+    },
+    {
+      "arquivo": "relatorio-depois.json",
+      "achados": []
+    }
+  ],
+  "controle_de_deteccao": true,
+  "segredos_procurados": 9,
+  "padroes": [
+    "jwt",
+    "bearer",
+    "code_na_url",
+    "segredo_na_url"
+  ],
+  "ok": true
+}

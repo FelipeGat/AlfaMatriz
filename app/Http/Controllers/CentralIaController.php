@@ -12,6 +12,7 @@ use App\Services\CentralIa\ConversaService;
 use App\Services\CentralIa\TelegramCanal;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -324,6 +325,41 @@ class CentralIaController extends Controller
             ])->all(),
             'ha_mais' => $haMais,
         ]);
+    }
+
+    /**
+     * Long-poll do cockpit: segura a requisição até algo mudar para esta pessoa
+     * (mensagem, entrega, execução ou tarefa) e devolve a "marca". O cliente
+     * compara com a anterior e só então puxa o painel e a conversa, então a
+     * resposta que chega pelo PC aparece no celular em ~meio segundo em vez de
+     * esperar o ciclo de 5s. A consulta é só de agregados e indexada por user_id.
+     * O limite curto (20s) existe porque cada espera ocupa um worker do php-fpm.
+     */
+    public function pulso(Request $request): JsonResponse
+    {
+        $dados = $request->validate(['marca' => ['nullable', 'string', 'max:200']]);
+        $anterior = $dados['marca'] ?? null;
+        $uid = $request->user()->id;
+        // Solta a sessão: o resto da espera não lê nem grava nela, e segurá-la
+        // trancaria as outras requisições da mesma aba.
+        $request->session()->save();
+
+        $marca = fn () => implode('|', [
+            DB::table('central_ia_mensagens')->where('user_id', $uid)->max('id'),
+            DB::table('central_ia_mensagens')->where('user_id', $uid)->max('updated_at'),
+            DB::table('central_ia_execucoes')->where('user_id', $uid)->max('updated_at'),
+            DB::table('central_ia_entregas')->where('user_id', $uid)->max('updated_at'),
+            DB::table('central_ia_tarefas')->where('user_id', $uid)->max('updated_at'),
+        ]);
+
+        $atual = $marca();
+        $limite = microtime(true) + (app()->runningUnitTests() ? 0.3 : 20);
+        while ($anterior !== null && $atual === $anterior && microtime(true) < $limite) {
+            usleep(400000);
+            $atual = $marca();
+        }
+
+        return $this->semCache(['marca' => $atual, 'mudou' => $anterior === null || $atual !== $anterior]);
     }
 
     public function tarefas(Request $request, string $projeto): JsonResponse

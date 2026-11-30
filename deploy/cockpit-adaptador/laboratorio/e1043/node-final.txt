@@ -1,0 +1,232 @@
+TAP version 13
+# Subtest: escopo isolado não consulta a outra fonte e preserva cobertura parcial
+ok 1 - escopo isolado não consulta a outra fonte e preserva cobertura parcial
+  ---
+  duration_ms: 49.754854
+  type: 'test'
+  ...
+# Subtest: nenhum escopo aceito recusa sem consultar API
+ok 2 - nenhum escopo aceito recusa sem consultar API
+  ---
+  duration_ms: 0.947414
+  type: 'test'
+  ...
+# Subtest: bloqueio é rechecado antes de cada GET e interrompe chamadas futuras
+ok 3 - bloqueio é rechecado antes de cada GET e interrompe chamadas futuras
+  ---
+  duration_ms: 0.860046
+  type: 'test'
+  ...
+# Subtest: Bearers são segregados e não aparecem no resultado de erro de transporte
+ok 4 - Bearers são segregados e não aparecem no resultado de erro de transporte
+  ---
+  duration_ms: 1.479999
+  type: 'test'
+  ...
+# Subtest: redirect é recusado sem ler corpo e sem segunda chamada
+ok 5 - redirect é recusado sem ler corpo e sem segunda chamada
+  ---
+  duration_ms: 0.793327
+  type: 'test'
+  ...
+# Subtest: catálogo recusa URL arbitrária, querystring e escrita
+ok 6 - catálogo recusa URL arbitrária, querystring e escrita
+  ---
+  duration_ms: 0.660667
+  type: 'test'
+  ...
+# Subtest: configuração insegura e ausência da porta de autorização falham fechadas
+ok 7 - configuração insegura e ausência da porta de autorização falham fechadas
+  ---
+  duration_ms: 0.725731
+  type: 'test'
+  ...
+# Subtest: sem configuração da fonte retorna desconhecido sem transformar em zero
+ok 8 - sem configuração da fonte retorna desconhecido sem transformar em zero
+  ---
+  duration_ms: 0.374017
+  type: 'test'
+  ...
+# Subtest: erro da porta de autorização é sanitizado e não consulta API
+ok 9 - erro da porta de autorização é sanitizado e não consulta API
+  ---
+  duration_ms: 1.277115
+  type: 'test'
+  ...
+# Subtest: rebinding: conexão usa o IP validado; próxima resolução privada não abre socket
+ok 10 - rebinding: conexão usa o IP validado; próxima resolução privada não abre socket
+  ---
+  duration_ms: 11.50143
+  type: 'test'
+  ...
+# Subtest: TLS: certificado não autorizado e peer trocado recusam com erro sanitizado
+ok 11 - TLS: certificado não autorizado e peer trocado recusam com erro sanitizado
+  ---
+  duration_ms: 3.770856
+  type: 'test'
+  ...
+# Subtest: CA1: sem token → 401 com WWW-Authenticate e metadata do recurso
+ok 12 - CA1: sem token → 401 com WWW-Authenticate e metadata do recurso
+  ---
+  duration_ms: 167.939238
+  type: 'test'
+  ...
+# Subtest: CA2: recusa assinatura inválida sem consultar fontes
+ok 13 - CA2: recusa assinatura inválida sem consultar fontes
+  ---
+  duration_ms: 4.259904
+  type: 'test'
+  ...
+# Subtest: CA2: recusa iss errado sem consultar fontes
+ok 14 - CA2: recusa iss errado sem consultar fontes
+  ---
+  duration_ms: 3.100937
+  type: 'test'
+  ...
+# Subtest: CA2: recusa aud errado sem consultar fontes
+ok 15 - CA2: recusa aud errado sem consultar fontes
+  ---
+  duration_ms: 2.576728
+  type: 'test'
+  ...
+# Subtest: CA2: recusa exp vencido sem consultar fontes
+ok 16 - CA2: recusa exp vencido sem consultar fontes
+  ---
+  duration_ms: 2.120601
+  type: 'test'
+  ...
+# Subtest: CA2: recusa nbf futuro sem consultar fontes
+ok 17 - CA2: recusa nbf futuro sem consultar fontes
+  ---
+  duration_ms: 1.916255
+  type: 'test'
+  ...
+# Subtest: CA2: recusa kid desconhecido sem consultar fontes
+ok 18 - CA2: recusa kid desconhecido sem consultar fontes
+  ---
+  duration_ms: 1.61334
+  type: 'test'
+  ...
+# Subtest: CA2: recusa alg none sem consultar fontes
+ok 19 - CA2: recusa alg none sem consultar fontes
+  ---
+  duration_ms: 0.634369
+  type: 'test'
+  ...
+# Subtest: CA2: recusa lixo sem consultar fontes
+ok 20 - CA2: recusa lixo sem consultar fontes
+  ---
+  duration_ms: 1.033711
+  type: 'test'
+  ...
+# Subtest: CA2: outro sub, mesmo sub com outro issuer e config de identidade vazia → recusa
+ok 21 - CA2: outro sub, mesmo sub com outro issuer e config de identidade vazia → recusa
+  ---
+  duration_ms: 5.852303
+  type: 'test'
+  ...
+# Subtest: CA11: descriptors têm readOnlyHint e esquemas alternativos iguais em _meta
+ok 22 - CA11: descriptors têm readOnlyHint e esquemas alternativos iguais em _meta
+  ---
+  duration_ms: 3.033341
+  type: 'test'
+  ...
+# Subtest: CA11: nenhum escopo aceito → isError com _meta mcp/www_authenticate e zero chamadas
+ok 23 - CA11: nenhum escopo aceito → isError com _meta mcp/www_authenticate e zero chamadas
+  ---
+  duration_ms: 2.315207
+  type: 'test'
+  ...
+# Subtest: CA6: só matriz → nenhuma chamada ao Gestor; só gestor → nenhuma à Matriz
+ok 24 - CA6: só matriz → nenhuma chamada ao Gestor; só gestor → nenhuma à Matriz
+  ---
+  duration_ms: 4.820444
+  type: 'test'
+  ...
+# Subtest: CA7: uma fonte fora → a outra responde e a lacuna é declarada
+ok 25 - CA7: uma fonte fora → a outra responde e a lacuna é declarada
+  ---
+  duration_ms: 2.067518
+  type: 'test'
+  ...
+# Subtest: CA10: só GET chega às APIs; financeiro do Gestor nunca é consultado
+ok 26 - CA10: só GET chega às APIs; financeiro do Gestor nunca é consultado
+  ---
+  duration_ms: 9.399334
+  type: 'test'
+  ...
+# Subtest: CA12: JWT válido mas introspecção negativa, indisponível ou bloqueio local → 401 sem GET
+ok 27 - CA12: JWT válido mas introspecção negativa, indisponível ou bloqueio local → 401 sem GET
+  ---
+  duration_ms: 7.004453
+  type: 'test'
+  ...
+# Subtest: CA12: bloqueio persiste após "reinício" (nova instância sobre o mesmo arquivo) e arquivo corrompido bloqueia
+ok 28 - CA12: bloqueio persiste após "reinício" (nova instância sobre o mesmo arquivo) e arquivo corrompido bloqueia
+  ---
+  duration_ms: 1.259582
+  type: 'test'
+  ...
+# Subtest: CA8: nenhum segredo (bearers internos, token, assinatura) em respostas nem logs
+ok 29 - CA8: nenhum segredo (bearers internos, token, assinatura) em respostas nem logs
+  ---
+  duration_ms: 5.662957
+  type: 'test'
+  ...
+# Subtest: método diferente de POST em /mcp e rota desconhecida
+ok 30 - método diferente de POST em /mcp e rota desconhecida
+  ---
+  duration_ms: 1.760513
+  type: 'test'
+  ...
+# Subtest: CA9: IPv4 e IPv6 especiais, mapeados e documentação são recusados
+ok 31 - CA9: IPv4 e IPv6 especiais, mapeados e documentação são recusados
+  ---
+  duration_ms: 7.35373
+  type: 'test'
+  ...
+# Subtest: CA9: DNS misto recusa tudo antes da conexão; resolução repetida a cada chamada
+ok 32 - CA9: DNS misto recusa tudo antes da conexão; resolução repetida a cada chamada
+  ---
+  duration_ms: 1.607691
+  type: 'test'
+  ...
+# Subtest: CA9: destino literal, URL não aprovada e userinfo recusados
+ok 33 - CA9: destino literal, URL não aprovada e userinfo recusados
+  ---
+  duration_ms: 0.711315
+  type: 'test'
+  ...
+# Subtest: CA9: IP fixado, peer divergente, redirect, tamanho e JSON inválido
+ok 34 - CA9: IP fixado, peer divergente, redirect, tamanho e JSON inválido
+  ---
+  duration_ms: 4.274514
+  type: 'test'
+  ...
+# Subtest: IdP: metadata fixa, JWKS em cache e introspecção sem cache positivo
+ok 35 - IdP: metadata fixa, JWKS em cache e introspecção sem cache positivo
+  ---
+  duration_ms: 1.9783
+  type: 'test'
+  ...
+# Subtest: entrada: configuração ausente ou inválida impede iniciar
+ok 36 - entrada: configuração ausente ou inválida impede iniciar
+  ---
+  duration_ms: 0.576902
+  type: 'test'
+  ...
+# Subtest: JWKS: falha e concorrência não multiplicam atualizações
+ok 37 - JWKS: falha e concorrência não multiplicam atualizações
+  ---
+  duration_ms: 10.928812
+  type: 'test'
+  ...
+1..37
+# tests 37
+# suites 0
+# pass 37
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 548.262299

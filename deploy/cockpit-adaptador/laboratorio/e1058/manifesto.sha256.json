@@ -1,0 +1,19 @@
+{
+  "A-binding/codigo-final.sha256": "816e2b4b953a025a535f42fe8fd5183ad2a4a872096160d12f586fc5e4d3ee88",
+  "A-binding/codigo-inicial.sha256": "816e2b4b953a025a535f42fe8fd5183ad2a4a872096160d12f586fc5e4d3ee88",
+  "A-binding/digests.json": "2e33c266f891bc21d890b4575c2555bf107de1b8eeda054c69eff38eaebcdf1a",
+  "A-binding/imagem-keycloak.txt": "e0564f7e8fb18bb070d199271311d1aa8ecc0b32eeee08113a78e0d0ed9dc348",
+  "A-binding/relatorio-antes.json": "332c5fb1e84ebc952fb4e8f43c51b91dad72e3a1cb2789e45f1677413f2d0310",
+  "A-binding/relatorio-depois.json": "84a29996bed67b710a51eef32b63a6b57c7ffc206525f3161c4a253b74ef288f",
+  "A-binding/varredura-antes.json": "95ba9f2648bc23c00f12e79c00044ece3ca3794ef8a46b9feb845fef1a1d2d04",
+  "A-binding/varredura-depois.json": "2e323d4447dd909ec4959a6bbca01b06c0d53335976b74a8975b05557f1b232f",
+  "A-completa/codigo-final.sha256": "cb005f464f573295c946159b91d355bc0bd9b1b1f7542daf8a7829cf8810877e",
+  "A-completa/codigo-inicial.sha256": "cb005f464f573295c946159b91d355bc0bd9b1b1f7542daf8a7829cf8810877e",
+  "A-completa/digests.json": "2e33c266f891bc21d890b4575c2555bf107de1b8eeda054c69eff38eaebcdf1a",
+  "A-completa/imagem-keycloak.txt": "e0564f7e8fb18bb070d199271311d1aa8ecc0b32eeee08113a78e0d0ed9dc348",
+  "A-completa/relatorio-antes.json": "9017c39da9b94e22d50419159a5b441051f1b1d855ce034502991cb44f72a9bb",
+  "A-completa/relatorio-depois.json": "bdde7655a964586f57576d01d45f86b14dc41bad5369212ee9dcd21bcdf09a0c",
+  "A-completa/varredura-antes.json": "95ba9f2648bc23c00f12e79c00044ece3ca3794ef8a46b9feb845fef1a1d2d04",
+  "A-completa/varredura-depois.json": "2e323d4447dd909ec4959a6bbca01b06c0d53335976b74a8975b05557f1b232f",
+  "comparacao.json": "0fc59d6cbf3394e3f5c593cdbf2d93a46951682f8c83a5225cdcf24d33ad1b42"
+}

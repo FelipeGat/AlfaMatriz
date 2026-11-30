@@ -1,0 +1,480 @@
+{
+  "rotulo": "antes",
+  "quando": "2026-11-16T18:00:02.006Z",
+  "node": "v22.23.3",
+  "escopo_varredura": [
+    "log do adaptador (todas as instâncias)",
+    "respostas HTTP do adaptador",
+    "notas do harness antes da sanitização",
+    "relatório serializado",
+    "log do harness e log do Keycloak (modo varrer)"
+  ],
+  "fora_do_escopo_varredura": [
+    "respostas do endpoint OAuth do Keycloak (tokens e códigos, que o harness usa e não persiste)",
+    "tráfego de rede bruto",
+    "disco e banco do Keycloak"
+  ],
+  "verificacoes": [
+    {
+      "id": "pkce_obrigatorio",
+      "ok": true,
+      "nota": "recusado_no_inicio"
+    },
+    {
+      "id": "controle_positivo_callback_registrado_mostra_login",
+      "ok": true,
+      "nota": "HTTP 200"
+    },
+    {
+      "id": "callback_nao_registrado_recusado",
+      "ok": true,
+      "nota": "HTTP 400, página de erro de redirect_uri, sem formulário nem redirecionamento"
+    },
+    {
+      "id": "senha_errada_sem_codigo",
+      "ok": true,
+      "nota": "senha_recusada"
+    },
+    {
+      "id": "otp_errado_sem_codigo",
+      "ok": true,
+      "nota": "otp_recusado"
+    },
+    {
+      "id": "outra_conta_negada_no_idp",
+      "ok": true,
+      "nota": "negado (senha correta, sem o papel)"
+    },
+    {
+      "id": "sem_mfa_exige_cadastro",
+      "ok": true,
+      "nota": "parou em cadastrar_totp: precisa cadastrar o MFA (senha correta, papel presente)"
+    },
+    {
+      "id": "cadastro_com_codigo_invalido_nao_conclui",
+      "ok": true,
+      "nota": "desfecho pede_cadastro_totp, passos 200"
+    },
+    {
+      "id": "nova_ida_ao_auth_nao_pula_o_cadastro",
+      "ok": true,
+      "nota": "desfecho pede_senha, passos 200"
+    },
+    {
+      "id": "cadastro_sem_o_campo_totp_nao_conclui",
+      "ok": true,
+      "nota": "desfecho pede_cadastro_totp, passos 302>200: só vale parar de novo no cadastro ou no login; sem_desfecho, página sem formulário e erro no callback reprovam"
+    },
+    {
+      "id": "nenhuma_tentativa_de_burla_chegou_a_codigo",
+      "ok": true,
+      "nota": "três tentativas acompanhadas até um desfecho seguro explícito (limite de 8 redirects); sem_desfecho reprova"
+    },
+    {
+      "id": "controle_positivo_cadastro_valido_do_mfa_conclui",
+      "ok": true,
+      "nota": "quem cadastra o MFA de verdade recebe código: codigo"
+    },
+    {
+      "id": "outros_clientes_nao_alterados",
+      "ok": true,
+      "nota": "cliente de controle sem o fluxo dedicado: codigo"
+    },
+    {
+      "id": "controle_positivo_direct_grant_habilitado_emite_token",
+      "ok": true,
+      "nota": "HTTP 200: o teste enxerga o furo quando ele existe"
+    },
+    {
+      "id": "direct_grant_desligado",
+      "ok": true,
+      "nota": "HTTP 400, error=unauthorized_client: senha direta não contorna o MFA"
+    },
+    {
+      "id": "pkce_plain_recusado",
+      "ok": true,
+      "nota": "recusado_no_inicio/invalid_request: o cliente só aceita S256"
+    },
+    {
+      "id": "iss_em_erro_conforme_o_anuncio",
+      "ok": true,
+      "nota": "anunciado: o erro de autorização traz iss=igual ao issuer"
+    },
+    {
+      "id": "iss_no_erro_de_pkce_ausente",
+      "ok": true,
+      "nota": "iss=igual ao issuer"
+    },
+    {
+      "id": "observacao_idp_ignora_resource_no_authorize",
+      "ok": true,
+      "nota": "aud mantém o do mapper; o IdP não aplicou nem validou resource no authorize"
+    },
+    {
+      "id": "observacao_idp_ignora_resource_no_token",
+      "ok": true,
+      "nota": "HTTP 200; aud do mapper; resource de outro adaptador não aplicado no token"
+    },
+    {
+      "id": "observacao_idp_aceita_resource_malformado",
+      "ok": true,
+      "nota": "HTTP 200: o IdP não valida o formato; FR-A8 NÃO é cumprido pelo IdP (nesta configuração do 26.4.7)"
+    },
+    {
+      "id": "login_autorizado_com_mfa_emite_codigo",
+      "ok": true,
+      "nota": "codigo"
+    },
+    {
+      "id": "iss_na_resposta_de_autorizacao",
+      "ok": true,
+      "nota": "iss do callback igual ao issuer"
+    },
+    {
+      "id": "troca_de_codigo_com_pkce",
+      "ok": true,
+      "nota": "HTTP 200"
+    },
+    {
+      "id": "codigo_reutilizado_recusado",
+      "ok": true,
+      "nota": "HTTP 400"
+    },
+    {
+      "id": "reuso_de_codigo_revoga_o_que_foi_emitido",
+      "ok": true,
+      "nota": "o token trocado antes passa a inativo (RFC 6749 §4.1.2), visto pela introspecção do Keycloak"
+    },
+    {
+      "id": "token_tem_sub_do_usuario",
+      "ok": true,
+      "nota": "mapper de sub presente"
+    },
+    {
+      "id": "aud_fixada_pelo_mapper",
+      "ok": true,
+      "nota": "aud contém o resource do adaptador"
+    },
+    {
+      "id": "escopos_pedidos_no_token",
+      "ok": true,
+      "nota": "os dois escopos de leitura"
+    },
+    {
+      "id": "iss_do_token",
+      "ok": true,
+      "nota": "issuer do IdP"
+    },
+    {
+      "id": "token_dura_no_maximo_900s",
+      "ok": true,
+      "nota": "900s"
+    },
+    {
+      "id": "pkce_errado_recusado",
+      "ok": true,
+      "nota": "HTTP 400"
+    },
+    {
+      "id": "refresh_rotaciona",
+      "ok": true,
+      "nota": "novo refresh token emitido"
+    },
+    {
+      "id": "refresh_antigo_recusado",
+      "ok": true,
+      "nota": "HTTP 400"
+    },
+    {
+      "id": "reuso_revoga_a_familia",
+      "ok": true,
+      "nota": "HTTP 400: o refresh vigente também caiu"
+    },
+    {
+      "id": "sessao_nova_para_o_adaptador",
+      "ok": true,
+      "nota": "codigo"
+    },
+    {
+      "id": "nao_inicia_sem_configuracao",
+      "ok": true,
+      "nota": "saída 1"
+    },
+    {
+      "id": "nao_inicia_issuer_http",
+      "ok": true,
+      "nota": "saída 1"
+    },
+    {
+      "id": "nao_inicia_idp_indisponivel",
+      "ok": true,
+      "nota": "saída 1"
+    },
+    {
+      "id": "nao_inicia_bearer_interno_ausente",
+      "ok": true,
+      "nota": "saída 1"
+    },
+    {
+      "id": "adaptador_inicia_com_idp_real",
+      "ok": true,
+      "nota": "iniciar.mjs: metadata e issuer conferidos por HTTPS com certificado validado"
+    },
+    {
+      "id": "metadata_separa_resource_e_issuer",
+      "ok": true,
+      "nota": "resource do adaptador; issuer do IdP"
+    },
+    {
+      "id": "sem_token_401_com_desafio",
+      "ok": true,
+      "nota": "HTTP 401"
+    },
+    {
+      "id": "assinatura_invalida_401",
+      "ok": true,
+      "nota": "HTTP 401"
+    },
+    {
+      "id": "tools_list_com_token",
+      "ok": true,
+      "nota": "4 ferramentas somente leitura"
+    },
+    {
+      "id": "consulta_completa_nas_duas_fontes",
+      "ok": true,
+      "nota": "HTTP 200"
+    },
+    {
+      "id": "bearer_interno_correto_nas_apis",
+      "ok": true,
+      "nota": "2 GET internos com o Bearer da própria fonte"
+    },
+    {
+      "id": "uma_introspeccao_para_validar_e_uma_por_get_interno",
+      "ok": true,
+      "nota": "3 evento(s) para 2 GET internos"
+    },
+    {
+      "id": "cada_get_interno_precedido_de_introspeccao",
+      "ok": true,
+      "nota": "o k-ésimo GET só ocorre depois de k+1 introspecções (relógio do Keycloak × do laboratório, mesmo host)"
+    },
+    {
+      "id": "financeiro_declarado_indisponivel",
+      "ok": true,
+      "nota": "sem total zero"
+    },
+    {
+      "id": "nenhum_caminho_financeiro_consultado",
+      "ok": true,
+      "nota": "só rotas catalogadas"
+    },
+    {
+      "id": "token_reduzido_so_matriz",
+      "ok": true,
+      "nota": "escopo do gestor ausente no token"
+    },
+    {
+      "id": "escopo_unico_gera_resultado_parcial",
+      "ok": true,
+      "nota": "matriz consultada; gestor sem_escopo"
+    },
+    {
+      "id": "fonte_sem_escopo_nao_e_consultada",
+      "ok": true,
+      "nota": "zero GET ao gestor"
+    },
+    {
+      "id": "nenhum_escopo_recusa_com_desafio_mcp",
+      "ok": true,
+      "nota": "isError + _meta[\"mcp/www_authenticate\"], zero GET interno"
+    },
+    {
+      "id": "outro_sub_do_mesmo_issuer_403",
+      "ok": true,
+      "nota": "HTTP 403"
+    },
+    {
+      "id": "audiencia_errada_recusada",
+      "ok": true,
+      "nota": "HTTP 401"
+    },
+    {
+      "id": "rotacao_real_novo_token_com_outro_kid",
+      "ok": true,
+      "nota": "o IdP passou a assinar com outra chave"
+    },
+    {
+      "id": "rotacao_token_novo_aceito_apos_refetch_do_jwks",
+      "ok": true,
+      "nota": "HTTP 200: kid desconhecido provoca nova leitura do JWKS"
+    },
+    {
+      "id": "rotacao_chave_antiga_segue_publicada_no_jwks",
+      "ok": true,
+      "nota": "kid antigo e novo no JWKS (assinatura): true/true"
+    },
+    {
+      "id": "rotacao_sessao_do_token_antigo_ativa_na_introspeccao",
+      "ok": true,
+      "nota": "a rotação de chave não revoga a sessão (introspecção do Keycloak)"
+    },
+    {
+      "id": "rotacao_token_antigo_aceito_enquanto_a_chave_antiga_esta_publicada",
+      "ok": true,
+      "nota": "HTTP 200: esperado 200 (assinatura pela chave antiga publicada + introspecção ativa)"
+    },
+    {
+      "id": "rotacao_assinatura_de_outra_chave_recusada",
+      "ok": true,
+      "nota": "HTTP 401: payload novo com assinatura da chave antiga"
+    },
+    {
+      "id": "bloqueio_local_recusa_sem_consulta",
+      "ok": true,
+      "nota": "par bloqueado e arquivo corrompido (falha fechada)"
+    },
+    {
+      "id": "bloqueio_lido_a_cada_chamada",
+      "ok": true,
+      "nota": "sem cache local"
+    },
+    {
+      "id": "antes_da_revogacao_responde",
+      "ok": true,
+      "nota": "HTTP 200"
+    },
+    {
+      "id": "revogacao_dentro_de_30s",
+      "ok": true,
+      "nota": "recusado após 159 ms"
+    },
+    {
+      "id": "revogada_sem_consulta_interna",
+      "ok": true,
+      "nota": "nenhum GET interno após o logout"
+    },
+    {
+      "id": "jwt_segue_valido_pela_assinatura",
+      "ok": true,
+      "nota": "por isso a introspecção a cada chamada é obrigatória"
+    },
+    {
+      "id": "refresh_da_mesma_sessao_tambem_revogado",
+      "ok": true,
+      "nota": "HTTP 401"
+    },
+    {
+      "id": "medida_revogacao_ms",
+      "ok": true,
+      "valor": 159
+    },
+    {
+      "id": "transporte_ok_com_ca_local_e_ip_global",
+      "ok": true,
+      "nota": "TLS validado pela CA do laboratório"
+    },
+    {
+      "id": "dns_misto_recusado",
+      "ok": true,
+      "nota": "A global + A privado"
+    },
+    {
+      "id": "ipv6_privado_recusado",
+      "ok": true,
+      "nota": "fd00::/8"
+    },
+    {
+      "id": "ipv6_documentacao_recusado",
+      "ok": true,
+      "nota": "2001:db8::/32"
+    },
+    {
+      "id": "uma_resolucao_por_requisicao_e_ip_fixado",
+      "ok": true,
+      "nota": "1 consulta(s) A durante a conexão"
+    },
+    {
+      "id": "rebinding_para_ip_privado_recusado",
+      "ok": true,
+      "nota": "segunda resolução devolveu 10.x"
+    },
+    {
+      "id": "certificado_com_nome_errado_recusado",
+      "ok": true,
+      "nota": "SAN não cobre o host"
+    },
+    {
+      "id": "ca_desconhecida_recusada",
+      "ok": true,
+      "nota": "cadeia fora da CA do laboratório"
+    },
+    {
+      "id": "destino_ip_literal_recusado_na_configuracao",
+      "ok": true
+    },
+    {
+      "id": "destino_porta_explicita_recusado_na_configuracao",
+      "ok": true
+    },
+    {
+      "id": "destino_http_recusado_na_configuracao",
+      "ok": true
+    },
+    {
+      "id": "ca_local_nao_e_confianca_global",
+      "ok": true,
+      "nota": "processo sem NODE_EXTRA_CA_CERTS não valida o IdP"
+    },
+    {
+      "id": "controle_varredura_detecta_valor_conhecido",
+      "ok": true,
+      "nota": "segredo sintético plantado"
+    },
+    {
+      "id": "controle_varredura_detecta_jwt",
+      "ok": true,
+      "nota": "JWT plantado"
+    },
+    {
+      "id": "controle_varredura_detecta_bearer",
+      "ok": true,
+      "nota": "cabeçalho de autorização plantado"
+    },
+    {
+      "id": "controle_varredura_detecta_code_na_url",
+      "ok": true,
+      "nota": "code plantado"
+    },
+    {
+      "id": "controle_varredura_texto_limpo_nao_dispara",
+      "ok": true,
+      "nota": "sem falso positivo"
+    },
+    {
+      "id": "logs_do_adaptador_sem_segredos",
+      "ok": true,
+      "nota": "achados=[] 61 segredos sintéticos + 4 padrões; 14 linhas de log de 6 instâncias"
+    },
+    {
+      "id": "respostas_do_adaptador_sem_segredos",
+      "ok": true,
+      "nota": "achados=[] 17 respostas"
+    },
+    {
+      "id": "notas_brutas_do_harness_sem_segredos",
+      "ok": true,
+      "nota": "achados=[] notas antes da sanitização, para o relatório não depender só do filtro"
+    },
+    {
+      "id": "relatorio_sem_segredos",
+      "ok": true,
+      "nota": "achados=[]"
+    }
+  ],
+  "resumo": {
+    "total": 92,
+    "falhas": 0
+  }
+}

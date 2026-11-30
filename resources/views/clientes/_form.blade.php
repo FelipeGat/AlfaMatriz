@@ -290,13 +290,21 @@
         <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-3">Sistemas utilizados</h3>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             @php
-                $sistemasAtivosIds = old('sistemas', ($cliente->sistemas ?? collect())->pluck('id')->all());
+                // Só o vínculo ATIVO vem marcado (T-692): marcar o pendente e o
+                // cancelado fazia o salvar ativá-los. O pendente ganha a palavra
+                // ao lado para não parecer "não usa" — quem o ativa é o Liberar.
+                $vinculosDoCliente = $cliente->sistemas ?? collect();
+                $sistemasAtivosIds = old('sistemas', $vinculosDoCliente->filter(fn ($s) => (bool) $s->pivot->ativo)->pluck('id')->all());
+                $sistemasPendentesIds = $vinculosDoCliente->filter(fn ($s) => $s->pivot->pendente())->pluck('id')->all();
             @endphp
             @foreach ($sistemas as $sistema)
                 <label class="inline-flex items-center">
                     <input type="checkbox" name="sistemas[]" value="{{ $sistema->id }}" class="rounded border-white/20 text-brand shadow-sm"
                         {{ in_array($sistema->id, $sistemasAtivosIds) ? 'checked' : '' }}>
                     <span class="ms-2 text-sm text-ink-dim">{{ $sistema->nome }}</span>
+                    @if (in_array($sistema->id, $sistemasPendentesIds))
+                        <span class="ms-1 text-xs text-ink-faint">(pendente — liberar pela licença)</span>
+                    @endif
                 </label>
             @endforeach
         </div>

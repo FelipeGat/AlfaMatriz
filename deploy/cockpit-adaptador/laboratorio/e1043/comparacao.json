@@ -1,0 +1,56 @@
+{
+  "A": {
+    "antes": {
+      "quando": "2026-11-16T19:37:00.833Z",
+      "total": 44,
+      "falhas": 7,
+      "falhas_ids": [
+        "A_controle_positivo_dois_gets",
+        "A_authorize_outro",
+        "A_authorize_barra_final",
+        "A_authorize_host_maiusculo",
+        "A_authorize_porta_padrao",
+        "A_authorize_porta_diferente",
+        "A_outro_token_sessao_ativa"
+      ],
+      "recusa_outro_recurso_com_todas_precondicoes": false,
+      "varredura_ok": true
+    },
+    "depois": {
+      "quando": "2026-11-16T19:45:01.072Z",
+      "total": 44,
+      "falhas": 7,
+      "falhas_ids": [
+        "A_controle_positivo_dois_gets",
+        "A_authorize_outro",
+        "A_authorize_barra_final",
+        "A_authorize_host_maiusculo",
+        "A_authorize_porta_padrao",
+        "A_authorize_porta_diferente",
+        "A_outro_token_sessao_ativa"
+      ],
+      "recusa_outro_recurso_com_todas_precondicoes": false,
+      "varredura_ok": true
+    },
+    "hashes_estaveis": true
+  },
+  "B": {
+    "antes": {
+      "quando": "2026-11-16T19:18:01.138Z",
+      "total": 43,
+      "falhas": 0,
+      "falhas_ids": [],
+      "recusa_outro_recurso_com_todas_precondicoes": true,
+      "varredura_ok": true
+    },
+    "depois": {
+      "quando": "2026-11-16T19:27:30.511Z",
+      "total": 43,
+      "falhas": 0,
+      "falhas_ids": [],
+      "recusa_outro_recurso_com_todas_precondicoes": true,
+      "varredura_ok": true
+    },
+    "hashes_estaveis": true
+  }
+}
