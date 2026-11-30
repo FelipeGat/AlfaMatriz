@@ -416,8 +416,10 @@ fi
 info "agendando o backup diário do banco e dos anexos"
 no_container "mkdir -p /var/backups/alfamatriz"
 no_container "test -f /usr/local/bin/alfamatriz-backup.sh && \
-    (crontab -l 2>/dev/null | grep -q alfamatriz-backup || \
-     (crontab -l 2>/dev/null; echo '17 3 * * * /usr/local/bin/alfamatriz-backup.sh >> /var/log/alfamatriz-backup.log 2>&1') | crontab -) || \
+    (crontab -l 2>/dev/null | grep -q -- 'alfamatriz-backup.sh --drive' || \
+     (crontab -l 2>/dev/null | grep -v alfamatriz-backup; \
+      echo '17 3 * * * /usr/local/bin/alfamatriz-backup.sh --drive >> /var/log/alfamatriz-backup.log 2>&1'; \
+      echo '0 11 * * * /usr/local/bin/alfamatriz-backup.sh --conferir-drive >> /var/log/alfamatriz-backup.log 2>&1') | crontab -) || \
     echo 'AVISO: /usr/local/bin/alfamatriz-backup.sh ainda não foi enviado — o cron será criado quando ele existir.'"
 
 # ------------------------------------------------------- agendador do Laravel
