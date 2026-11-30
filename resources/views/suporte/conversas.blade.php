@@ -20,7 +20,7 @@
          x-data="{ marca: null }"
          x-init="setInterval(async () => { try { const j = await (await fetch(@js(route('suporte.marca')), { headers: { Accept: 'application/json' } })).json();
                     if (marca === null) { marca = j.marca; return; }
-                    if (j.marca !== marca && ! (document.getElementById('texto-resposta')?.value)) location.reload(); } catch (e) {} }, 10000)">
+                    if (j.marca !== marca && ! document.hidden && ! (document.getElementById('texto-resposta')?.value)) location.reload(); } catch (e) {} }, 10000)">
         @include('suporte._abas', ['aba' => 'conversas'])
         @if (session('status'))<x-aviso>{{ session('status') }}</x-aviso>@endif
         @if ($errors->any())<x-aviso tom="critico" :segundos="0">{{ $errors->first() }}</x-aviso>@endif
@@ -29,7 +29,10 @@
         @endif
 
         {{-- Indicadores do dia, sobre as conversas e os pedidos do Pedro (não sobre o filtro). --}}
-        <div class="flex flex-wrap gap-2">
+        {{-- No celular: uma faixa que rola de lado (dez cartões empilhados enchiam a
+             primeira tela inteira) e, com uma conversa aberta, nem aparece — a
+             conversa é a tela. --}}
+        <div class="flex gap-2 max-lg:overflow-x-auto max-lg:pb-1 lg:flex-wrap {{ $atual ? 'max-lg:hidden' : '' }}">
             @foreach ([
                 ['Recebidas hoje', $indicadores['recebidas_hoje'], 'text-ink'],
                 ['Com o Pedro', $indicadores['com_pedro'], 'text-brand-text'],
@@ -42,7 +45,7 @@
                 ['Atendimentos hoje', $indicadores['atendimentos_hoje'], 'text-ink'],
                 ['Avaliação (30 dias)', $indicadores['avaliacao']?->n ? number_format((float) $indicadores['avaliacao']->media, 1, ',', '').' · '.$indicadores['avaliacao']->n.' nota(s)' : '—', 'text-ink'],
             ] as [$rotulo, $valor, $cor])
-                <div class="min-w-[112px] rounded-panel border border-line bg-surface px-3 py-1.5">
+                <div class="min-w-[112px] shrink-0 rounded-panel border border-line bg-surface px-3 py-1.5">
                     <div class="text-[18px] font-semibold leading-tight {{ $cor }}">{{ $valor }}</div>
                     <div class="text-[10.5px] text-ink-mute">{{ $rotulo }}</div>
                 </div>
@@ -50,8 +53,12 @@
         </div>
 
         {{-- Filtros (os mesmos do Gestor, com a situação do suporte no lugar do setor). --}}
-        <form method="GET" action="{{ route('suporte.conversas') }}" class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2">
-            <input type="search" name="busca" value="{{ $filtros['busca'] }}" placeholder="Buscar cliente ou número" class="w-52 rounded-control border border-btn-line bg-canvas px-2 py-1 text-[12.5px] text-ink">
+        <form method="GET" action="{{ route('suporte.conversas') }}" x-data="{ filtros: {{ array_filter([$filtros['situacao'], $filtros['atendente'], $filtros['periodo'], $filtros['janela']]) || $filtros['nao_lidas'] ? 'true' : 'false' }} }"
+              class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2 {{ $atual ? 'max-lg:hidden' : '' }}">
+            <input type="search" name="busca" value="{{ $filtros['busca'] }}" placeholder="Buscar cliente ou número" class="min-w-0 flex-1 rounded-control border border-btn-line bg-canvas px-2 py-1 text-[12.5px] text-ink lg:w-52 lg:flex-none">
+            {{-- Celular: os cinco filtros ficam atrás de um botão; abertos já na tela se algum estiver ativo. --}}
+            <button type="button" @click="filtros = ! filtros" :aria-expanded="filtros.toString()" class="{{ $botao }} lg:hidden">Filtros</button>
+            <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto" :class="filtros ? '' : 'max-lg:hidden'">
             <select name="situacao" class="{{ $campo }}">
                 <option value="">Situação: todas</option>
                 @foreach (\App\Http\Controllers\SuporteConversasController::SITUACOES as $chave => $rotulo)
@@ -78,6 +85,7 @@
                 <option value="fechada" @selected($filtros['janela'] === 'fechada')>Encerrada</option>
             </select>
             <label class="flex items-center gap-1 text-[12.5px] text-ink-dim"><input type="checkbox" name="nao_lidas" value="1" @checked($filtros['nao_lidas']) class="rounded border-btn-line"> Não lidas</label>
+            </div>
             <button class="{{ $botao }}">Filtrar</button>
             @if (array_filter([$filtros['busca'], $filtros['situacao'], $filtros['atendente'], $filtros['periodo'], $filtros['janela']]) || $filtros['nao_lidas'])
                 <a href="{{ route('suporte.conversas') }}" class="text-[12px] text-ink-mute hover:underline">Limpar filtros</a>
@@ -86,7 +94,7 @@
 
         <div class="grid min-h-[70vh] gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
             {{-- Conversas --}}
-            <section class="rounded-panel border border-line bg-surface">
+            <section class="rounded-panel border border-line bg-surface {{ $atual ? 'max-lg:hidden' : '' }}">
                 <p class="border-b border-line px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Conversas ({{ $lista->count() }})</p>
                 <ul class="max-h-[75vh] divide-y divide-line overflow-y-auto">
                     @forelse ($lista as $c)
@@ -118,10 +126,14 @@
             </section>
 
             {{-- A conversa --}}
-            <section class="flex min-h-0 flex-col rounded-panel border border-line bg-surface">
+            <section class="flex min-h-0 flex-col rounded-panel border border-line bg-surface {{ $atual ? '' : 'max-lg:hidden' }}">
                 @if (! $atual)
                     <div class="m-auto px-6 py-16 text-center text-[13.5px] text-ink-mute">Escolha uma conversa à esquerda.</div>
                 @else
+                    {{-- Celular: lista e conversa alternam (como o WhatsApp); este é o caminho de volta. --}}
+                    <a href="{{ route('suporte.conversas', array_filter($filtros)) }}" class="flex items-center gap-1 border-b border-line px-4 py-2.5 text-[14px] text-brand-text lg:hidden">
+                        <span class="h-[18px] w-[18px]"><x-nav-icon name="chevron-left" :peso="2" /></span> Conversas
+                    </a>
                     <div class="flex flex-wrap items-start gap-3 border-b border-line px-4 py-3">
                         <div class="min-w-0 flex-1">
                             <h2 class="truncate font-display text-[16px] font-semibold text-ink">{{ $nomeDe($atual) }}</h2>
@@ -212,10 +224,10 @@
                         </form>
                     @endif
 
-                    <div class="flex-1 space-y-2 overflow-y-auto px-4 py-3" style="max-height: 58vh" x-init="$el.scrollTop = $el.scrollHeight">
+                    <div class="flex-1 space-y-2 overflow-y-auto px-4 py-3" style="max-height: min(58vh, 62dvh)" x-init="$el.scrollTop = $el.scrollHeight">
                         @foreach ($atual->mensagens as $m)
                             <div class="flex {{ $m->daEmpresa() ? 'justify-end' : 'justify-start' }}">
-                                <div class="max-w-[80%] rounded-panel px-3 py-2 text-[13px] {{ $m->daEmpresa() ? 'bg-brand/10 text-ink' : 'border border-line bg-canvas text-ink' }}">
+                                <div class="max-w-[90%] rounded-panel px-3 py-2 sm:max-w-[80%] text-[13px] {{ $m->daEmpresa() ? 'bg-brand/10 text-ink' : 'border border-line bg-canvas text-ink' }}">
                                     @if (in_array($m->tipo, ['image', 'audio', 'video'], true))
                                         {{-- A mídia vem do disco do Matriz, ou é buscada no Gestor na primeira vez. --}}
                                         @if ($m->tipo === 'image')

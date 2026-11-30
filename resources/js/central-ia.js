@@ -426,6 +426,12 @@ export function centralIa(config) {
             this.verTarefa = this.chatAtual;
             this.garantirAba();
             if (this.chatAtual) this.aba.tarefa = this.chatAtual;
+            // No celular a topbar é bem mais alta que os 56px do computador (título
+            // de 28px numa segunda linha), então a altura do cockpit parte de onde
+            // ele de fato começa (ver `[data-central-ia]` no app.css).
+            this.medirTopo = () => this.$root.style.setProperty('--central-topo', (this.$root.getBoundingClientRect().top + window.scrollY) + 'px');
+            this.medirTopo();
+            window.addEventListener('resize', this.medirTopo);
             this.aoVoltarRede = () => this.reconectar();
             this.aoPerderRede = () => { this.conexao = 'offline'; this.aviso = 'Sem conexão. Sua mensagem continua aqui para reenviar.'; };
             this.aoMostrar = () => { if (!document.hidden) this.reconectar(); };
@@ -446,6 +452,7 @@ export function centralIa(config) {
             window.removeEventListener('offline', this.aoPerderRede);
             document.removeEventListener('visibilitychange', this.aoMostrar);
             window.removeEventListener('beforeunload', this.aoSair);
+            window.removeEventListener('resize', this.medirTopo);
         },
 
         async pedir(url, method = 'GET', corpo = undefined) {
