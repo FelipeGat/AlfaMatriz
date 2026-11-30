@@ -1,5 +1,17 @@
 # Changelog — AlfaMatriz
 
+## AlfaMatriz — 30/11/2026 — "Renovar licença" mantém a licença em vigor na tela (v2026.11.30.1, T-657)
+
+### Correção
+
+- **Clientes — Renovar licença:** no AlfaHealth e no AlfaJornada, a renovação
+  começa só quando a licença atual termina. Até agora, logo depois de
+  "Renovar", a tela passava a mostrar essa renovação futura no lugar da licença
+  em vigor, e Suspender e Reativar agiam sobre a licença errada até a
+  sincronização seguinte. Agora a tela continua mostrando a licença em vigor e
+  avisa: "Renovação agendada: começa quando a licença em vigor terminar
+  (período)". No AlfaGym, onde a renovação vale na hora, nada muda.
+
 ## AlfaMatriz — 17/11/2026 — Cobrança de revendas volta a abrir com boleto emitido (v2026.11.17.1, T-622)
 
 ### Correção
