@@ -45,7 +45,11 @@ class ClienteController extends Controller
                 ->orWhere('cidade', 'like', "%{$busca}%")))
             ->when(! $temEscopo && $filtroRevenda, fn ($q) => $q->where('revenda_id', $filtroRevenda))
             ->when($request->query('sistema'), fn ($q, $sistema) => $q->whereHas('sistemas',
-                fn ($s) => $s->where('sistemas.id', $sistema)->where('cliente_sistema.ativo', true)))
+                // A mesma regra de ClienteSistema::aparece(): o pendente chega
+                // com ativo=false e é o que precisa do Liberar (T-689).
+                fn ($s) => $s->where('sistemas.id', $sistema)->where(fn ($v) => $v
+                    ->where('cliente_sistema.ativo', true)
+                    ->orWhere('cliente_sistema.status_saas', 'pendente'))))
             ->when($request->query('status') === 'ativo', fn ($q) => $q->where('ativo', true))
             ->when($request->query('status') === 'inativo', fn ($q) => $q->where('ativo', false))
             ->orderBy('nome')
@@ -485,10 +489,22 @@ class ClienteController extends Controller
      * Não usa sync() puro: desmarcar um sistema deve "cancelar" o vínculo
      * (ativo=false + cancelado_em), não apagar a linha — senão perde o
      * histórico usado pra calcular clientes cancelados/churn na tela de Produtos.
+     *
+     * Só mexe no que a pessoa mudou de fato (T-692). A ficha marca apenas os
+     * vínculos ativos; antes marcava todos, e salvar — mesmo só para corrigir
+     * um telefone — ativava o pendente (cobrado sem passar pelo Liberar) e
+     * religava o cancelado. Por isso:
+     * - pendente de licença nunca é ativado aqui: isso é o Liberar;
+     * - desmarcado só cancela o que estava ativo — o inativo fica como está,
+     *   sem virar "cancelado" nem ganhar um `cancelado_em` novo;
+     * - cancelado que a pessoa marca de novo, de propósito, volta (é o mesmo
+     *   gesto de ligar um sistema novo).
      */
     private function sincronizarSistemas(Cliente $cliente, array $sistemaIdsSelecionados): void
     {
-        $jaVinculados = $cliente->sistemas()->pluck('sistemas.id')->all();
+        $vinculos = $cliente->sistemas()->get()->keyBy('id');
+        $jaVinculados = $vinculos->keys()->all();
+        $ativos = $vinculos->filter(fn ($s) => (bool) $s->pivot->ativo)->keys()->all();
 
         // O retrato de ANTES, para a auditoria: quais sistemas estavam ativos.
         // Precisa ser lido aqui porque as três operações abaixo mexem no PIVÔ
@@ -498,14 +514,21 @@ class ClienteController extends Controller
         $antes = $cliente->sistemas()->wherePivot('ativo', true)->pluck('sistemas.nome')->sort()->values()->all();
 
         foreach ($sistemaIdsSelecionados as $id) {
+            if (in_array($id, $ativos)) {
+                continue;
+            }
+
             if (in_array($id, $jaVinculados)) {
+                if ($vinculos[(int) $id]->pivot->pendente()) {
+                    continue;
+                }
                 $cliente->sistemas()->updateExistingPivot($id, ['ativo' => true, 'cancelado_em' => null]);
             } else {
                 $cliente->sistemas()->attach($id, ['ativo' => true, 'ativado_em' => now()->toDateString()]);
             }
         }
 
-        $desmarcados = array_diff($jaVinculados, $sistemaIdsSelecionados);
+        $desmarcados = array_diff($ativos, $sistemaIdsSelecionados);
         foreach ($desmarcados as $id) {
             $cliente->sistemas()->updateExistingPivot($id, ['ativo' => false, 'cancelado_em' => now()->toDateString()]);
         }

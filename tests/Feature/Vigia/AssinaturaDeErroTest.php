@@ -63,6 +63,38 @@ class AssinaturaDeErroTest extends TestCase
         $this->assertSame('app/Services/Wellhub.php', AssinaturaDeErro::primeiroQuadroDaAplicacao($stack('Services/Wellhub.php', 87)));
     }
 
+    /**
+     * T-698: a linha do Hibernate "SQL Error: N, SQLState: S" só se distingue
+     * pelos códigos. Virando {n}, o Duplicate entry (1062) do AlfaJornada caiu
+     * na assinatura do 1452 e reabriu a T-604 como "Erro voltou" (T-695 de lá).
+     */
+    public function test_codigo_e_sqlstate_do_hibernate_distinguem_o_erro(): void
+    {
+        $hibernate = fn (string $codigo, string $estado) => $this->hash("SQL Error: {$codigo}, SQLState: {$estado}", null);
+
+        $this->assertNotSame($hibernate('1062', '23000'), $hibernate('1452', '23000'));
+        // PostgreSQL: o código é sempre 0, quem distingue é o SQLState.
+        $this->assertNotSame($hibernate('0', '23505'), $hibernate('0', '23503'));
+        $this->assertSame($hibernate('1062', '23000'), $hibernate('1062', '23000'));
+
+        $this->assertSame('SQL Error: 1062, SQLState: 23000', AssinaturaDeErro::normalizar('SQL Error: 1062, SQLState: 23000'));
+        $this->assertSame('SQL Error: 0, SQLState: 08S01', AssinaturaDeErro::normalizar('SQL Error: 0, SQLState: 08S01'));
+        $this->assertSame('SQL Error: 0, SQLState: null', AssinaturaDeErro::normalizar('SQL Error: 0, SQLState: null'));
+    }
+
+    /**
+     * T-698: no Laravel a frase do MySQL já separa um erro do outro, e as
+     * dezenas de assinaturas gravadas com SQLSTATE[{n}] não podem mudar — cada
+     * uma viraria "erro novo" e abriria tarefa.
+     */
+    public function test_sqlstate_do_laravel_continua_como_estava(): void
+    {
+        $this->assertSame(
+            "SQLSTATE[{n}]: Integrity constraint violation: {n} Duplicate entry '{valor}' for key 'x'",
+            AssinaturaDeErro::normalizar("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '77' for key 'x'"),
+        );
+    }
+
     public function test_no_stack_java_pula_as_bibliotecas(): void
     {
         $trecho = "org.springframework.dao.InvalidDataAccessApiUsageException: No EntityManager\n"

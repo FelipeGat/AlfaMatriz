@@ -141,6 +141,22 @@ class ClienteSistema extends Pivot
         return $this->estado() === 'pendente';
     }
 
+    /**
+     * O vínculo aparece na tela do cliente.
+     *
+     * O `ativo` que a origem manda não quer dizer a mesma coisa em todo sistema
+     * (no AlfaGym é "cobrado"), e o cliente que aguarda licença sai com
+     * `ativo=false` no AlfaControl, no AlfaGym e no AlfaJornada. Decidido pelo
+     * `ativo`, justamente o cliente que precisa do Liberar aparecia "sem
+     * sistema" — por isso o pendente entra pelo status (T-689, decisão do dono
+     * em 30/11/2026). A cobrança NÃO passa por aqui: continua contando pelo
+     * `ativo`, e cliente pendente não é cobrado.
+     */
+    public function aparece(): bool
+    {
+        return (bool) $this->ativo || $this->pendente();
+    }
+
     public function suspensa(): bool
     {
         return $this->estado() === 'suspensa';
