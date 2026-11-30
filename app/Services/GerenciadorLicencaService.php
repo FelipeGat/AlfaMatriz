@@ -81,8 +81,42 @@ class GerenciadorLicencaService
                 'obs' => $dados['obs'] ?? null,
             ]);
 
+            $licenca = $resposta['dados'] ?? [];
+
+            // Renovação que só começa depois de hoje está NA FILA, atrás da
+            // licença em vigor (AlfaHealth e AlfaJornada encadeiam: a nova
+            // começa no dia seguinte ao fim da atual). Espelhá-la trocava, até
+            // a sincronização seguinte, o período em vigor da tela pelo da fila
+            // e o id do vínculo pelo dela — e suspender, reativar e renovar de
+            // novo agiam sobre a licença errada (T-657). O status não serve
+            // para separar: a da fila volta "ativa", porque o cliente está
+            // ativo. A data de início é o único sinal que todo sistema manda.
+            if ($this->estaNaFila($licenca)) {
+                return $licenca + ['na_fila' => true];
+            }
+
             return $this->espelhar($cliente, $resposta);
         });
+    }
+
+    /**
+     * A licença devolvida ainda não começou: é renovação agendada, não a vigente.
+     *
+     * @param  array<string, mixed>  $licenca
+     */
+    private function estaNaFila(array $licenca): bool
+    {
+        $inicio = $licenca['inicio_em'] ?? null;
+
+        if (! is_string($inicio) || $inicio === '') {
+            return false;
+        }
+
+        try {
+            return \Illuminate\Support\Carbon::parse($inicio)->startOfDay()->isAfter(today());
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

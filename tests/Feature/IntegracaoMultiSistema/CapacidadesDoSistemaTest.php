@@ -97,6 +97,104 @@ class CapacidadesDoSistemaTest extends TestCase
     }
 
     /**
+     * T-598: a migração liga a licença do AlfaJornada num banco em que ele só
+     * media uso — como está em produção — sem tirar o que ele já tinha, e o
+     * down() tira só as duas que ela pôs.
+     */
+    public function test_migracao_liga_a_licenca_do_alfajornada_sem_perder_o_uso(): void
+    {
+        $migracao = 'database/migrations/2026_11_18_100000_licenca_no_alfajornada.php';
+
+        $this->artisan('migrate:rollback', ['--path' => $migracao])->assertSuccessful();
+
+        DB::table('sistemas')->insert([
+            'nome' => 'AlfaJornada', 'slug' => 'alfajornada', 'categoria' => 'saas',
+            'unidade_cobranca' => 'funcionário ativo', 'ativo' => true,
+            'capacidades' => json_encode(['sincroniza', 'sincroniza_uso']),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->artisan('migrate', ['--path' => $migracao])->assertSuccessful();
+
+        $jornada = Sistema::where('slug', 'alfajornada')->firstOrFail();
+        $this->assertTrue($jornada->suporta('sincroniza_licencas'));
+        $this->assertTrue($jornada->suporta('gerencia_licenca'));
+        $this->assertTrue($jornada->suporta('sincroniza_uso'), 'Ligar a licença não pode desligar a medição de uso.');
+        $this->assertFalse($jornada->suporta('provisiona_cliente'));
+
+        $this->artisan('migrate:rollback', ['--path' => $migracao])->assertSuccessful();
+
+        $this->assertSame(
+            ['sincroniza', 'sincroniza_uso'],
+            $jornada->fresh()->capacidades
+        );
+    }
+
+    /**
+     * T-651: o AlfaHealth (ainda `alfamed` no cadastro) chega a produção sem
+     * capacidade nenhuma. A migração o põe no ciclo com a licença ligada, sem
+     * medir uso nem provisionar, e o down() devolve a lista vazia.
+     */
+    public function test_migracao_liga_o_ciclo_e_a_licenca_do_alfahealth(): void
+    {
+        $migracao = 'database/migrations/2026_11_24_100000_licenca_no_alfahealth.php';
+
+        $this->artisan('migrate:rollback', ['--path' => $migracao])->assertSuccessful();
+
+        DB::table('sistemas')->insert([
+            'nome' => 'AlfaMed', 'slug' => 'alfamed', 'categoria' => 'saas',
+            'unidade_cobranca' => 'vidas agregadas', 'ativo' => true,
+            'capacidades' => json_encode([]),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->artisan('migrate', ['--path' => $migracao])->assertSuccessful();
+
+        $health = Sistema::where('slug', 'alfamed')->firstOrFail();
+        $this->assertTrue($health->suporta('sincroniza'), 'Sem `sincroniza` o ciclo horário nem o enxerga.');
+        $this->assertTrue($health->suporta('sincroniza_licencas'));
+        $this->assertTrue($health->suporta('gerencia_licenca'));
+        $this->assertFalse($health->suporta('sincroniza_uso'));
+        $this->assertFalse($health->suporta('provisiona_cliente'));
+        $this->assertNull($health->base_url, 'Endereço se põe pela tela: por migração iria também para o staging.');
+
+        $this->artisan('migrate:rollback', ['--path' => $migracao])->assertSuccessful();
+
+        $this->assertSame([], $health->fresh()->capacidades);
+    }
+
+    /**
+     * T-651: o nome vira AlfaHealth para o changelog achar o sistema pelo
+     * cabeçalho; o slug fica, porque é a âncora do contrato. Nome posto à mão
+     * não é sobrescrito, e o down() devolve o antigo.
+     */
+    public function test_migracao_renomeia_o_alfamed_para_alfahealth_sem_trocar_o_slug(): void
+    {
+        $migracao = 'database/migrations/2026_11_24_100100_alfamed_passa_a_se_chamar_alfahealth.php';
+
+        $this->artisan('migrate:rollback', ['--path' => $migracao])->assertSuccessful();
+
+        DB::table('sistemas')->insert([
+            'nome' => 'AlfaMed', 'slug' => 'alfamed', 'categoria' => 'saas',
+            'unidade_cobranca' => 'vidas agregadas', 'ativo' => true,
+            'capacidades' => json_encode([]),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->artisan('migrate', ['--path' => $migracao])->assertSuccessful();
+
+        $health = Sistema::where('slug', 'alfamed')->firstOrFail();
+        $this->assertSame('AlfaHealth', $health->nome);
+
+        $this->artisan('migrate:rollback', ['--path' => $migracao])->assertSuccessful();
+        $this->assertSame('AlfaMed', $health->fresh()->nome);
+
+        $health->update(['nome' => 'AlfaHealth Clínicas']);
+        $this->artisan('migrate', ['--path' => $migracao])->assertSuccessful();
+        $this->assertSame('AlfaHealth Clínicas', $health->fresh()->nome, 'Nome posto pela tela não pode ser sobrescrito.');
+    }
+
+    /**
      * @spec:AC-158 A consulta por capacidade acha os sistemas certos — é o que
      * substitui o `where('slug', 'alfagym')` espalhado pelos controllers.
      */

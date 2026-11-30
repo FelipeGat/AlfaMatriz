@@ -6,6 +6,7 @@ use App\Models\ClienteTelefone;
 use App\Models\SuporteConversa;
 use App\Models\SuporteMensagem;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -298,6 +299,21 @@ class CanalWhatsApp
         return $ids->count() === 1 ? (int) $ids->first() : null;
     }
 
+    /**
+     * Acha ou cria a conversa do número. Duas mensagens do mesmo telefone chegando juntas (webhook em
+     * paralelo) fazem as duas transações não verem a conversa e inserirem: a segunda bate na unique de
+     * `telefone` (T-685). Quem perde pega a que a outra criou. A releitura é `lockForUpdate` (leitura
+     * atual) porque, no snapshot REPEATABLE READ da transação que já leu, a linha recém-gravada não aparece.
+     */
+    public static function conversaDoTelefone(string $telefone): SuporteConversa
+    {
+        try {
+            return SuporteConversa::firstOrCreate(['telefone' => $telefone], ['cliente_id' => self::clienteDoNumero($telefone)]);
+        } catch (UniqueConstraintViolationException $e) {
+            return SuporteConversa::where('telefone', $telefone)->lockForUpdate()->firstOr(fn () => throw $e);
+        }
+    }
+
     private function entrada(array $m, ?string $nome): ?int
     {
         $telefone = preg_replace('/\D/', '', (string) ($m['from'] ?? ''));
@@ -309,7 +325,7 @@ class CanalWhatsApp
             if (SuporteMensagem::where('wamid', $m['id'])->exists()) {
                 return null;
             }
-            $c = SuporteConversa::firstOrCreate(['telefone' => $telefone], ['cliente_id' => self::clienteDoNumero($telefone)]);
+            $c = self::conversaDoTelefone($telefone);
             $quando = $this->quando($m['timestamp'] ?? null);
             $c->mensagens()->create(['wamid' => $m['id'], 'direcao' => 'entrada', 'tipo' => mb_substr((string) ($m['type'] ?? 'text'), 0, 20),
                 'texto' => $this->texto($m), 'enviada_em' => $quando]);
@@ -327,7 +343,7 @@ class CanalWhatsApp
         if ($telefone === '' || empty($m['id']) || SuporteMensagem::where('wamid', $m['id'])->exists()) {
             return;
         }
-        $c = SuporteConversa::firstOrCreate(['telefone' => $telefone], ['cliente_id' => self::clienteDoNumero($telefone)]);
+        $c = self::conversaDoTelefone($telefone);
         $quando = $this->quando($m['timestamp'] ?? null);
         $c->mensagens()->create(['wamid' => $m['id'], 'direcao' => 'humano_app', 'tipo' => mb_substr((string) ($m['type'] ?? 'text'), 0, 20),
             'texto' => $this->texto($m), 'status' => 'enviada', 'enviada_em' => $quando]);
