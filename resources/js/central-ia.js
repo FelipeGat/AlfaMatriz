@@ -444,6 +444,7 @@ export function centralIa(config) {
             window.addEventListener('beforeunload', this.aoSair);
             this.relogio = setInterval(() => { this.agora = Date.now(); }, 1000);
             this.atualizar();
+            this.escutar();
         },
 
         destroy() {
@@ -508,10 +509,41 @@ export function centralIa(config) {
             aba.mensagens = [...porId.values()].sort((a, b) => a.id - b.id);
         },
 
+        /**
+         * Long-poll: o servidor só responde quando algo mudou (ou em 20s), e a
+         * mudança dispara o ciclo na hora. É isso que faz o celular acompanhar o
+         * PC sem esperar os 5s do poll, que continua como rede de segurança.
+         */
+        async escutar() {
+            let marca = null, falhas = 0;
+            while (!this.encerrado && !this.bloqueado && config.pulso) {
+                if (document.hidden) { await new Promise(r => setTimeout(r, 1000)); continue; }
+                const abortar = new AbortController();
+                const prazo = setTimeout(() => abortar.abort(), 30000);
+                try {
+                    const r = await fetch(this.url(config.pulso, { marca }), {
+                        credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: abortar.signal,
+                        headers: { Accept: 'application/json' },
+                    });
+                    if (!r.ok) throw new Error('pulso ' + r.status);
+                    const dados = await r.json();
+                    falhas = 0;
+                    const novo = marca !== null && dados.marca !== marca;
+                    marca = dados.marca;
+                    // Se um ciclo já está em curso, ele pode ter lido antes da mudança: pede outro ao terminar.
+                    if (novo) { if (this.ocupado) this.repetir = true; else this.reconectar(); }
+                } catch {
+                    // Sem rede ou erro: espera crescente, e o poll normal segue cobrindo.
+                    falhas++;
+                    await new Promise(r => setTimeout(r, Math.min(30000, 2000 * 2 ** Math.min(falhas, 4))));
+                } finally { clearTimeout(prazo); }
+            }
+        },
+
         /** Um ciclo do poll: painel de todos + conversa e tarefas do aberto. */
         async atualizar() {
             if (this.ocupado || this.bloqueado || this.encerrado) return;
-            clearTimeout(this.timer); this.ocupado = true;
+            clearTimeout(this.timer); this.ocupado = true; this.repetir = false;
             let alcancando = false;
             try {
                 const painel = await this.pedir(config.painel);
@@ -565,9 +597,9 @@ export function centralIa(config) {
             finally {
                 this.ocupado = false;
                 if (!this.bloqueado && !this.encerrado) {
-                    const espera = alcancando ? 50
+                    const espera = alcancando || this.repetir ? 50
                         : this.falhas ? Math.min(30000, 3000 * 2 ** Math.min(this.falhas, 4))
-                        : document.hidden ? 15000 : 5000;
+                        : document.hidden ? 15000 : config.pulso ? 15000 : 5000;
                     this.timer = setTimeout(() => this.atualizar(), espera);
                 }
             }

@@ -10,6 +10,7 @@
     --}}
     <section x-data="centralIa({
                 painel: '{{ route('central-ia.painel') }}',
+                pulso: '{{ route('central-ia.pulso') }}',
                 relatorio: '{{ route('central-ia.relatorio') }}',
                 historico: '{{ route('central-ia.mensagens') }}',
                 enviar: '{{ route('central-ia.enviar') }}',
