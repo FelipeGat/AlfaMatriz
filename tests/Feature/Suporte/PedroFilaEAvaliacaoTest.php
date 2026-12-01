@@ -131,9 +131,33 @@ class PedroFilaEAvaliacaoTest extends TestCase
         $this->assertStringContainsString(Pedro::ESPECIALISTA, $this->ultimaDoPedro());
     }
 
+    private function umaPessoaRespondeu(): void
+    {
+        SuporteConversa::sole()->mensagens()->create(['wamid' => 'wamid.pessoa', 'direcao' => 'humano_app', 'tipo' => 'text', 'texto' => 'Já vimos aqui.', 'status' => 'enviada', 'enviada_em' => now()]);
+    }
+
+    public function test_pedro_nao_encerra_conversa_sem_nenhuma_pessoa_e_sem_chamado_fechado(): void
+    {
+        $this->chega('resolveu, obrigada!', 'wamid.1');
+        $this->responde(['resposta' => 'Que bom! Até mais.', 'acao' => 'encerrar']);
+        $this->assertSame('pedro', SuporteConversa::sole()->situacao);
+        $this->assertSame(0, SuporteAvaliacao::count());
+        $this->assertNotSame(Encerramento::PEDIDO, $this->ultimaDoPedro());
+    }
+
+    public function test_responder_ao_cliente_zera_o_contador_de_nao_lidas(): void
+    {
+        $this->chega('preciso de ajuda', 'wamid.1');
+        $this->chega('alguém aí?', 'wamid.2');
+        $this->assertSame(2, SuporteConversa::sole()->nao_lidas);
+        $this->responde(['resposta' => 'Pode contar comigo.', 'acao' => 'responder']);
+        $this->assertSame(0, SuporteConversa::sole()->nao_lidas);
+    }
+
     public function test_pedro_encerra_e_a_nota_e_registrada(): void
     {
         $this->chega('resolveu, obrigada!', 'wamid.1');
+        $this->umaPessoaRespondeu();
         $this->responde(['resposta' => 'Que bom! Até mais.', 'acao' => 'encerrar']);
         $c = SuporteConversa::sole();
         $this->assertSame('avaliacao', $c->situacao);

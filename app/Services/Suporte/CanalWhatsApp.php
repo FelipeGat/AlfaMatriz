@@ -237,7 +237,8 @@ class CanalWhatsApp
         $m = $c->mensagens()->create(['wamid' => $wamid, 'direcao' => $direcao, 'tipo' => 'text', 'texto' => $texto, 'autor_id' => $autor?->id,
             'status' => $r->successful() && $wamid ? 'enviada' : 'falhou', 'erro' => $r->successful() ? null : mb_substr((string) ($r->json('error.message') ?? 'HTTP '.$r->status()), 0, 255),
             'enviada_em' => now()]);
-        $c->update(['ultima_mensagem_em' => now()]);
+        // Respondido, nada mais espera ali: o contador de não lidas volta a zero (01/12/2026).
+        $c->update(['ultima_mensagem_em' => now()] + ($r->successful() && $wamid ? ['nao_lidas' => 0] : []));
         if (! $r->successful() || ! $wamid) {
             throw ValidationException::withMessages(['texto' => 'O WhatsApp recusou a mensagem: '.$m->erro]);
         }
@@ -267,7 +268,7 @@ class CanalWhatsApp
         }
         $m = $c->mensagens()->create(['wamid' => $r['wamid'] ?? null, 'direcao' => $direcao, 'tipo' => 'text', 'texto' => $texto, 'autor_id' => $autor?->id,
             'status' => $erro ? 'falhou' : 'enviada', 'erro' => $erro ? mb_substr($erro, 0, 255) : null, 'enviada_em' => now()]);
-        $c->update(['ultima_mensagem_em' => now()]);
+        $c->update(['ultima_mensagem_em' => now()] + ($erro ? [] : ['nao_lidas' => 0]));
         if ($erro) {
             throw ValidationException::withMessages(['texto' => $erro]);
         }
@@ -347,7 +348,7 @@ class CanalWhatsApp
         $quando = $this->quando($m['timestamp'] ?? null);
         $c->mensagens()->create(['wamid' => $m['id'], 'direcao' => 'humano_app', 'tipo' => mb_substr((string) ($m['type'] ?? 'text'), 0, 20),
             'texto' => $this->texto($m), 'status' => 'enviada', 'enviada_em' => $quando]);
-        $c->update(['situacao' => 'humano', 'humano_id' => null, 'humano_ate' => now()->addHours(SuporteConversa::HUMANO_HORAS), 'ultima_mensagem_em' => $quando]);
+        $c->update(['situacao' => 'humano', 'humano_id' => null, 'humano_ate' => now()->addHours(SuporteConversa::HUMANO_HORAS), 'ultima_mensagem_em' => $quando, 'nao_lidas' => 0]);
     }
 
     private function texto(array $m): string
