@@ -52,6 +52,27 @@ class Encerramento
     }
 
     /**
+     * Encerra sem pedir a nota: a conversa volta ao Pedro, sai da fila e o contador zera. Serve ao lote de
+     * limpeza de 01/12/2026 (testes e atendimentos já resolvidos por outro canal), em que a pesquisa irritaria
+     * quem acabou de ser atendido. O texto opcional sai antes; fora da janela de 24 h não sai e o encerramento
+     * segue, e o retorno diz se foi enviado.
+     */
+    public function encerrarSemPesquisa(SuporteConversa $c, ?string $aviso = null): bool
+    {
+        $enviado = false;
+        if ($aviso !== null) {
+            try {
+                $this->canal->enviar($c, $aviso, 'pedro');
+                $enviado = true;
+            } catch (ValidationException) {
+            }
+        }
+        $c->update(['situacao' => 'pedro', 'humano_id' => null, 'humano_ate' => null, 'fila_desde' => null, 'fila_lembrada_em' => null, 'nao_lidas' => 0]);
+
+        return $enviado;
+    }
+
+    /**
      * A mensagem que chegou numa conversa em avaliação. Devolve true se ela era a nota
      * (e já foi agradecida); false se é conversa nova, que segue para o Pedro.
      */
