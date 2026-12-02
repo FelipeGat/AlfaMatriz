@@ -34,6 +34,8 @@ export const chatDoCanto = () => ({
     atualId: null,
     texto: '',
     pedirA: '',
+    /** A lista de "quem precisa responder" está aberta. */
+    escolhendo: false,
     enviando: false,
     /** Id da mensagem própria que está sendo corrigida no campo (null = mensagem nova). */
     editando: null,
@@ -115,6 +117,7 @@ export const chatDoCanto = () => ({
         this.erro = '';
         this.texto = '';
         this.pedirA = '';
+        this.escolhendo = false;
         await this.carregar(id, false);
         this.agendar();
     },
@@ -245,6 +248,10 @@ export const chatDoCanto = () => ({
     mostraNome(i) {
         const m = this.atual.mensagens;
         return this.novoDia(i) || m[i].autor !== m[i - 1].autor;
+    },
+
+    nomeDe(id) {
+        return (this.atual?.pessoas ?? []).find((p) => String(p.id) === String(id))?.nome ?? '';
     },
 
     presencaTexto() {

@@ -133,16 +133,36 @@
                         <button type="button" @click="cancelarCorrecao()" class="underline hover:text-ink">cancelar</button>
                     </p>
 
-                    <label x-show="! editando && atual?.pode_perguntar && ! atual?.tarefa.espera_voce && atual?.pessoas.length"
-                           class="flex items-center gap-2 text-[11.5px] text-ink-mute">
-                        Preciso de resposta de
-                        <select x-model="pedirA" class="h-6 rounded-ctl border border-btn-line bg-panel text-[11.5px] text-ink px-1">
-                            <option value="">ninguém</option>
+                    {{-- Pedir resposta de alguém. Sem <select> nativo: o menu dele
+                         saía em branco no tema escuro e não deixava claro que a
+                         mensagem vira pergunta. Aqui é um botão que abre a lista,
+                         e a escolha vira uma etiqueta com "×" para desfazer. --}}
+                    <div x-show="! editando && atual?.pode_perguntar && ! atual?.tarefa.espera_voce && atual?.pessoas.length"
+                         class="flex flex-col gap-1">
+                        <div x-show="pedirA" class="flex items-center gap-1.5 text-[11.5px]">
+                            <span class="rounded-badge border border-pergunta-line bg-pergunta-tint text-pergunta px-1.5 py-0.5 flex items-center gap-1.5">
+                                <span x-text="'Pergunta para ' + nomeDe(pedirA)"></span>
+                                <button type="button" @click="pedirA = ''" aria-label="Não pedir resposta" class="leading-none hover:text-ink">×</button>
+                            </span>
+                        </div>
+                        <button type="button" x-show="! pedirA && ! escolhendo" @click="escolhendo = true"
+                                class="self-start text-[11.5px] text-ink-mute underline hover:text-ink">
+                            Preciso de resposta de alguém
+                        </button>
+                        <div x-show="escolhendo && ! pedirA" class="rounded-ctl border border-line bg-panel-raised max-h-[112px] overflow-y-auto">
+                            <div class="flex items-center justify-between px-2 py-1 text-[10px] font-mono uppercase tracking-caps text-ink-faint border-b border-line">
+                                Quem precisa responder?
+                                <button type="button" @click="escolhendo = false" class="hover:text-ink">fechar</button>
+                            </div>
                             <template x-for="p in (atual?.pessoas ?? [])" :key="p.id">
-                                <option :value="p.id" x-text="p.sugerida ? p.nome + ' (outro lado)' : p.nome"></option>
+                                <button type="button" @click="pedirA = String(p.id); escolhendo = false"
+                                        class="w-full text-left px-2 py-1 text-[12px] text-ink hover:bg-panel flex items-center justify-between">
+                                    <span x-text="p.nome"></span>
+                                    <span x-show="p.sugerida" class="text-[10px] text-ink-faint">outro lado</span>
+                                </button>
                             </template>
-                        </select>
-                    </label>
+                        </div>
+                    </div>
 
                     <div class="flex items-end gap-2">
                         <textarea x-model="texto" rows="2" maxlength="4000" placeholder="Escreva uma mensagem"
@@ -150,7 +170,7 @@
                                   class="flex-1 resize-none rounded-ctl border border-btn-line bg-canvas text-[12.5px] text-ink px-2 py-1.5 focus:outline-none focus:border-brand"></textarea>
                         <button type="submit" :disabled="enviando || ! texto.trim()"
                                 class="h-[30px] rounded-control bg-brand px-3 text-[12.5px] font-semibold text-on-brand hover:bg-brand-bright disabled:opacity-50 transition"
-                                x-text="editando ? 'Salvar' : (atual?.tarefa.espera_voce ? 'Responder' : 'Enviar')"></button>
+                                x-text="editando ? 'Salvar' : (atual?.tarefa.espera_voce ? 'Responder' : (pedirA ? 'Perguntar' : 'Enviar'))"></button>
                     </div>
                 </form>
             </div>

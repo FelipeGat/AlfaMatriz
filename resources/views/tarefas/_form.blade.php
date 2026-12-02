@@ -615,7 +615,9 @@
                  já não existe na tela, e a troca de pedaços ignora o que falta. --}}
             <div class="border-t border-rule-strong pt-4">
                 <button type="button"
-                        x-on:click="$dispatch('abrir-chat', {{ $tarefa->id }})"
+                        {{-- Fecha o modal antes de abrir o chat: o chat é do canto, e
+                             com o modal aberto por cima ele ficaria escondido. --}}
+                        x-on:click="$dispatch('close-modal', 'editar-tarefa-{{ $tarefa->id }}'); $dispatch('abrir-chat', {{ $tarefa->id }})"
                         class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-tile border border-line bg-chip text-[12px] font-medium text-ink hover:text-brand-text">
                     <span class="h-3.5 w-3.5 shrink-0"><x-nav-icon name="duvida" :peso="1.7" /></span>
                     Abrir no chat
