@@ -135,7 +135,7 @@ class AnexosTest extends TestCase
 
         $this->assertTrue($resultado['isError']);
         $this->assertStringContainsString('contrato.pdf', $resultado['content'][0]['text']);
-        $this->assertStringContainsString('Só imagem e texto', $resultado['content'][0]['text']);
+        $this->assertStringContainsString('Só imagem, texto e planilha', $resultado['content'][0]['text']);
     }
 
     public function test_anexo_que_nao_existe_e_arquivo_que_sumiu_do_disco_sao_ditos(): void
