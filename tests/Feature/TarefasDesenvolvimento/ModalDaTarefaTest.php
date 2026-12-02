@@ -228,17 +228,18 @@ class ModalDaTarefaTest extends TestCase
 
         $modal = $this->modalDe($tarefa, $dono);
 
-        $this->assertStringContainsString('Conversa', $modal);
-        $this->assertStringNotContainsString('>Comentários<', $modal);
+        // T-715: a seção saiu do modal; sobra o atalho para o chat do canto.
+        $this->assertStringContainsString('Abrir no chat', $modal);
+        $this->assertStringNotContainsString('Comentário meu', $modal);
 
-        $this->assertStringContainsString('Rafael Lima', $modal);
-        $this->assertStringContainsString('Camila Reis', $modal);
-        $this->assertStringContainsString('Comentário meu', $modal);
+        // No chat, cada mensagem traz autor e de quem é; corrigir e apagar só
+        // aparecem nas próprias (`minha`), e a rota recusa as alheias.
+        $chat = $this->actingAs($dono)->getJson(route('chat.conversa', $tarefa))->assertOk();
+        $this->assertSame(['Rafael Lima', 'Camila Reis'], array_column($chat->json('mensagens'), 'autor'));
+        $this->assertSame([true, false], array_column($chat->json('mensagens'), 'minha'));
 
-        // Corrigir e apagar só nos próprios: o botão some, e a rota também
-        // recusa — a tela e o servidor dizem a mesma coisa.
-        $this->assertSame(1, substr_count($modal, 'Corrigir este comentário'));
-        $this->assertSame(1, substr_count($modal, 'Apagar este comentário'));
+        $alheia = $tarefa->comentarios()->where('autor_id', '!=', $dono->id)->firstOrFail();
+        $this->actingAs($dono)->deleteJson(route('chat.apagar', $alheia))->assertForbidden();
     }
 
     /**

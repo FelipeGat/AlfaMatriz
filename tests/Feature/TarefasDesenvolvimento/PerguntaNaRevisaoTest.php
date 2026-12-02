@@ -496,12 +496,13 @@ class PerguntaNaRevisaoTest extends TestCase
 
         // A escolha de destinatário mora no modal, que é buscado à parte desde
         // que o quadro parou de imprimir um modal por tarefa.
-        $html = $this->actingAs($dono)->get(route('tarefas.modal', $tarefa))->assertOk()->getContent();
+        // No chat (T-715) a escolha é a caixa "Preciso de resposta de": quem
+        // pode perguntar vê as contas ativas, e sem outro lado nada vem marcado.
+        $chat = $this->actingAs($dono)->getJson(route('chat.conversa', $tarefa))->assertOk();
 
-        $this->assertStringContainsString('Perguntar', $html);
-        $this->assertStringContainsString('Perguntar a quem…', $html);
-        $this->assertStringContainsString('esta tarefa ainda não tem outro lado', $html);
-        $this->assertStringContainsString('Camila Reis', $html);
+        $this->assertTrue($chat->json('pode_perguntar'));
+        $this->assertContains('Camila Reis', array_column($chat->json('pessoas'), 'nome'));
+        $this->assertNotContains(true, array_column($chat->json('pessoas'), 'sugerida'));
 
         // A escolha vale: a pergunta vai para quem foi escolhido.
         $this->actingAs($dono)->post(route('tarefas.conversar', $tarefa), [
@@ -526,13 +527,16 @@ class PerguntaNaRevisaoTest extends TestCase
         User::factory()->create(['name' => 'Quem abriu o chamado']);
         User::factory()->desativado()->create(['name' => 'Quem saiu da empresa']);
 
-        $html = $this->actingAs($revisor)->get(route('tarefas.modal', $tarefa))->assertOk()->getContent();
+        $chat = $this->actingAs($revisor)->getJson(route('chat.conversa', $tarefa))->assertOk();
+        $pessoas = $chat->json('pessoas');
+        $nomes = array_column($pessoas, 'nome');
 
-        $this->assertStringNotContainsString('Perguntar a quem…', $html, 'Com sugestão, não há opção vazia.');
-        $this->assertStringContainsString('o outro lado vem sugerido', $html);
-        $this->assertMatchesRegularExpression('/<option value="'.$dev->id.'"\s+selected[^>]*>Rafael Lima</', $html);
-        $this->assertStringContainsString('Quem abriu o chamado', $html);
-        $this->assertStringNotContainsString('Quem saiu da empresa', $html);
+        // O outro lado vem primeiro e marcado; as demais contas ativas entram,
+        // e quem saiu da empresa não.
+        $this->assertSame($dev->id, $pessoas[0]['id']);
+        $this->assertTrue($pessoas[0]['sugerida']);
+        $this->assertContains('Quem abriu o chamado', $nomes);
+        $this->assertNotContains('Quem saiu da empresa', $nomes);
     }
 
     /**

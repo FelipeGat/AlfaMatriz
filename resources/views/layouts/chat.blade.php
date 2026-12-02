@@ -1,0 +1,167 @@
+{{--
+    O chat do canto (T-715). Fixo no canto inferior direito de qualquer tela e só
+    minimiza: fechado é um botão "Chat" com o total de novas; aberto mostra a
+    lista de conversas (uma por tarefa) e, dentro de uma, as mensagens.
+
+    Irmão do shell, como o painel do sino: dentro do <aside> o `overflow` e o
+    `transform` cortariam um painel fixo. Fica abaixo do sino (z-50) para o
+    painel de notificações nunca ser coberto, e acima do conteúdo.
+
+    No celular sobe acima da barra de abas (84px + entalhe), como o sino.
+--}}
+<div x-data="chatDoCanto" data-chat
+     @keydown.escape.window="aberto && ! atualId && alternar()"
+     @abrir-chat.window="abrirDe($event.detail)"
+     class="fixed right-3 z-[45] bottom-3 max-md:bottom-[calc(84px+env(safe-area-inset-bottom))] flex flex-col items-end gap-2">
+
+    <div x-show="aberto" x-cloak
+         x-transition:enter="transition ease-out duration-150"
+         x-transition:enter-start="opacity-0 translate-y-1"
+         class="w-[360px] max-w-[calc(100vw-24px)] h-[520px] max-h-[calc(100vh-120px)] rounded-panel border border-line bg-panel overflow-hidden flex flex-col">
+
+        {{-- Lista de conversas --}}
+        <template x-if="! atualId">
+            <div class="flex flex-col min-h-0 h-full">
+                <header class="h-[38px] shrink-0 flex items-center gap-2 px-4 border-b border-line bg-head">
+                    <h2 class="font-display text-[13.5px] font-semibold text-ink">Chat</h2>
+                    <div class="ml-auto flex items-center gap-1">
+                        <button type="button" @click="alternarSomDoSino()"
+                                class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition flex items-center justify-center"
+                                :title="sinoSom ? 'Desligar o som dos avisos' : 'Ligar o som dos avisos'"
+                                :aria-label="sinoSom ? 'Desligar o som dos avisos' : 'Ligar o som dos avisos'"
+                                :aria-pressed="sinoSom ? 'true' : 'false'">
+                            <span x-show="sinoSom" class="h-3.5 w-3.5"><x-nav-icon name="speaker-wave" :peso="1.7" /></span>
+                            <span x-show="! sinoSom" x-cloak class="h-3.5 w-3.5"><x-nav-icon name="speaker-x-mark" :peso="1.7" /></span>
+                        </button>
+                        <button type="button" @click="alternar()" aria-label="Minimizar o chat" title="Minimizar"
+                                class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition flex items-center justify-center text-[16px] leading-none">–</button>
+                    </div>
+                </header>
+
+                <div class="flex-1 overflow-y-auto">
+                    <p x-show="conversas.length === 0" class="px-4 py-6 text-[12.5px] text-ink-faint">
+                        Nenhuma conversa ainda. Quando alguém escrever numa tarefa sua, ela aparece aqui.
+                    </p>
+                    <template x-for="(c, i) in [...conversas.filter(x => ! x.encerrada), ...conversas.filter(x => x.encerrada)]" :key="c.tarefa_id">
+                        <div>
+                        <p x-show="c.encerrada && (i === 0 || ! [...conversas.filter(x => ! x.encerrada), ...conversas.filter(x => x.encerrada)][i - 1].encerrada)"
+                           class="px-4 pt-3 pb-1 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Encerradas</p>
+                        <button type="button" @click="abrir(c.tarefa_id)"
+                                class="w-full text-left px-4 py-2.5 border-b border-line hover:bg-panel-raised transition flex flex-col gap-0.5">
+                            <span class="flex items-center gap-2">
+                                <span class="font-mono text-[10px] uppercase tracking-caps text-ink-mute" x-text="'T-' + c.tarefa_id"></span>
+                                <span x-show="c.pergunta_para_voce"
+                                      class="font-mono text-[9.5px] uppercase tracking-caps rounded-badge px-1.5 py-px bg-pergunta-tint text-pergunta border border-pergunta-line">pergunta</span>
+                                <span x-show="c.novas > 0" x-text="c.novas"
+                                      class="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[10.5px] font-semibold flex items-center justify-center"></span>
+                            </span>
+                            <span class="text-[13px] font-medium text-ink truncate" x-text="c.titulo"></span>
+                            <span class="text-[12px] text-ink-faint truncate" x-text="c.previa"></span>
+                        </button>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
+
+        {{-- Uma conversa --}}
+        <template x-if="atualId">
+            <div class="flex flex-col min-h-0 h-full">
+                <header class="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-line bg-head">
+                    <button type="button" @click="sairDaSala()" aria-label="Voltar para a lista" title="Lista"
+                            class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition shrink-0">‹</button>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="font-mono text-[10px] uppercase tracking-caps text-ink-mute" x-text="'T-' + atualId"></span>
+                            <span class="font-mono text-[10px] uppercase tracking-caps text-ink-faint"
+                                  x-text="atual?.tarefa.etapa_rotulo"></span>
+                        </div>
+                        <div class="text-[12.5px] font-medium text-ink truncate" x-text="atual?.tarefa.titulo"></div>
+                        <div class="text-[11px] text-ink-faint" x-show="presencaTexto()">
+                            <span x-show="atual?.presenca?.some(p => p.online)" class="inline-block h-1.5 w-1.5 rounded-full bg-brand mr-1 align-middle"></span>
+                            <span x-text="presencaTexto()"></span>
+                        </div>
+                    </div>
+                    <a :href="'/tarefas?tarefa=' + atualId" class="shrink-0 font-mono text-[10px] uppercase tracking-caps text-brand-text hover:underline">Abrir tarefa</a>
+                    <button type="button" @click="alternar()" aria-label="Minimizar o chat" title="Minimizar"
+                            class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition shrink-0 text-[16px] leading-none">–</button>
+                </header>
+
+                <div x-show="atual?.tarefa.espera_de || atual?.tarefa.espera_voce"
+                     class="shrink-0 px-3 py-1.5 text-[11.5px] bg-pergunta-tint text-pergunta border-b border-pergunta-line">
+                    <span x-show="atual?.tarefa.espera_voce">Esperando a sua resposta</span>
+                    <span x-show="! atual?.tarefa.espera_voce && atual?.tarefa.espera_de" x-text="'Aguardando resposta de ' + atual?.tarefa.espera_de"></span>
+                    <span x-show="atual?.tarefa.rodadas > 0" x-text="' · ' + atual?.tarefa.rodadas + 'ª rodada'"></span>
+                </div>
+
+                <div x-ref="mensagens" class="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-1">
+                    <template x-for="(m, i) in (atual?.mensagens ?? [])" :key="m.id">
+                        <div class="flex flex-col" :class="m.minha ? 'items-end' : 'items-start'">
+                            <div x-show="novoDia(i)" class="self-center my-2 font-mono text-[10px] uppercase tracking-caps text-ink-faint" x-text="dia(m.quando)"></div>
+                            <div x-show="mostraNome(i) && ! m.minha" class="mt-1 text-[11px] font-semibold text-ink-dim" x-text="m.autor"></div>
+                            <div class="max-w-[85%] rounded-panel px-2.5 py-1.5 text-[12.5px] leading-snug whitespace-pre-wrap break-words"
+                                 :class="[m.minha ? 'bg-brand-mute text-ink' : 'bg-panel-raised text-ink',
+                                          m.pergunta ? 'border border-pergunta-line' : 'border border-transparent']">
+                                <span x-show="m.pergunta" class="block font-mono text-[9.5px] uppercase tracking-caps text-pergunta mb-0.5">pergunta</span>
+                                <span x-text="m.corpo"></span>
+                                <span class="ml-2 inline-flex items-center gap-1 align-baseline font-mono text-[10px] text-ink-faint">
+                                    <span x-show="m.editada">editada ·</span>
+                                    <span x-text="hora(m.quando)"></span>
+                                    <span x-show="m.minha" x-text="m.tique === 'enviada' ? '✓' : '✓✓'"
+                                          :class="m.tique === 'lida' ? 'text-brand-text' : ''"
+                                          :title="m.tique === 'lida' ? 'Lida' : (m.tique === 'entregue' ? 'Entregue' : 'Enviada')"></span>
+                                </span>
+                            </div>
+                            <div x-show="m.minha && ! atual?.tarefa.somente_leitura" class="flex gap-2 mt-0.5 font-mono text-[10px] text-ink-faint">
+                                <button type="button" @click="corrigir(m)" class="hover:text-ink">corrigir</button>
+                                <button type="button" @click="apagar(m)" class="hover:text-ink">apagar</button>
+                            </div>
+                            <div x-show="m.nova" class="text-[10px] font-mono uppercase tracking-caps text-brand-text mt-0.5">nova</div>
+                        </div>
+                    </template>
+                    <p x-show="atual && atual.mensagens.length === 0" class="text-[12.5px] text-ink-faint">Ainda não há mensagens nesta tarefa.</p>
+                </div>
+
+                <p x-show="atual?.tarefa.somente_leitura" class="shrink-0 border-t border-line p-2.5 text-[12px] text-ink-mute">
+                    Só leitura: a tarefa está encerrada ou você não participa mais dela.
+                </p>
+                <form x-show="! atual?.tarefa.somente_leitura" @submit.prevent="enviar()" class="shrink-0 border-t border-line p-2.5 flex flex-col gap-1.5">
+                    <p x-show="erro" x-text="erro" class="text-[11.5px] text-red-400"></p>
+
+                    <p x-show="editando" class="flex items-center justify-between text-[11.5px] text-ink-mute">
+                        Corrigindo sua mensagem
+                        <button type="button" @click="cancelarCorrecao()" class="underline hover:text-ink">cancelar</button>
+                    </p>
+
+                    <label x-show="! editando && atual?.pode_perguntar && ! atual?.tarefa.espera_voce && atual?.pessoas.length"
+                           class="flex items-center gap-2 text-[11.5px] text-ink-mute">
+                        Preciso de resposta de
+                        <select x-model="pedirA" class="h-6 rounded-ctl border border-btn-line bg-panel text-[11.5px] text-ink px-1">
+                            <option value="">ninguém</option>
+                            <template x-for="p in (atual?.pessoas ?? [])" :key="p.id">
+                                <option :value="p.id" x-text="p.sugerida ? p.nome + ' (outro lado)' : p.nome"></option>
+                            </template>
+                        </select>
+                    </label>
+
+                    <div class="flex items-end gap-2">
+                        <textarea x-model="texto" rows="2" maxlength="4000" placeholder="Escreva uma mensagem"
+                                  @keydown.enter="if (! $event.shiftKey && ! $event.isComposing) { $event.preventDefault(); enviar(); }"
+                                  class="flex-1 resize-none rounded-ctl border border-btn-line bg-canvas text-[12.5px] text-ink px-2 py-1.5 focus:outline-none focus:border-brand"></textarea>
+                        <button type="submit" :disabled="enviando || ! texto.trim()"
+                                class="h-[30px] rounded-control bg-brand px-3 text-[12.5px] font-semibold text-on-brand hover:bg-brand-bright disabled:opacity-50 transition"
+                                x-text="editando ? 'Salvar' : (atual?.tarefa.espera_voce ? 'Responder' : 'Enviar')"></button>
+                    </div>
+                </form>
+            </div>
+        </template>
+    </div>
+
+    <button type="button" x-show="! aberto" @click="alternar()"
+            class="h-10 rounded-full border border-line bg-panel px-4 flex items-center gap-2 text-[13px] font-semibold text-ink hover:bg-panel-raised transition shadow-lg"
+            :class="total > 0 ? 'border-brand' : ''" aria-label="Abrir o chat">
+        Chat
+        <span x-show="total > 0" x-text="total"
+              class="min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[10.5px] font-semibold flex items-center justify-center"></span>
+    </button>
+</div>

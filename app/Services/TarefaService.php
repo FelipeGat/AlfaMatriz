@@ -365,13 +365,42 @@ class TarefaService
             ->unique();
 
         foreach ($envolvidos as $destinatarioId) {
+            $meta = Str::limit(preg_replace('/\s+/', ' ', $corpo), 90);
+            $inicio = $autor->name.' escreveu';
+
+            // Mensagens seguidas do mesmo autor na mesma tarefa viram UMA linha
+            // no sino enquanto a anterior não for lida (T-715): "2 mensagens",
+            // com a prévia da última. O som toca só na primeira — a linha
+            // reaproveitada não é um aviso novo para o sino.
+            $aberta = (int) $destinatarioId === $autor->id ? null : Notificacao::query()
+                ->where('destinatario_id', $destinatarioId)
+                ->where('tipo', 'comentario')
+                ->where('tarefa_id', $tarefa->id)
+                ->whereNull('lida_em')
+                ->where('titulo', 'like', $inicio.'%')
+                ->latest('id')
+                ->first();
+
+            if ($aberta) {
+                // A contagem vive no próprio título (sem coluna nova): lê o "N"
+                // que a linha já tem e soma a mensagem de agora.
+                $quantas = preg_match('/ (\d+) mensagens em /', $aberta->titulo, $achou) ? (int) $achou[1] + 1 : 2;
+
+                $aberta->update([
+                    'titulo' => $inicio.' '.$quantas.' mensagens em «'.$tarefa->titulo.'»',
+                    'meta' => $meta,
+                ]);
+
+                continue;
+            }
+
             Notificacao::avisar((int) $destinatarioId, $autor->id, [
                 'tipo' => 'comentario',
                 'nivel' => 'marca',
                 'sonora' => in_array((int) $destinatarioId, [(int) $tarefa->responsavel_id, (int) $validadorId], true),
                 'icone' => 'chat',
-                'titulo' => $autor->name.' comentou em «'.$tarefa->titulo.'»',
-                'meta' => Str::limit(preg_replace('/\s+/', ' ', $corpo), 90),
+                'titulo' => $inicio.' em «'.$tarefa->titulo.'»',
+                'meta' => $meta,
                 'rota' => route('tarefas.index'),
                 'tarefa_id' => $tarefa->id,
             ]);

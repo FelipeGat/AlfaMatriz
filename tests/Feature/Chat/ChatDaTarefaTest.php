@@ -1,0 +1,230 @@
+<?php
+
+namespace Tests\Feature\Chat;
+
+use App\Models\ChatLeitura;
+use App\Models\Tarefa;
+use App\Models\TarefaComentario;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+/**
+ * O chat do canto (T-715): uma conversa por tarefa, sobre a mesma tabela de
+ * comentários, com quem participa, quem leu e a regra de pergunta e resposta.
+ */
+class ChatDaTarefaTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function tarefa(User $abriu, ?User $responsavel = null): Tarefa
+    {
+        return Tarefa::factory()->create([
+            'criado_por_id' => $abriu->id,
+            'responsavel_id' => $responsavel?->id,
+            'status' => 'em_desenvolvimento',
+        ]);
+    }
+
+    private function escrever(Tarefa $t, User $autor, string $corpo, ?Carbon $quando = null): TarefaComentario
+    {
+        $c = TarefaComentario::create([
+            'tarefa_id' => $t->id,
+            'autor_id' => $autor->id,
+            'corpo' => $corpo,
+        ]);
+
+        // A data não é preenchível em massa: o histórico antigo se simula depois.
+        if ($quando) {
+            $c->forceFill(['created_at' => $quando])->saveQuietly();
+        }
+
+        return $c;
+    }
+
+    public function test_mensagens_vem_em_ordem_e_so_para_quem_participa(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $de_fora = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'primeira');
+        $this->escrever($t, $bia, 'segunda');
+
+        $resposta = $this->actingAs($bia)->getJson(route('chat.conversa', $t))->assertOk();
+        $this->assertSame(['primeira', 'segunda'], array_column($resposta->json('mensagens'), 'corpo'));
+
+        $this->actingAs($de_fora)->getJson(route('chat.conversa', $t))->assertForbidden();
+    }
+
+    public function test_novas_contam_so_as_dos_outros_e_abrir_zera(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'oi');
+        $this->escrever($t, $ana, 'e aí?');
+        $this->escrever($t, $bia, 'minha');
+
+        $resumo = $this->actingAs($bia)->getJson(route('chat.resumo'))->assertOk();
+        $this->assertSame(2, $resumo->json('total_novas'));
+
+        $this->actingAs($bia)->getJson(route('chat.conversa', $t))->assertOk();
+        $this->assertSame(0, $this->actingAs($bia)->getJson(route('chat.resumo'))->json('total_novas'));
+        // Para a Ana só a mensagem da Bia é nova; as dela nunca contam.
+        $this->assertSame(1, $this->actingAs($ana)->getJson(route('chat.resumo'))->json('total_novas'));
+    }
+
+    public function test_historico_antigo_nao_vira_novo(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'de antes do chat', Carbon::parse('2026-11-01 10:00'));
+
+        $this->assertSame(0, $this->actingAs($bia)->getJson(route('chat.resumo'))->json('total_novas'));
+    }
+
+    public function test_tique_enviada_entregue_lida(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $m = $this->escrever($t, $ana, 'oi');
+
+        $tique = fn () => $this->actingAs($ana)->getJson(route('chat.conversa', $t))->json('mensagens.0.tique');
+        $this->assertSame('enviada', $tique());
+
+        $this->actingAs($bia)->getJson(route('chat.resumo'))->assertOk(); // recebeu a lista
+        $this->assertSame('entregue', $tique());
+
+        $this->actingAs($bia)->getJson(route('chat.conversa', $t))->assertOk(); // abriu
+        $this->assertSame('lida', $tique());
+        $this->assertSame($m->id, ChatLeitura::where('user_id', $bia->id)->value('lido_ate_id'));
+    }
+
+    public function test_mensagem_comum_nao_passa_a_vez(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+
+        $this->actingAs($bia)->postJson(route('chat.enviar', $t), ['corpo' => 'ok, vou olhar'])->assertCreated();
+
+        $this->assertSame('ok, vou olhar', $t->comentarios()->first()->corpo);
+        $this->assertFalse($t->fresh()->temPergunta());
+    }
+
+    public function test_perguntar_e_responder_andam_a_rodada_so_quando_a_bola_estava_com_quem_pergunta(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+
+        $this->actingAs($bia)->postJson(route('chat.enviar', $t), [
+            'corpo' => 'Qual o formato do boleto?',
+            'pergunta_para_id' => $ana->id,
+        ])->assertCreated();
+
+        $t->refresh();
+        $this->assertTrue($t->temPergunta());
+        $this->assertSame($ana->id, $t->pergunta_para_id);
+        $rodadas = (int) $t->rodadas;
+
+        // A resposta da Ana (bola com ela) fecha a pergunta pelo mesmo envio.
+        $this->actingAs($ana)->postJson(route('chat.enviar', $t), ['corpo' => 'PDF com código de barras'])->assertCreated();
+
+        $t->refresh();
+        $this->assertFalse($t->temPergunta());
+        $this->assertSame($rodadas, (int) $t->rodadas);
+        $this->assertSame(2, $t->comentarios()->count());
+    }
+
+    public function test_quem_so_comenta_nao_pergunta(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+
+        // Conta sem perfil nenhum: participa do chat (é a responsável), mas o
+        // chat não pode ser a porta dos fundos para escrever nem perguntar.
+        $semPerfil = User::factory()->semPerfil()->create();
+        $t->update(['responsavel_id' => $semPerfil->id]);
+
+        $this->actingAs($semPerfil)->postJson(route('chat.enviar', $t), ['corpo' => 'oi'])->assertForbidden();
+        $this->actingAs($semPerfil)->postJson(route('chat.enviar', $t), [
+            'corpo' => 'preciso saber',
+            'pergunta_para_id' => $ana->id,
+        ])->assertForbidden();
+
+        $this->assertFalse($t->fresh()->temPergunta());
+        $this->assertSame(0, $t->comentarios()->count());
+    }
+
+    public function test_presenca_online_e_visto_por_ultimo(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'oi');
+
+        // A Bia bateu agora: online para a Ana.
+        $this->actingAs($bia)->getJson(route('chat.resumo'))->assertOk();
+        $p = $this->actingAs($ana)->getJson(route('chat.conversa', $t))->json('presenca.0');
+        $this->assertTrue($p['online']);
+
+        // Há 10 minutos: não está mais online, e a hora fica.
+        $bia->forceFill(['visto_em' => now()->subMinutes(10)])->saveQuietly();
+        $p = $this->actingAs($ana)->getJson(route('chat.conversa', $t))->json('presenca.0');
+        $this->assertFalse($p['online']);
+        $this->assertNotNull($p['visto_em']);
+    }
+
+    public function test_quem_saiu_da_tarefa_le_mas_nao_escreve_nem_ve_na_lista(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $caio = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $bia, 'comecei');
+        $t->update(['responsavel_id' => $caio->id]);
+
+        $conversa = $this->actingAs($bia)->getJson(route('chat.conversa', $t))->assertOk();
+        $this->assertTrue($conversa->json('tarefa.somente_leitura'));
+        $this->actingAs($bia)->postJson(route('chat.enviar', $t), ['corpo' => 'ainda aqui'])->assertForbidden();
+        $this->assertSame([], $this->actingAs($bia)->getJson(route('chat.resumo'))->json('conversas'));
+    }
+
+    public function test_encerrada_ha_mais_de_7_dias_vai_para_a_secao_encerradas(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $recente = $this->tarefa($ana, $bia);
+        $velha = $this->tarefa($ana, $bia);
+        $this->escrever($recente, $ana, 'a');
+        $this->escrever($velha, $ana, 'b');
+        $recente->forceFill(['status' => 'concluida'])->save();
+        $velha->forceFill(['status' => 'concluida', 'updated_at' => now()->subDays(8)])->saveQuietly();
+
+        $lista = collect($this->actingAs($bia)->getJson(route('chat.resumo'))->json('conversas'))->keyBy('tarefa_id');
+        $this->assertFalse($lista[$recente->id]['encerrada']);
+        $this->assertTrue($lista[$velha->id]['encerrada']);
+    }
+
+    public function test_tarefa_encerrada_le_mas_nao_recebe_mensagem(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'antiga');
+        $t->forceFill(['status' => 'concluida'])->save();
+
+        $conversa = $this->actingAs($bia)->getJson(route('chat.conversa', $t))->assertOk();
+        $this->assertTrue($conversa->json('tarefa.somente_leitura'));
+        $this->assertSame(['antiga'], array_column($conversa->json('mensagens'), 'corpo'));
+
+        $this->actingAs($bia)->postJson(route('chat.enviar', $t), ['corpo' => 'tarde demais'])->assertStatus(422);
+        $this->assertSame(1, $t->comentarios()->count());
+    }
+}

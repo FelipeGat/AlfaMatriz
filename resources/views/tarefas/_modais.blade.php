@@ -34,9 +34,6 @@
         <div data-pedaco="checklist-envios-{{ $tarefa->id }}">
             @include('tarefas._checklist-envios', ['tarefa' => $tarefa])
         </div>
-        <div data-pedaco="conversa-envios-{{ $tarefa->id }}">
-            @include('tarefas._comentarios-envios', ['tarefa' => $tarefa])
-        </div>
 
         {{-- Marcar como duplicada (#205): o campo mora em `_duplicidade`, dentro
              do formulário da tarefa, e aponta para cá pelo atributo `form`. --}}

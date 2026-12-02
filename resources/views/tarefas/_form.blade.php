@@ -610,8 +610,16 @@
         @include('tarefas._anexos', ['tarefa' => $tarefa])
 
         @if ($edicao)
-            <div class="contents" data-pedaco="conversa-{{ $tarefa->id }}">
-                @include('tarefas._comentarios', ['tarefa' => $tarefa])
+            {{-- A conversa saiu do detalhe (T-715): mora no chat fixo do canto,
+                 que lê a mesma tabela. Fica só o atalho. O pedaço `conversa-N`
+                 já não existe na tela, e a troca de pedaços ignora o que falta. --}}
+            <div class="border-t border-rule-strong pt-4">
+                <button type="button"
+                        x-on:click="$dispatch('abrir-chat', {{ $tarefa->id }})"
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-tile border border-line bg-chip text-[12px] font-medium text-ink hover:text-brand-text">
+                    <span class="h-3.5 w-3.5 shrink-0"><x-nav-icon name="duvida" :peso="1.7" /></span>
+                    Abrir no chat
+                </button>
             </div>
         @endif
     </div>

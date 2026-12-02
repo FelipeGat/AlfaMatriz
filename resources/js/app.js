@@ -3,6 +3,8 @@ import './bootstrap';
 import Alpine from 'alpinejs';
 import { centralIa } from './central-ia';
 Alpine.data('centralIa', centralIa);
+import { chatDoCanto } from './chat';
+Alpine.data('chatDoCanto', chatDoCanto);
 
 /**
  * Estado da moldura: menu recolhido e tema.
