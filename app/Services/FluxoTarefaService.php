@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ChatParticipante;
 use App\Models\Notificacao;
 use App\Models\Tarefa;
 use App\Models\TarefaComentario;
@@ -563,6 +564,10 @@ class FluxoTarefaService
                 'pergunta' => true,
             ]);
 
+            $this->manterNaConversa($tarefa, $quemPergunta, [
+                $tarefa->interlocutor_id, $tarefa->pergunta_para_id, $quemPergunta->id, $paraId,
+            ]);
+
             $tarefa->forceFill([
                 'rodadas' => $tarefa->rodadas + ($this->abreRodadaNova($tarefa, $quemPergunta) ? 1 : 0),
                 'interlocutor_id' => $paraId,
@@ -605,6 +610,27 @@ class FluxoTarefaService
     }
 
     /**
+     * Quem entrou na conversa por uma pergunta fica nela (T-715).
+     *
+     * A tarefa guarda UM interlocutor e UMA pergunta por vez, e cada pergunta
+     * nova troca os dois: sem este registro, perguntar ao Caio tirava a Bia do
+     * chat, e responder tirava quem respondeu. Quem abriu e o responsável ficam
+     * de fora de propósito: eles são da conversa pela tarefa, e quem deixa de
+     * ser responsável passa a só ler.
+     *
+     * @param  array<int, int|null>  $ids
+     */
+    private function manterNaConversa(Tarefa $tarefa, User $quem, array $ids): void
+    {
+        collect($ids)->filter()->unique()
+            ->diff([$tarefa->criado_por_id, $tarefa->responsavel_id])
+            ->each(fn ($id) => ChatParticipante::firstOrCreate(
+                ['tarefa_id' => $tarefa->id, 'user_id' => $id],
+                ['adicionado_por_id' => $quem->id],
+            ));
+    }
+
+    /**
      * Responde e devolve a bola, apagando o ponteiro.
      *
      * `rodadas` e `interlocutor_id` ficam: eles vivem fora do ponteiro
@@ -633,6 +659,7 @@ class FluxoTarefaService
             ]);
 
             $perguntou = $tarefa->pergunta_de_id;
+            $this->manterNaConversa($tarefa, $quemResponde, [$tarefa->interlocutor_id, $quemResponde->id]);
 
             $tarefa->forceFill([
                 'interlocutor_id' => $perguntou,

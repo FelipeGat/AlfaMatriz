@@ -281,6 +281,22 @@ class ChatDaTarefaTest extends TestCase
         $this->assertContains($t->id, array_column($this->getJson(route('chat.resumo'))->json('conversas'), 'tarefa_id'));
     }
 
+    public function test_perguntar_a_outra_pessoa_nao_tira_da_conversa_quem_ja_estava(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $caio = User::factory()->create();
+        $davi = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        // Como ficou quem entrou antes deste registro existir: só o ponteiro na tarefa.
+        $t->forceFill(['interlocutor_id' => $caio->id])->save();
+
+        $this->actingAs($ana)->postJson(route('chat.enviar', $t), ['corpo' => '@Davi, e você?', 'pergunta_para_id' => $davi->id])->assertCreated();
+
+        $nomes = $this->getJson(route('chat.conversa', $t))->json('participantes');
+        $this->assertEqualsCanonicalizing([$ana->name, $bia->name, $caio->name, $davi->name], $nomes);
+    }
+
     private function escreverPelaRota(Tarefa $t, User $autor): void
     {
         $this->actingAs($autor)->postJson(route('chat.enviar', $t), ['corpo' => 'e aí, Caio?'])->assertCreated();

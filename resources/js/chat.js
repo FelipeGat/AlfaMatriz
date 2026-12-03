@@ -305,10 +305,11 @@ export const chatDoCanto = () => ({
         const antes = this.texto.slice(0, inicio) + pessoa.nome + ' ';
         this.texto = antes + this.texto.slice(fim).trimStart();
         this.citando = null;
-        this.$nextTick(() => {
-            campo.focus();
-            campo.setSelectionRange(antes.length, antes.length);
-        });
+        // Na hora, e não no próximo tick: quem digita rápido já está na letra
+        // seguinte, e ela cairia no lugar errado.
+        campo.value = this.texto;
+        campo.focus();
+        campo.setSelectionRange(antes.length, antes.length);
     },
 
     /** Com a lista do "@" aberta, as teclas escolhem a pessoa; sem ela, Enter envia. */
