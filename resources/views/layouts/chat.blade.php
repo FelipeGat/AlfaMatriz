@@ -23,7 +23,7 @@
         <template x-if="! atualId">
             <div class="flex flex-col min-h-0 h-full">
                 <header class="h-[38px] shrink-0 flex items-center gap-2 px-4 border-b border-line bg-head">
-                    <h2 class="font-display text-[13.5px] font-semibold text-ink">Chat</h2>
+                    <h2 class="font-display text-[13.5px] font-semibold text-ink">Conversas das tarefas</h2>
                     <div class="ml-auto flex items-center gap-1">
                         <button type="button" @click="alternarSomDoSino()"
                                 class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition flex items-center justify-center"
@@ -197,8 +197,8 @@
 
     <button type="button" x-show="! aberto" @click="alternar()"
             class="h-10 rounded-full border border-line bg-panel px-4 flex items-center gap-2 text-[13px] font-semibold text-ink hover:bg-panel-raised transition shadow-lg"
-            :class="total > 0 ? 'border-brand' : ''" aria-label="Abrir o chat">
-        Chat
+            :class="total > 0 ? 'border-brand' : ''" aria-label="Abrir as conversas das tarefas">
+        Conversas
         <span x-show="total > 0" x-text="total"
               class="min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[10.5px] font-semibold flex items-center justify-center"></span>
     </button>

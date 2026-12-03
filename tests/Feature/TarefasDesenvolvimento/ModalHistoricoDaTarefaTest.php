@@ -227,7 +227,7 @@ class ModalHistoricoDaTarefaTest extends TestCase
         $historico->assertSee('Linha do tempo');
         $historico->assertDontSee('Relatórios de teste');
         $historico->assertDontSee('Checklist');
-        $historico->assertDontSee('Conversa');
+        $historico->assertDontSee('>Conversa<', false);
         $historico->assertDontSee('>Anexos<', false);
     }
 

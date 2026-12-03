@@ -169,7 +169,7 @@ class ChatDaTarefa
     public function lista(User $usuario, int $limite = 30): array
     {
         $tarefas = $this->conversasDe($usuario)
-            ->with(['comentarios' => fn ($q) => $q->with('autor:id,name')->latest('id')->limit(1)])
+            ->with(['comentarios' => fn ($q) => $q->with('autor:id,name')->reorder('id', 'desc')->limit(1)])
             ->get()
             ->sortByDesc(fn (Tarefa $t) => $t->comentarios->first()?->id)
             ->take($limite);

@@ -58,6 +58,19 @@ class ChatDaTarefaTest extends TestCase
         $this->actingAs($de_fora)->getJson(route('chat.conversa', $t))->assertForbidden();
     }
 
+    public function test_lista_mostra_a_previa_da_mensagem_mais_nova(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'primeira');
+        $this->escrever($t, $bia, 'ultima');
+
+        $item = app(\App\Services\ChatDaTarefa::class)->lista($ana)[0];
+
+        $this->assertStringContainsString('ultima', $item['previa']);
+    }
+
     public function test_novas_contam_so_as_dos_outros_e_abrir_zera(): void
     {
         $ana = User::factory()->create();
