@@ -266,6 +266,21 @@ class ChatDaTarefaTest extends TestCase
         $this->assertSame(1, \App\Models\Notificacao::where('destinatario_id', $caio->id)->where('titulo', 'like', $ana->name.' escreveu%')->count());
     }
 
+    public function test_quem_e_perguntado_de_fora_continua_na_conversa_depois_de_responder(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $caio = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+
+        $this->actingAs($ana)->postJson(route('chat.enviar', $t), ['corpo' => '@Caio, pode ver?', 'pergunta_para_id' => $caio->id])->assertCreated();
+        $this->actingAs($caio)->postJson(route('chat.enviar', $t), ['corpo' => 'vi, está certo'])->assertCreated();
+
+        $this->assertNull($t->fresh()->pergunta_para_id);
+        $this->assertFalse($this->actingAs($caio)->getJson(route('chat.conversa', $t))->assertOk()->json('tarefa.somente_leitura'));
+        $this->assertContains($t->id, array_column($this->getJson(route('chat.resumo'))->json('conversas'), 'tarefa_id'));
+    }
+
     private function escreverPelaRota(Tarefa $t, User $autor): void
     {
         $this->actingAs($autor)->postJson(route('chat.enviar', $t), ['corpo' => 'e aí, Caio?'])->assertCreated();

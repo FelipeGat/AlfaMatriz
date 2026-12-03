@@ -293,7 +293,17 @@ class ChatDaTarefa
         if ($tarefa->esperaRespostaDe($usuario)) {
             $this->fluxo->responder($tarefa, $usuario, $corpo);
         } elseif ($perguntarA !== null) {
+            $deFora = ! $this->participantes($tarefa)->contains($perguntarA);
             $this->fluxo->perguntar($tarefa, $usuario, $corpo, $perguntarA);
+
+            // Quem foi chamado pela pergunta fica na conversa. Sem isto, ela era
+            // dele só enquanto devia a resposta: respondeu, sumia da lista.
+            if ($deFora) {
+                ChatParticipante::firstOrCreate(
+                    ['tarefa_id' => $tarefa->id, 'user_id' => $perguntarA],
+                    ['adicionado_por_id' => $usuario->id],
+                );
+            }
         } else {
             $this->tarefas->comentar($tarefa, $corpo, $usuario);
         }
