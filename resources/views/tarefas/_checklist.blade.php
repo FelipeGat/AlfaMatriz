@@ -17,9 +17,12 @@
     recebe JavaScript truncado e o bloco inteiro morre em silêncio — a lista
     aparece na tela e nada nela responde.
 --}}
-<div class="pt-4 border-t border-rule-strong" x-data="checklist({{ $tarefa->id }})">
+{{-- Sem item nenhum, a seção só aparece quando o + Item a abre (`listando`, do
+     `_form`): lista vazia à vista se lê como pendência. --}}
+<div x-data="checklist({{ $tarefa->id }})" @unless ($progresso) x-show="listando" @endunless>
     <div class="flex items-center gap-2">
-        <h4 class="font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink">Checklist</h4>
+        <h4 class="text-[12px] font-semibold text-ink-mute"
+            title="Checklist não é subtarefa: não tem responsável nem etapa, e não entra na conta de trabalho em curso. O que precisa de dono próprio vira subtarefa.">Checklist</h4>
 
         {{-- O progresso só existe quando há lista: "0 de 0" anunciaria como
              pendência uma tarefa que simplesmente não tem checklist. --}}
@@ -116,17 +119,9 @@
          `index`). --}}
     <input type="text" id="novo-item-campo-{{ $tarefa->id }}"
            name="texto" form="novo-item-{{ $tarefa->id }}" maxlength="255"
+           x-show="listando"
            placeholder="+ item · Enter para adicionar"
            class="mt-2 block w-full h-8 px-2.5 text-[12.5px] text-ink placeholder-ink-faint transition
                   bg-input border border-dashed !border-btn-line !rounded-ctl
                   focus:!border-brand">
-
-    {{-- A nota existe para não precisarem perguntar. Sem ela, "checklist" e
-         "subtarefa" viram sinônimos, e a primeira pergunta de quem usa é em que
-         coluna o item mora e se ele conta no WIP — que é justamente o que o
-         checklist não responde por não ser nenhuma das duas coisas. --}}
-    <p class="mt-1.5 px-1 text-[11px] leading-[1.45] text-ink-faint">
-        Checklist não é subtarefa: não tem responsável nem etapa, e não entra na conta de trabalho em curso.
-        O que precisa de dono próprio vira subtarefa, logo abaixo.
-    </p>
 </div>

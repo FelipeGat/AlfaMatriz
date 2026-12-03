@@ -2804,7 +2804,7 @@
                 if (formulario) {
                     const estado = Alpine.$data(formulario);
                     estado.bloqueada = dados.bloqueada;
-                    estado.travando = false;
+                    estado.acao = '';
                 }
 
                 if (dados.aviso) {

@@ -290,20 +290,20 @@ class OrdemEConcorrenciaTest extends TestCase
     }
 
     /**
-     * @spec:AC-210 O excluir fica no RODAPÉ do modal, na ponta oposta do Salvar, e
-     * confirma em dois passos NO PRÓPRIO BOTÃO.
+     * @spec:AC-210 O excluir fica no menu ⋯ do CABEÇALHO, longe do Salvar, e confirma em
+     * dois passos NO PRÓPRIO BOTÃO.
      *
-     * Ele já morou embaixo de tudo, obedecendo ao "rodapé do detalhe" ao pé da letra —
-     * e num modal que rola, depois do checklist e da conversa inteira, rodapé virou
-     * fora da tela. Ação destrutiva que ninguém acha é tão quebrada quanto uma fácil
-     * demais de apertar; a largura do modal separa uma da outra.
+     * Ele já morou embaixo de tudo e, depois, no rodapé. Saiu de lá em 03/12/2026, quando a
+     * tarefa passou a abrir para leitura: o rodapé ficou sem ações. O que se protege é o
+     * mesmo — ação destrutiva que rola para fora da tela ninguém acha, e por isso o
+     * cabeçalho é fixo.
      */
-    public function test_o_excluir_confirma_em_dois_passos_no_rodape(): void
+    public function test_o_excluir_confirma_em_dois_passos_no_menu(): void
     {
         $usuario = User::factory()->create();
         $tarefa = $this->criarTarefa();
 
-        // O rodapé é do MODAL, buscado à parte desde que o quadro parou de
+        // O detalhe é do MODAL, buscado à parte desde que o quadro parou de
         // imprimir um modal por tarefa.
         $html = $this->actingAs($usuario)->get(route('tarefas.modal', $tarefa))->assertOk()->getContent();
 
@@ -315,18 +315,12 @@ class OrdemEConcorrenciaTest extends TestCase
         // apaga o histórico que o outro existe para guardar.
         $this->assertStringContainsString('Apaga o registro. Para encerrar com rastro, cancele pelo menu Mover.', $html);
 
-        // Vizinhos no mesmo rodapé: entre um e outro não cabe a conversa nem o
-        // checklist, que é o que os separava antes.
+        // No cabeçalho fixo, e o Salvar no rodapé: a tela inteira separa os dois.
         $posExcluir = strpos($html, "confirmandoExclusao ? 'Confirmar exclusão'");
-        $posSalvar = strpos($html, "enviando ? 'Salvando…' : 'Salvar'");
 
-        $this->assertNotFalse($posExcluir, 'Quem triaga precisa ver o excluir.');
-        $this->assertNotFalse($posSalvar);
-
-        $entre = substr($html, $posExcluir, $posSalvar - $posExcluir);
-
-        $this->assertStringNotContainsString('Conversa', $entre);
-        $this->assertStringNotContainsString('Checklist', $entre);
+        $this->assertMatchesRegularExpression('/<header class="sticky top-0/', $html);
+        $this->assertLessThan(strpos($html, '</header>'), $posExcluir, 'O excluir fica no cabeçalho, sempre à vista.');
+        $this->assertGreaterThan(strpos($html, '</header>'), strpos($html, "enviando ? 'Salvando…' : 'Salvar'"));
     }
 
     /**

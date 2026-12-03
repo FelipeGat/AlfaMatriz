@@ -796,7 +796,7 @@ seja o que está acontecendo.
 #### AC-210 — Excluir apaga; cancelar encerra
 
 - **Dado** uma tarefa aberta por engano
-- **Quando** uso o excluir do rodapé do detalhe, em dois passos
+- **Quando** uso o excluir do menu ⋯ do detalhe, em dois passos
 - **Então** o registro some de verdade — e a tela declara ali mesmo que, para
   encerrar mantendo o histórico, o caminho é cancelar. Excluir é só de quem
   triaga

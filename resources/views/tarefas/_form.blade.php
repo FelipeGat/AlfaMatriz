@@ -67,6 +67,8 @@
     $tipoInicial = old('tipo', $tarefa->tipo ?? $pai?->tipo ?? '');
     $exemploDoBug = 'Descreva o que aconteceu, o que deveria ter acontecido e a mensagem de erro, se houve…';
 
+    $rotuloDoResumo = $edicao ? 'O que precisa ser feito' : 'Resumo';
+
     if ($edicao) {
         // O subtítulo diz ONDE a tarefa está e HÁ QUANTO TEMPO — a mesma
         // pergunta que o chip do card responde, e a primeira que se faz ao
@@ -75,6 +77,14 @@
         $entrouEm = $eventoAberto?->entrou_em ?? $tarefa->created_at;
         $tempoNaEtapa = \App\Models\Tarefa::duracaoCurta((int) $entrouEm->diffInSeconds(now()));
         $corDaEtapa = \App\Models\Tarefa::corDaEtapa($tarefa->status);
+
+        $novasNoChat = app(\App\Services\ChatDaTarefa::class)->novas($tarefa, auth()->user());
+
+        // O que o menu ⋯ oferece. Marcar duplicada é cancelar: vale para quem
+        // pode mover esta tarefa. Arquivar é da triagem. Os dois, só em curso.
+        $emCurso = ! in_array($tarefa->status, \App\Models\Tarefa::STATUS_TERMINAIS, true);
+        $podeMarcarDuplicada = $emCurso && $tarefa->motivoParaNaoMover(auth()->user()) === null;
+        $podeArquivar = $emCurso && $podeTriar && ! $tarefa->estaArquivada();
     }
 @endphp
 
@@ -124,7 +134,40 @@
       x-data="{
           enviando: false,
           confirmandoExclusao: false,
-          travando: false,
+          @if ($edicao)
+              {{-- A tarefa abre para LER; os campos só aparecem no Editar. É o
+                   mesmo formulário dos dois lados, então nada precisa ir ao
+                   servidor para trocar de um para o outro. --}}
+              editando: false,
+              menu: false,
+              {{-- O painel que o menu ⋯ abriu: 'bloquear', 'duplicada' ou
+                   'arquivar'. Um por vez, sempre no topo. --}}
+              acao: '',
+              {{-- O campo de item novo do checklist, aberto pelo + Item. --}}
+              listando: false,
+              editar() {
+                  this.menu = false
+                  this.acao = ''
+                  this.editando = true
+                  this.$nextTick(() => this.$root.elements['titulo'].focus())
+              },
+              {{-- Aqui o `reset()` é seguro: salvar fecha o modal e reabrir o
+                   busca de novo, então o valor impresso é sempre o gravado. --}}
+              cancelarEdicao() {
+                  this.$root.reset()
+                  this.tipo = this.$root.elements['tipo'].value
+                  this.editando = false
+              },
+              abrirAcao(nome) {
+                  this.menu = false
+                  // Escolher de novo fecha: é a saída de quem abriu sem querer.
+                  this.acao = this.acao === nome ? '' : nome
+                  this.$nextTick(() => {
+                      this.$root.closest('.overflow-y-auto').scrollTop = 0
+                      this.$root.querySelector('[data-acao=' + nome + ']')?.querySelector('input, select, textarea')?.focus()
+                  })
+              },
+          @endif
           bloqueada: {{ $edicao && $tarefa->estaBloqueada() ? 'true' : 'false' }},
           {{-- O tipo escolhido, para o relato de bug aparecer e sumir com o
                select (`_relato-bug`) e o Resumo virar "O que aconteceu". --}}
@@ -208,15 +251,13 @@
         topo dele, o cabeçalho acompanha sem sair do lugar, e a tarefa nunca
         fica anônima no meio da conversa.
     --}}
+    @if ($edicao)
+        @include('tarefas._cabecalho-da-tarefa')
+    @else
     <header class="sticky top-0 z-10 shrink-0 flex items-center gap-2.5 px-4 py-3.5 border-b border-line bg-panel">
-        @if ($edicao)
-            <span class="h-[7px] w-[7px] shrink-0 rounded-full"
-                  style="background: rgb(var(--{{ $corDaEtapa }}))"></span>
-        @endif
-
         <div class="min-w-0 flex-1">
             <h3 class="font-display text-[15px] font-semibold text-ink truncate">
-                {{ $edicao ? 'Editar tarefa' : ($pai ? 'Nova subtarefa' : 'Nova tarefa') }}
+                {{ $pai ? 'Nova subtarefa' : 'Nova tarefa' }}
             </h3>
 
             {{-- A mãe é dita no cabeçalho, e não só no campo escondido: quem
@@ -229,20 +270,6 @@
                     de {{ $pai->codigo() }} · {{ $pai->titulo }}
                 </p>
             @endif
-
-            @if ($edicao)
-                {{-- O número abre a linha porque é o que se copia daqui para
-                     pedir a tarefa a alguém — e `truncate` no lugar do
-                     `whitespace-nowrap`: com um item a mais, a linha que não
-                     coubesse passaria a pintar por cima do botão de fechar em
-                     vez de cortar. O "desde" é o instante absoluto do "há 17h"
-                     (pedido do dono em 18/08/2026), como no title do selo do
-                     card — e vem por ÚLTIMO de propósito: numa tela estreita o
-                     truncate corta a data e preserva o número e a etapa. --}}
-                <p class="mt-px font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint truncate">
-                    {{ $tarefa->codigo() }} · {{ \App\Models\Tarefa::rotuloDaEtapa($tarefa->status) }} · há {{ $tempoNaEtapa }} · desde {{ $entrouEm->format('d/m/Y H:i') }}
-                </p>
-            @endif
         </div>
 
         <button type="button" @click="$dispatch('close')" aria-label="Fechar"
@@ -251,8 +278,9 @@
             <span class="h-[13px] w-[13px]"><x-nav-icon name="x-mark" :peso="2" /></span>
         </button>
     </header>
+    @endif
 
-    <div class="px-4 py-4 flex flex-col gap-3.5">
+    <div class="px-4 py-4 flex flex-col {{ $edicao ? 'gap-4' : 'gap-3.5' }}">
         {{--
             Os três banners — pergunta, retorno, bloqueio —, que agora moram em
             `_avisos-da-tarefa`: eles mudam com o modal ABERTO (perguntar,
@@ -265,17 +293,30 @@
             espaço que ninguém pediu e que muda conforme o dia.
         --}}
         @if ($edicao)
-            <div class="contents" data-pedaco="avisos-{{ $tarefa->id }}">
-                @include('tarefas._avisos-da-tarefa', ['tarefa' => $tarefa])
+            {{-- O painel do bloqueio: travar exige o motivo, então o menu abre o
+                 campo em vez de enviar. O `required` acompanha o estado porque o
+                 Destravar usa este mesmo envio, e campo obrigatório escondido
+                 barraria o clique sem dizer por quê. --}}
+            <div x-show="acao === 'bloquear' && ! bloqueada && ! editando" x-cloak data-acao="bloquear" class="flex items-end gap-2">
+                <div class="flex-1 min-w-0">
+                    <label for="bloqueio-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">
+                        O que está travando?
+                    </label>
+                    <textarea id="bloqueio-{{ $sufixo }}" name="motivo" form="bloquear-tarefa-{{ $tarefa->id }}"
+                              rows="2" :required="! bloqueada" placeholder="Esperando quem, o quê…"
+                              class="block w-full px-2.5 py-2 rounded-control bg-input border-line text-ink
+                                     text-[12.5px] leading-[1.45] resize-y"></textarea>
+                </div>
+                <button type="submit" form="bloquear-tarefa-{{ $tarefa->id }}"
+                        class="shrink-0 h-[34px] px-3 rounded-control border text-[12.5px] font-semibold transition hover:bg-chip"
+                        style="border-color: var(--warn-line); color: rgb(var(--warn))">
+                    Bloquear tarefa
+                </button>
             </div>
 
-            {{-- Quem abriu a tarefa e quando (pedido do dono em 18/08/2026),
-                 como no card — aqui há largura, então o nome vai inteiro e a
-                 linha é prosa. ABAIXO dos avisos de propósito: pergunta,
-                 retorno e bloqueio são notícia; a origem é contexto. --}}
-            <p class="text-[11.5px] leading-[1.4] text-ink-faint">
-                Criada {{ $tarefa->criadoPor ? 'por '.$tarefa->criadoPor->name.' ' : '' }}em {{ $tarefa->created_at->format('d/m/Y H:i') }}
-            </p>
+            <div class="contents" x-show="! editando" data-pedaco="avisos-{{ $tarefa->id }}">
+                @include('tarefas._avisos-da-tarefa', ['tarefa' => $tarefa])
+            </div>
 
             {{-- Duplicidade (#205): de quem esta é cópia, quem a copiou, e o
                  lembrete da triagem. --}}
@@ -283,7 +324,16 @@
 
             {{-- Arquivo (#208): o gesto de arquivar, para a triagem. --}}
             @include('tarefas._arquivo', ['tarefa' => $tarefa])
+
+            <div class="contents" x-show="! editando">
+                @include('tarefas._leitura', ['tarefa' => $tarefa])
+                @include('tarefas._entrega', ['tarefa' => $tarefa])
+            </div>
         @endif
+
+        {{-- Os campos. Na criação estão sempre à vista; na tarefa que já existe,
+             só depois do Editar. `contents` para não entrarem no vão do flex. --}}
+        <div class="contents" @if ($edicao) x-show="editando" x-cloak @endif>
 
         <div>
             <label for="titulo-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">Título</label>
@@ -303,7 +353,7 @@
                  para a primeira pintura — a edição de um bug já abre certa. --}}
             <label for="resumo-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim"
                    data-rotulo-resumo
-                   x-text="tipo === 'bug' ? 'O que aconteceu' : 'Resumo'">{{ $tipoInicial === 'bug' ? 'O que aconteceu' : 'Resumo' }}</label>
+                   x-text="tipo === 'bug' ? 'O que aconteceu' : '{{ $rotuloDoResumo }}'">{{ $tipoInicial === 'bug' ? 'O que aconteceu' : $rotuloDoResumo }}</label>
             {{-- A caixa acompanha o texto em vez de rolar por dentro. Com 500
                  caracteres cabendo no resumo, duas linhas fixas escondiam o
                  começo do que a pessoa acabou de escrever, e reler exigia
@@ -336,6 +386,7 @@
                       }"
                       x-init="$nextTick(() => acompanharOTexto())"
                       x-on:input="acompanharOTexto()"
+                      @if ($edicao) x-effect="editando && $nextTick(() => acompanharOTexto())" @endif
                       x-on:open-modal.window="$nextTick(() => acompanharOTexto())"
                       placeholder="{{ $tipoInicial === 'bug' ? $exemploDoBug : 'Uma linha do que precisa acontecer…' }}"
                       :placeholder="tipo === 'bug' ? @js($exemploDoBug) : 'Uma linha do que precisa acontecer…'"
@@ -484,6 +535,7 @@
                 @endif
             </p>
         @endunless
+        </div>
 
         {{--
             Só a conversa fica para a edição: tarefa que ainda não existe não
@@ -514,7 +566,7 @@
              Os anexos ficam de fora porque já se atualizam sozinhos: eles vivem
              em estado do Alpine e enviam por `fetch` desde a US-064. --}}
         @if ($edicao)
-            <div class="contents" data-pedaco="checklist-{{ $tarefa->id }}">
+            <div class="contents" x-show="! editando" data-pedaco="checklist-{{ $tarefa->id }}">
                 @include('tarefas._checklist', ['tarefa' => $tarefa])
             </div>
         @else
@@ -599,6 +651,7 @@
             prende ninguém. Duas seções que se parecem e se comportam ao
             contrário custam uma decisão a cada uso.
         --}}
+        <div class="contents" @if ($edicao) x-show="! editando" @endif>
         @if ($edicao)
             @include('tarefas._subtarefas', ['tarefa' => $tarefa])
 
@@ -610,125 +663,58 @@
         @include('tarefas._anexos', ['tarefa' => $tarefa])
 
         @if ($edicao)
-            {{-- A conversa saiu do detalhe (T-715): mora no chat fixo do canto,
-                 que lê a mesma tabela. Fica só o atalho. O pedaço `conversa-N`
-                 já não existe na tela, e a troca de pedaços ignora o que falta. --}}
-            <div class="border-t border-rule-strong pt-4">
-                <button type="button"
-                        {{-- Fecha o modal antes de abrir o chat: o chat é do canto, e
-                             com o modal aberto por cima ele ficaria escondido. --}}
-                        x-on:click="$dispatch('close-modal', 'editar-tarefa-{{ $tarefa->id }}'); $dispatch('abrir-chat', {{ $tarefa->id }})"
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-tile border border-line bg-chip text-[12px] font-medium text-ink hover:text-brand-text">
-                    <span class="h-3.5 w-3.5 shrink-0"><x-nav-icon name="duvida" :peso="1.7" /></span>
-                    Abrir no chat
+            @php $acrescentar = 'h-[26px] px-2.5 rounded-control border border-btn-line inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-dim cursor-pointer transition hover:text-ink'; @endphp
+
+            {{-- O que ainda não existe não ocupa a tela: lista, anexo e subtarefa
+                 entram por aqui, e a seção de cada um aparece quando tem o que
+                 mostrar. --}}
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="{{ $acrescentar }}"
+                        @click="listando = true; $nextTick(() => document.getElementById('novo-item-campo-{{ $tarefa->id }}').focus())">
+                    <span class="h-3 w-3"><x-nav-icon name="plus" :peso="2" /></span> Item
                 </button>
+
+                <label for="anexo-campo-{{ $tarefa->id }}" class="{{ $acrescentar }}"
+                       title="Imagem, PDF, log ou planilha. Print cola com Ctrl+V, com a tarefa aberta.">
+                    <span class="h-3 w-3"><x-nav-icon name="plus" :peso="2" /></span> Anexo
+                </label>
+
+                @if ($tarefa->podeReceberSubtarefa())
+                    <button type="button" class="{{ $acrescentar }}" title="Nova subtarefa"
+                            @click="$dispatch('nova-subtarefa', {{ $tarefa->id }})">
+                        <span class="h-3 w-3"><x-nav-icon name="plus" :peso="2" /></span> Subtarefa
+                    </button>
+                @endif
             </div>
         @endif
+        </div>
     </div>
 
-    {{--
-        Rodapé fixo, sobre `head` para se separar do corpo sem precisar de
-        sombra. As ações destrutivas ficam à ESQUERDA e as de saída à direita:
-        a largura inteira do modal separa o excluir do salvar, que é o que
-        impede o clique errado por proximidade.
-    --}}
-    <footer class="sticky bottom-0 shrink-0 flex flex-col gap-2.5 px-4 py-3 border-t border-line bg-head">
-        {{-- Travar exige o motivo, então o botão do rodapé revela o campo em vez
-             de enviar: um POST sem texto seria recusado pelo motor do fluxo com
-             uma frase que a pessoa não pediu. --}}
-        {{-- `! bloqueada` no Alpine, e não um `@if` do Blade: travar e destravar
-             acontecem sem recarregar a página, e uma condição resolvida no
-             servidor deixaria o rodapé oferecendo "Bloquear tarefa" numa tarefa
-             que acabou de travar. O estado inicial continua vindo do PHP. --}}
-        @if ($edicao)
-            <div x-show="travando && ! bloqueada" x-cloak class="flex items-end gap-2">
-                <div class="flex-1 min-w-0">
-                    <label for="bloqueio-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">
-                        O que está travando?
-                    </label>
-                    <textarea id="bloqueio-{{ $sufixo }}" name="motivo" form="bloquear-tarefa-{{ $tarefa->id }}"
-                              rows="2" required placeholder="Esperando quem, o quê…"
-                              class="block w-full px-2.5 py-2 rounded-control bg-input border-line text-ink
-                                     text-[12.5px] leading-[1.45] resize-y"></textarea>
-                </div>
-                <button type="submit" form="bloquear-tarefa-{{ $tarefa->id }}"
-                        class="shrink-0 h-[34px] px-3 rounded-control border text-[12.5px] font-semibold transition hover:bg-chip"
-                        style="border-color: var(--warn-line); color: rgb(var(--warn))">
-                    Bloquear tarefa
-                </button>
-            </div>
-        @endif
+    {{-- Lendo, o rodapé diz de onde a tarefa veio e há quanto tempo está na
+         etapa; não há o que salvar. As ações moram no cabeçalho, que fica à
+         vista mesmo com a tarefa longa rolada até o fim. --}}
+    @if ($edicao)
+        <footer x-show="! editando"
+                class="sticky bottom-0 shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5
+                       border-t border-line bg-head text-[11.5px] leading-[1.4] text-ink-faint">
+            <span>Criada {{ $tarefa->criadoPor ? 'por '.$tarefa->criadoPor->name.' ' : '' }}em {{ $tarefa->created_at->format('d/m/Y H:i') }}</span>
+            <span>{{ \App\Models\Tarefa::rotuloDaEtapa($tarefa->status) }} {{ $tempoNaEtapa === 'agora' ? 'desde agora' : 'há '.$tempoNaEtapa }}</span>
+        </footer>
+    @endif
 
-        <div class="flex flex-wrap items-center gap-2.5">
-            @if ($edicao)
-                {{-- Os dois botões existem no HTML e o Alpine mostra um; o que
-                     começa escondido leva o `display:none` no MESMO `style` das
-                     cores — atributo repetido perde a segunda cópia, e o botão
-                     sairia sem moldura nem tom de aviso.
+    <footer @if ($edicao) x-show="editando" x-cloak @endif
+            class="sticky bottom-0 shrink-0 flex items-center justify-end gap-2.5 px-4 py-3 border-t border-line bg-head">
+        <button type="button" @click="{{ $edicao ? 'cancelarEdicao()' : "\$dispatch('close')" }}"
+                class="h-[34px] px-3.5 rounded-control border border-btn-line text-ink-dim
+                       text-[12.5px] font-semibold transition hover:text-ink">
+            Cancelar
+        </button>
 
-                     Assim o rodapé acompanha um travamento que aconteceu sem
-                     recarga, e ainda assim nasce certo na primeira pintura:
-                     `x-cloak` nos dois esconderia ambos enquanto o Alpine não
-                     subisse, e rodapé sem botão nenhum é pior que um botão que
-                     chega meio quadro depois. --}}
-                <button type="submit" form="bloquear-tarefa-{{ $tarefa->id }}" x-show="bloqueada"
-                        class="h-[34px] px-3 rounded-control border text-[12.5px] font-semibold whitespace-nowrap transition hover:bg-chip"
-                        style="border-color: var(--warn-line); color: rgb(var(--warn));
-                               @if (! $tarefa->estaBloqueada()) display: none @endif">
-                    Destravar tarefa
-                </button>
-
-                <button type="button" @click="travando = ! travando" x-show="! bloqueada"
-                        class="h-[34px] px-3 rounded-control border text-[12.5px] font-semibold whitespace-nowrap transition hover:bg-chip"
-                        style="border-color: var(--warn-line); color: rgb(var(--warn));
-                               @if ($tarefa->estaBloqueada()) display: none @endif">
-                    Marcar como bloqueada
-                </button>
-
-                {{--
-                    Excluir em DOIS passos, e o segundo se anuncia no próprio
-                    botão. É a única ação do quadro sem desfazer, e a nota diz a
-                    diferença para cancelar — sem ela as duas palavras são
-                    sinônimas na cabeça de quem lê, e uma apaga o histórico que
-                    a outra existe para guardar.
-                --}}
-                @if ($podeTriar)
-                    <button type="button"
-                            @click="confirmandoExclusao ? $refs.excluir.click() : confirmandoExclusao = true"
-                            title="Excluir apaga o registro. Para encerrar com rastro, use Cancelar no menu Mover."
-                            class="h-[34px] px-3 rounded-control border text-[12.5px] font-semibold whitespace-nowrap transition"
-                            :style="confirmandoExclusao
-                                ? 'border-color: rgb(var(--crit)); background: rgb(var(--crit)); color: rgb(var(--on-brand))'
-                                : 'border-color: rgb(var(--crit) / 0.4); background: transparent; color: rgb(var(--crit))'"
-                            x-text="confirmandoExclusao ? 'Confirmar exclusão' : 'Excluir'"></button>
-
-                    {{-- O envio de verdade mora fora do formulário da tarefa, e
-                         o botão acima o aciona: aninhar formulário é HTML
-                         inválido e o navegador descarta o de dentro. --}}
-                    <button type="submit" form="excluir-tarefa-{{ $tarefa->id }}" x-ref="excluir" class="hidden"></button>
-
-                    <span x-show="confirmandoExclusao" x-cloak
-                          class="text-[11.5px] leading-[1.35] max-w-[210px]"
-                          style="color: rgb(var(--crit))">
-                        Apaga o registro. Para encerrar com rastro, cancele pelo menu Mover.
-                    </span>
-                @endif
-            @endif
-
-            <span class="ml-auto"></span>
-
-            <button type="button" @click="$dispatch('close')"
-                    class="h-[34px] px-3.5 rounded-control border border-btn-line text-ink-dim
-                           text-[12.5px] font-semibold transition hover:text-ink">
-                Cancelar
-            </button>
-
-            {{-- O rótulo literal é o que vale sem JS; com Alpine no ar, ele vira
-                 o aviso de que o envio está em curso. --}}
-            <button type="submit" :disabled="enviando"
-                    class="h-[34px] px-4 rounded-control bg-brand text-on-brand text-[12.5px] font-semibold
-                           transition hover:bg-brand-bright disabled:cursor-not-allowed"
-                    x-text="enviando ? 'Salvando…' : 'Salvar'">Salvar</button>
-        </div>
+        {{-- O rótulo literal é o que vale sem JS; com Alpine no ar, ele vira
+             o aviso de que o envio está em curso. --}}
+        <button type="submit" :disabled="enviando"
+                class="h-[34px] px-4 rounded-control bg-brand text-on-brand text-[12.5px] font-semibold
+                       transition hover:bg-brand-bright disabled:cursor-not-allowed"
+                x-text="enviando ? 'Salvando…' : 'Salvar'">Salvar</button>
     </footer>
 </form>

@@ -1,7 +1,7 @@
 @php
     /**
      * Os banners do topo do modal, na ordem do card: pergunta, retorno,
-     * bloqueio — e, nos portões, a entrega (#210) e o veredito.
+     * bloqueio — e, nos portões, o veredito.
      *
      * Eles respondem "por que esta tarefa está parada" antes de qualquer campo.
      * Enterrados no meio do formulário, seriam lidos depois de a pessoa já ter
@@ -145,11 +145,6 @@
     </div>
 @endif
 
-{{-- A entrega (#210) logo antes do veredito: quem vai aprovar ou reprovar lê
-     primeiro o que foi feito e como testar. Mora nos avisos, e não solta no
-     formulário, porque muda com o modal aberto do mesmo jeito que eles. --}}
-@include('tarefas._entrega', ['tarefa' => $tarefa])
-
 {{--
     O quarto banner: o veredito do portão (US-084). Aparece nas duas colunas
     que esperam validação — staging e produção — e responde "o que falta para
@@ -187,13 +182,19 @@
         $examinador = $tarefa->apontadoDestaPassagem() ?? $tarefa->interlocutor;
         $podeValidar = $tarefa->motivoParaNaoValidar(auth()->user()) === null;
 
+        $souEu = $examinador && $examinador->id === auth()->id();
+
         $esperando = $noAr
-            ? ($examinador
-                ? 'No ar'.$emQueVersao.', aguardando a conferência de '.$examinador->name
-                : 'No ar'.$emQueVersao.', aguardando alguém conferir')
-            : ($examinador
-                ? 'Na main, aguardando o teste de '.$examinador->name
-                : 'Na main, aguardando o teste do staging');
+            ? 'No ar'.$emQueVersao.match (true) {
+                $souEu => ', esperando a sua conferência',
+                (bool) $examinador => ', aguardando a conferência de '.$examinador->name,
+                default => ', aguardando alguém conferir',
+            }
+            : match (true) {
+                $souEu => 'No staging, esperando o seu teste',
+                (bool) $examinador => 'No staging, aguardando o teste de '.$examinador->name,
+                default => 'Ninguém indicado, aguardando o teste do staging',
+            };
 
         $veredito = $noAr
             ? 'Produção '.($testeDaPassagem?->aprovado ? 'aprovada' : 'reprovada')

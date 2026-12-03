@@ -243,11 +243,10 @@ class ModalDaTarefaTest extends TestCase
     }
 
     /**
-     * @spec:AC-219 O rodapé: bloquear à esquerda, excluir em dois passos, sair à
-     * direita. Travar revela o campo do motivo em vez de enviar — um POST sem texto
+     * @spec:AC-219 O menu ⋯: bloquear, e excluir em dois passos. Travar revela o campo do motivo em vez de enviar — um POST sem texto
      * seria recusado com uma frase que a pessoa não pediu.
      */
-    public function test_o_rodape_bloqueia_e_exclui_em_dois_passos(): void
+    public function test_o_menu_bloqueia_e_exclui_em_dois_passos(): void
     {
         [$tarefa, $dono] = $this->tarefaCompleta();
 
@@ -301,6 +300,29 @@ class ModalDaTarefaTest extends TestCase
         $modal = $this->modalDe($tarefa, $dono);
 
         $this->assertStringContainsString('#'.$tarefa->id.' · Em revisão', $modal);
+    }
+
+    /**
+     * A tarefa abre para LER (pedido do dono em 03/12/2026): o que se lê vem sem caixa de
+     * texto, e os campos só aparecem no Editar. Salvar mora no rodapé da edição.
+     */
+    public function test_a_tarefa_abre_para_leitura_e_os_campos_ficam_no_editar(): void
+    {
+        [$tarefa, $dono] = $this->tarefaCompleta();
+
+        $modal = $this->modalDe($tarefa, $dono);
+
+        $this->assertStringContainsString('editando: false', $modal);
+        $this->assertMatchesRegularExpression('/<h3 x-show="! editando"[^>]*>Webhook de pagamento<\/h3>/u', $modal);
+        $this->assertMatchesRegularExpression('/<p class="[^"]*whitespace-pre-wrap[^"]*">Baixa automática ao receber/u', $modal);
+
+        $campos = strpos($modal, '<div class="contents"  x-show="editando" x-cloak');
+        $this->assertNotFalse($campos, 'Os campos precisam estar escondidos até o Editar.');
+        $this->assertLessThan(strpos($modal, 'name="titulo"'), $campos);
+
+        // A criação não muda: lá os campos estão sempre à vista.
+        $quadro = $this->actingAs($dono)->get(route('tarefas.index'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('<div class="contents"  x-show="editando"', $quadro);
     }
 
     /**

@@ -16,7 +16,9 @@
      * formulário aninhado é HTML inválido, e o campo aponta para fora pelo
      * atributo `form`, como o bloqueio do rodapé.
      *
-     * Espera: $tarefa.
+     * O campo é aberto pelo menu ⋯ do cabeçalho, ou pelo "É esta" das parecidas.
+     *
+     * Espera: $tarefa e $podeMarcarDuplicada (`_form`).
      */
     $usuario = auth()->user();
     $naTriagem = $tarefa->status === 'aberta' && ($usuario?->podeTriarTarefas() ?? false);
@@ -26,11 +28,6 @@
             ->parecidas($tarefa->titulo, $tarefa->resumo, $tarefa->sistema_id, ignorarId: $tarefa->id)
         : collect();
 
-    // Marcar é cancelar: vale para quem pode mover esta tarefa, e só enquanto
-    // ela está em curso.
-    $podeMarcar = ! in_array($tarefa->status, \App\Models\Tarefa::STATUS_TERMINAIS, true)
-        && $tarefa->motivoParaNaoMover($usuario) === null;
-
     $outrosSistemas = $parecidas->pluck('sistema.nome')->filter()->unique()
         ->reject(fn ($nome) => $nome === $tarefa->sistema?->nome);
 
@@ -38,14 +35,14 @@
 @endphp
 
 @if ($tarefa->duplicadaDe)
-    <p class="px-[11px] py-[9px] rounded-[5px] border border-line text-[12px] leading-[1.45] text-ink-dim">
+    <p x-show="! editando" class="px-[11px] py-[9px] rounded-[5px] border border-line text-[12px] leading-[1.45] text-ink-dim">
         Cancelada como duplicada de
         <span class="font-mono text-ink">{{ $tarefa->duplicadaDe->codigo() }}</span> · {{ $tarefa->duplicadaDe->titulo }}
     </p>
 @endif
 
 @if ($tarefa->duplicadas->isNotEmpty())
-    <p class="px-[11px] py-[9px] rounded-[5px] border border-line text-[12px] leading-[1.45] text-ink-dim">
+    <p x-show="! editando" class="px-[11px] py-[9px] rounded-[5px] border border-line text-[12px] leading-[1.45] text-ink-dim">
         Pedida de novo em
         @foreach ($tarefa->duplicadas as $duplicada)
             <span class="font-mono text-ink">{{ $duplicada->codigo() }}</span>@if (! $loop->last), @endif
@@ -54,8 +51,9 @@
     </p>
 @endif
 
-@if ($naTriagem || $podeMarcar)
-    <div class="flex flex-col gap-2" x-data="{ marcando: false, original: '' }">
+@if ($naTriagem || $podeMarcarDuplicada)
+    <div class="flex flex-col gap-2" x-data="{ original: '' }" data-acao="duplicada"
+         x-show="! editando && ({{ $naTriagem ? 'true' : 'false' }} || acao === 'duplicada')">
         @if ($naTriagem)
             <div class="px-[11px] py-[9px] rounded-[5px] border border-line text-[11.5px] leading-[1.5] text-ink-dim"
                  data-triagem>
@@ -91,9 +89,9 @@
                                                 · {{ $parecida->sistema?->nome ?? 'sem sistema' }}
                                             </span>
                                         </span>
-                                        @if ($podeMarcar)
+                                        @if ($podeMarcarDuplicada)
                                             <button type="button"
-                                                    @click="original = @js($parecida->codigo()); marcando = true"
+                                                    @click="original = @js($parecida->codigo()); acao = 'duplicada'"
                                                     class="shrink-0 h-6 px-2.5 rounded-tile border border-btn-line text-[11.5px] font-semibold
                                                            text-ink-dim transition hover:text-ink hover:bg-chip">
                                                 É esta
@@ -118,14 +116,9 @@
             </div>
         @endif
 
-        @if ($podeMarcar)
-            <div>
-                <button type="button" @click="marcando = ! marcando"
-                        class="text-[11.5px] text-ink-faint transition hover:text-ink">
-                    É o mesmo pedido de outra tarefa? Marcar como duplicada
-                </button>
-
-                <div x-show="marcando" x-cloak class="mt-2 flex items-end gap-2">
+        @if ($podeMarcarDuplicada)
+            <div x-show="acao === 'duplicada'" x-cloak>
+                <div class="flex items-end gap-2">
                     <div class="flex-1 min-w-0">
                         <label for="duplicada-de-{{ $tarefa->id }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">
                             Duplicada de qual tarefa?
@@ -141,7 +134,7 @@
                     </button>
                 </div>
 
-                <p x-show="marcando" x-cloak class="mt-1 text-[11px] leading-[1.4] text-ink-faint">
+                <p class="mt-1 text-[11px] leading-[1.4] text-ink-faint">
                     Esta tarefa é cancelada, e o vínculo fica visível nas duas.
                 </p>
             </div>

@@ -2,30 +2,21 @@
     /**
      * Arquivar a tarefa (#208): o gesto, no modal, para quem faz triagem.
      *
-     * Recolhido atrás de uma linha discreta, como o "Marcar como duplicada":
-     * é decisão de arrumação, não trabalho do dia, e um botão aceso no rodapé
-     * convidaria a arquivar o que só está difícil.
+     * Aberto pelo menu ⋯ do cabeçalho: é decisão de arrumação, não trabalho do
+     * dia, e um botão aceso convidaria a arquivar o que só está difícil.
      *
      * A tarja da tarefa JÁ arquivada mora em `_avisos-da-tarefa`, no topo do
      * modal, com o Desarquivar. O envio é próprio (`arquivar-{id}`, em
      * `_modais`): formulário aninhado é HTML inválido, e os campos apontam
      * para fora pelo atributo `form`.
      *
-     * Espera: $tarefa.
+     * Espera: $tarefa e $podeArquivar (`_form`).
      */
-    $podeArquivar = (auth()->user()?->podeTriarTarefas() ?? false)
-        && ! $tarefa->estaArquivada()
-        && ! in_array($tarefa->status, \App\Models\Tarefa::STATUS_TERMINAIS, true);
 @endphp
 
 @if ($podeArquivar)
-    <div x-data="{ arquivando: false, motivo: '' }">
-        <button type="button" @click="arquivando = ! arquivando"
-                class="text-[11.5px] text-ink-faint transition hover:text-ink">
-            Não vai andar agora? Arquivar
-        </button>
-
-        <div x-show="arquivando" x-cloak class="mt-2 flex flex-col gap-2">
+    <div x-data="{ motivo: '' }" x-show="acao === 'arquivar' && ! editando" x-cloak data-acao="arquivar">
+        <div class="flex flex-col gap-2">
             <div class="flex items-end gap-2">
                 <div class="flex-1 min-w-0">
                     <label for="arquivar-motivo-{{ $tarefa->id }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">

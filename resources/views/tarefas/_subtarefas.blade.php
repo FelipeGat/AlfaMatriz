@@ -2,22 +2,19 @@
     /**
      * As subtarefas desta tarefa, dentro do modal de edição.
      *
-     * Nenhum `<form>` nem campo aqui, ao contrário do checklist e dos vínculos:
-     * criar subtarefa abre OUTRO formulário, buscado do servidor com a mãe
-     * amarrada. O botão só dispara o evento — e por isso esta seção escapa do
-     * formulário aninhado, que é HTML inválido e falha em silêncio.
-     *
-     * A diferença para os vínculos é o que a nota do rodapé diz: vínculo não
-     * prende, subtarefa prende. É a mesma lista de tarefas irmãs na forma, e o
-     * oposto no efeito — e por isso as duas seções não viraram uma.
+     * Só aparece quando há subtarefa. Criar é o + Subtarefa do `_form`, que abre
+     * OUTRO formulário, buscado do servidor com a mãe amarrada. A dica do título
+     * diz o que ela tem de diferente do checklist: subtarefa prende a mãe.
      */
     $progresso = $tarefa->progressoDasSubtarefas();
     $bloqueada = $tarefa->motivoParaNaoEncerrar();
 @endphp
 
-<div class="pt-4 border-t border-rule-strong">
+@if ($tarefa->subtarefas->isNotEmpty())
+<div>
     <div class="flex items-center gap-2">
-        <h4 class="font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink">Subtarefas</h4>
+        <h4 class="text-[12px] font-semibold text-ink-mute"
+            title="A subtarefa é tarefa inteira: vai para a fila de triagem com etapa, responsável e anexos próprios. Esta aqui só encerra depois que todas forem concluídas ou canceladas.">Subtarefas</h4>
 
         {{-- O placar só aparece quando há o que contar, como o "3/5" do
              checklist: "0/0" anunciaria como ausência algo que é só o normal.
@@ -79,41 +76,8 @@
         @endforeach
     </ul>
 
-    @if ($tarefa->podeReceberSubtarefa())
-        {{--
-            UMA porta, e é o formulário inteiro.
-
-            Houve um campo de uma linha aqui, para despejar títulos em série. Ele
-            saiu no primeiro dia de uso, por duas razões que se somam: criar só o
-            título e ter de reabrir para escrever e colar o print é o trabalho em
-            dois tempos que esta seção existe para evitar — e um campo ao lado de
-            um botão que fazem a MESMA coisa custa uma decisão a cada uso, num
-            modal que já carrega checklist, vínculos, anexos e conversa.
-
-            O botão em largura inteira, e não encolhido num canto: é a única
-            ação da seção, e é ela que a lista acima pede depois de ser lida.
-        --}}
-        <button type="button" x-data
-                @click="$dispatch('nova-subtarefa', {{ $tarefa->id }})"
-                title="Abrir o formulário: título, resumo, prioridade, responsável, checklist e anexos"
-                class="mt-2 w-full h-8 rounded-ctl flex items-center justify-center gap-1.5
-                       text-[12.5px] font-semibold text-on-brand bg-brand transition hover:opacity-90">
-            <span class="h-3 w-3"><x-nav-icon name="plus" :peso="2" /></span>
-            Nova subtarefa
-        </button>
-    @endif
-
-    {{-- A nota existe para não precisarem perguntar, como a do checklist e a
-         dos vínculos — e aqui ela é a mais necessária das três, porque diz
-         exatamente o contrário da de cima: vínculo não prende, subtarefa
-         prende. Quem acabou de criar oito filhas precisa saber, ANTES de
-         tentar, que a mãe não fecha enquanto elas estiverem abertas. --}}
-    <p class="mt-1.5 px-1 text-[11px] leading-[1.45] text-ink-faint">
-        A subtarefa é tarefa inteira: vai para a fila de triagem com etapa, responsável e anexos próprios.
-        Esta aqui só encerra depois que todas forem concluídas ou canceladas.
-    </p>
-
     @if ($bloqueada)
         <p class="mt-1.5 px-1 text-[11px] leading-[1.45]" style="color: rgb(var(--warn))">{{ $bloqueada }}</p>
     @endif
 </div>
+@endif
