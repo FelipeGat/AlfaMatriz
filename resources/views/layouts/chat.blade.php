@@ -7,6 +7,10 @@
     `transform` cortariam um painel fixo. Fica abaixo do sino (z-50) para o
     painel de notificações nunca ser coberto, e acima do conteúdo.
 
+    A janela flutua sobre a tela sem véu atrás, então se separa pelo cabeçalho na
+    cor da marca, pela borda e pela sombra: só com a linha fina, o branco dela se
+    confundia com o dos painéis de baixo.
+
     No celular sobe acima da barra de abas (84px + entalhe), como o sino.
 --}}
 <div x-data="chatDoCanto" data-chat
@@ -17,16 +21,16 @@
     <div x-show="aberto" x-cloak
          x-transition:enter="transition ease-out duration-150"
          x-transition:enter-start="opacity-0 translate-y-1"
-         class="w-[360px] max-w-[calc(100vw-24px)] h-[520px] max-h-[calc(100vh-120px)] rounded-panel border border-line bg-panel overflow-hidden flex flex-col">
+         class="w-[360px] max-w-[calc(100vw-24px)] h-[520px] max-h-[calc(100vh-120px)] rounded-panel border border-brand bg-panel shadow-xl overflow-hidden flex flex-col">
 
         {{-- Lista de conversas --}}
         <template x-if="! atualId">
             <div class="flex flex-col min-h-0 h-full">
-                <header class="h-[38px] shrink-0 flex items-center gap-2 px-4 border-b border-line bg-head">
-                    <h2 class="font-display text-[13.5px] font-semibold text-ink">Conversas das tarefas</h2>
+                <header class="h-[38px] shrink-0 flex items-center gap-2 px-4 bg-brand text-on-brand">
+                    <h2 class="font-display text-[13.5px] font-semibold text-on-brand">Conversas das tarefas</h2>
                     <div class="ml-auto flex items-center gap-1">
                         <button type="button" @click="alternarSomDoSino()"
-                                class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition flex items-center justify-center"
+                                class="h-6 w-6 rounded-badge text-on-brand hover:opacity-70 transition flex items-center justify-center"
                                 :title="sinoSom ? 'Desligar o som dos avisos' : 'Ligar o som dos avisos'"
                                 :aria-label="sinoSom ? 'Desligar o som dos avisos' : 'Ligar o som dos avisos'"
                                 :aria-pressed="sinoSom ? 'true' : 'false'">
@@ -34,7 +38,7 @@
                             <span x-show="! sinoSom" x-cloak class="h-3.5 w-3.5"><x-nav-icon name="speaker-x-mark" :peso="1.7" /></span>
                         </button>
                         <button type="button" @click="alternar()" aria-label="Minimizar o chat" title="Minimizar"
-                                class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition flex items-center justify-center text-[16px] leading-none">–</button>
+                                class="h-6 w-6 rounded-badge text-on-brand hover:opacity-70 transition flex items-center justify-center text-[16px] leading-none">–</button>
                     </div>
                 </header>
 
@@ -67,24 +71,24 @@
         {{-- Uma conversa --}}
         <template x-if="atualId">
             <div class="relative flex flex-col min-h-0 h-full">
-                <header class="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-line bg-head">
+                <header class="shrink-0 flex items-center gap-2 px-3 py-2 bg-brand text-on-brand">
                     <button type="button" @click="sairDaSala()" aria-label="Voltar para a lista" title="Lista"
-                            class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition shrink-0">‹</button>
+                            class="h-6 w-6 rounded-badge text-on-brand hover:opacity-70 transition shrink-0">‹</button>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
-                            <span class="font-mono text-[10px] uppercase tracking-caps text-ink-mute" x-text="'T-' + atualId"></span>
-                            <span class="font-mono text-[10px] uppercase tracking-caps text-ink-faint"
+                            <span class="font-mono text-[10px] uppercase tracking-caps text-on-brand" x-text="'T-' + atualId"></span>
+                            <span class="font-mono text-[10px] uppercase tracking-caps text-on-brand"
                                   x-text="atual?.tarefa.etapa_rotulo"></span>
                         </div>
-                        <div class="text-[12.5px] font-medium text-ink truncate" x-text="atual?.tarefa.titulo"></div>
-                        <div class="text-[11px] text-ink-faint" x-show="presencaTexto()">
-                            <span x-show="atual?.presenca?.some(p => p.online)" class="inline-block h-1.5 w-1.5 rounded-full bg-brand mr-1 align-middle"></span>
+                        <div class="text-[12.5px] font-medium text-on-brand truncate" x-text="atual?.tarefa.titulo"></div>
+                        <div class="text-[11px] text-on-brand" x-show="presencaTexto()">
+                            <span x-show="atual?.presenca?.some(p => p.online)" class="inline-block h-1.5 w-1.5 rounded-full bg-on-brand mr-1 align-middle"></span>
                             <span x-text="presencaTexto()"></span>
                         </div>
                     </div>
-                    <a :href="'/tarefas?tarefa=' + atualId" class="shrink-0 font-mono text-[10px] uppercase tracking-caps text-brand-text hover:underline">Abrir tarefa</a>
+                    <a :href="'/tarefas?tarefa=' + atualId" class="shrink-0 font-mono text-[10px] uppercase tracking-caps text-on-brand hover:underline">Abrir tarefa</a>
                     <button type="button" @click="alternar()" aria-label="Minimizar o chat" title="Minimizar"
-                            class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition shrink-0 text-[16px] leading-none">–</button>
+                            class="h-6 w-6 rounded-badge text-on-brand hover:opacity-70 transition shrink-0 text-[16px] leading-none">–</button>
                 </header>
 
                 <div x-show="atual?.tarefa.espera_de || atual?.tarefa.espera_voce"
@@ -149,44 +153,30 @@
                         <button type="button" @click="cancelarCorrecao()" class="underline hover:text-ink">cancelar</button>
                     </p>
 
-                    {{-- Pedir resposta de alguém. Sem <select> nativo: o menu dele
-                         saía em branco no tema escuro e não deixava claro que a
-                         mensagem vira pergunta. Aqui é um botão que abre a lista,
-                         e a escolha vira uma etiqueta com "×" para desfazer. --}}
-                    <div x-show="! editando && atual?.pode_perguntar && ! atual?.tarefa.espera_voce && atual?.pessoas.length"
-                         class="flex flex-col gap-1">
-                        <div x-show="pedirA" class="flex items-center gap-1.5 text-[11.5px]">
-                            <span class="rounded-badge border border-pergunta-line bg-pergunta-tint text-pergunta px-1.5 py-0.5 flex items-center gap-1.5">
-                                <span x-text="'Pergunta para ' + nomeDe(pedirA)"></span>
-                                <button type="button" @click="pedirA = ''" aria-label="Não pedir resposta" class="leading-none hover:text-ink">×</button>
-                            </span>
-                        </div>
-                        <button type="button" x-show="! pedirA && ! escolhendo" @click="escolhendo = true"
-                                class="self-start text-[11.5px] text-ink-mute underline hover:text-ink">
-                            Preciso de resposta de alguém
-                        </button>
-                        <div x-show="escolhendo && ! pedirA" class="rounded-ctl border border-line bg-panel-raised max-h-[112px] overflow-y-auto">
-                            <div class="flex items-center justify-between px-2 py-1 text-[10px] font-mono uppercase tracking-caps text-ink-faint border-b border-line">
-                                Quem precisa responder?
-                                <button type="button" @click="escolhendo = false" class="hover:text-ink">fechar</button>
-                            </div>
-                            <template x-for="p in (atual?.pessoas ?? [])" :key="p.id">
-                                <button type="button" @click="pedirA = String(p.id); escolhendo = false"
-                                        class="w-full text-left px-2 py-1 text-[12px] text-ink hover:bg-panel flex items-center justify-between">
-                                    <span x-text="p.nome"></span>
-                                    <span x-show="p.sugerida" class="text-[10px] text-ink-faint">outro lado</span>
-                                </button>
-                            </template>
-                        </div>
+                    {{-- Perguntar é citar alguém com "@": a pessoa recebe o aviso e a
+                         tarefa fica aguardando a resposta dela. Era um botão à parte,
+                         que ninguém entendia para que servia. --}}
+                    <div x-show="citaveis().length" role="listbox" aria-label="Perguntar a quem?"
+                         class="rounded-ctl border border-line bg-panel-raised max-h-[168px] overflow-y-auto">
+                        <template x-for="(p, i) in citaveis()" :key="p.id">
+                            <button type="button" role="option" :aria-selected="i === citandoIndice"
+                                    @mousedown.prevent="citar(p)" @mouseenter="citandoIndice = i"
+                                    class="w-full text-left px-2 py-1.5 text-[12.5px] text-ink break-words"
+                                    :class="i === citandoIndice ? 'bg-brand/15' : ''" x-text="p.nome"></button>
+                        </template>
                     </div>
+                    <p x-show="citada()" class="text-[11.5px] text-pergunta"
+                       x-text="'A tarefa vai ficar aguardando a resposta de ' + citada()?.nome"></p>
 
                     <div class="flex items-end gap-2">
-                        <textarea x-model="texto" rows="2" maxlength="4000" placeholder="Escreva uma mensagem"
-                                  @keydown.enter="if (! $event.shiftKey && ! $event.isComposing) { $event.preventDefault(); enviar(); }"
+                        <textarea x-model="texto" x-ref="campo" rows="2" maxlength="4000"
+                                  :placeholder="podePerguntar() ? 'Escreva uma mensagem. Use @ para perguntar a alguém' : 'Escreva uma mensagem'"
+                                  @input="lerCitacao()" @click="lerCitacao()" @blur="citando = null"
+                                  @keydown="teclaNoCampo($event)"
                                   class="flex-1 resize-none rounded-ctl border border-btn-line bg-canvas text-[12.5px] text-ink px-2 py-1.5 focus:outline-none focus:border-brand"></textarea>
                         <button type="submit" :disabled="enviando || ! texto.trim()"
                                 class="h-[30px] rounded-control bg-brand px-3 text-[12.5px] font-semibold text-on-brand hover:bg-brand-bright disabled:opacity-50 transition"
-                                x-text="editando ? 'Salvar' : (atual?.tarefa.espera_voce ? 'Responder' : (pedirA ? 'Perguntar' : 'Enviar'))"></button>
+                                x-text="editando ? 'Salvar' : (atual?.tarefa.espera_voce ? 'Responder' : 'Enviar')"></button>
                     </div>
                 </form>
 
@@ -195,12 +185,12 @@
                      nome, porque a pessoa recebe aviso e passa a ler tudo. --}}
                 <div x-show="adicionando" x-cloak @keydown.escape.stop="fecharPessoas()"
                      class="absolute inset-0 bg-panel flex flex-col" role="dialog" aria-label="Pessoas na conversa">
-                    <header class="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-line bg-head">
+                    <header class="shrink-0 flex items-center gap-2 px-3 py-2 bg-brand text-on-brand">
                         <button type="button" @click="fecharPessoas()" aria-label="Voltar para as mensagens" title="Voltar"
-                                class="h-6 w-6 rounded-badge text-ink-faint hover:text-ink transition shrink-0">‹</button>
+                                class="h-6 w-6 rounded-badge text-on-brand hover:opacity-70 transition shrink-0">‹</button>
                         <div class="min-w-0 flex-1">
-                            <h3 class="font-display text-[13.5px] font-semibold text-ink">Pessoas na conversa</h3>
-                            <div class="text-[11px] text-ink-faint truncate" x-text="'T-' + atualId + ' · ' + (atual?.tarefa.titulo ?? '')"></div>
+                            <h3 class="font-display text-[13.5px] font-semibold text-on-brand">Pessoas na conversa</h3>
+                            <div class="text-[11px] text-on-brand truncate" x-text="'T-' + atualId + ' · ' + (atual?.tarefa.titulo ?? '')"></div>
                         </div>
                     </header>
 

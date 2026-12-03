@@ -26,6 +26,9 @@ const pedir = async (url, opcoes = {}) => {
     return dados;
 };
 
+/** Busca sem acento nem caixa: "joao" acha "João". */
+const limpo = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
 export const chatDoCanto = () => ({
     aberto: false,
     total: 0,
@@ -33,9 +36,9 @@ export const chatDoCanto = () => ({
     atual: null, // { tarefa, mensagens, pessoas, presenca, pode_perguntar }
     atualId: null,
     texto: '',
-    pedirA: '',
-    /** A lista de "quem precisa responder" está aberta. */
-    escolhendo: false,
+    /** O que se digitou depois do "@" (null = não está citando ninguém). */
+    citando: null,
+    citandoIndice: 0,
     /** A tela "Pessoas na conversa" está aberta, por cima das mensagens. */
     adicionando: false,
     buscaPessoa: '',
@@ -123,8 +126,7 @@ export const chatDoCanto = () => ({
         this.atualId = id;
         this.erro = '';
         this.texto = '';
-        this.pedirA = '';
-        this.escolhendo = false;
+        this.citando = null;
         this.fecharPessoas();
         await this.carregar(id, false);
         this.agendar();
@@ -188,12 +190,12 @@ export const chatDoCanto = () => ({
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         corpo,
-                        pergunta_para_id: this.pedirA ? Number(this.pedirA) : null,
+                        pergunta_para_id: this.citada()?.id ?? null,
                     }),
                 });
             }
             this.texto = '';
-            this.pedirA = '';
+            this.citando = null;
             await this.carregar(this.atualId, false);
             this.bater();
         } catch (e) {
@@ -220,9 +222,7 @@ export const chatDoCanto = () => ({
         this.erro = '';
     },
 
-    /** Busca sem acento nem caixa: "joao" acha "João". */
     pessoasFiltradas() {
-        const limpo = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
         const busca = limpo(this.buscaPessoa);
 
         return (this.atual?.adicionaveis ?? []).filter((p) => limpo(p.nome).includes(busca));
@@ -254,6 +254,84 @@ export const chatDoCanto = () => ({
             this.erro = e.message;
         } finally {
             this.entrando = null;
+        }
+    },
+
+    // --- citar com "@" = perguntar a alguém ---
+    /** Quem está devendo resposta responde primeiro; e correção não vira pergunta. */
+    podePerguntar() {
+        return !! this.atual?.pode_perguntar && ! this.atual.tarefa.espera_voce && ! this.editando;
+    },
+
+    /**
+     * A pessoa citada no texto: é dela que a tarefa espera resposta. Só uma, porque
+     * a pergunta é de uma pessoa só. O nome mais longo ganha ("Ana Lima" antes de "Ana").
+     */
+    citada() {
+        if (! this.podePerguntar()) {
+            return null;
+        }
+
+        return [...this.atual.pessoas]
+            .sort((a, b) => b.nome.length - a.nome.length)
+            .find((p) => {
+                const i = this.texto.indexOf('@' + p.nome);
+                const antes = this.texto[i - 1] ?? ' ';
+                const depois = this.texto[i + p.nome.length + 1] ?? ' ';
+
+                return i >= 0 && /\s/.test(antes) && ! /[\p{L}\p{N}]/u.test(depois);
+            }) ?? null;
+    },
+
+    lerCitacao() {
+        const campo = this.$refs.campo;
+        const achado = campo.value.slice(0, campo.selectionStart).match(/(?:^|\s)@([^@\n]{0,60})$/);
+        this.citando = achado ? achado[1] : null;
+        this.citandoIndice = 0;
+    },
+
+    citaveis() {
+        if (this.citando === null || ! this.podePerguntar() || this.citada()) {
+            return [];
+        }
+
+        return this.atual.pessoas.filter((p) => limpo(p.nome).includes(limpo(this.citando)));
+    },
+
+    citar(pessoa) {
+        const campo = this.$refs.campo;
+        const fim = campo.selectionStart;
+        const inicio = fim - this.citando.length;
+        const antes = this.texto.slice(0, inicio) + pessoa.nome + ' ';
+        this.texto = antes + this.texto.slice(fim).trimStart();
+        this.citando = null;
+        this.$nextTick(() => {
+            campo.focus();
+            campo.setSelectionRange(antes.length, antes.length);
+        });
+    },
+
+    /** Com a lista do "@" aberta, as teclas escolhem a pessoa; sem ela, Enter envia. */
+    teclaNoCampo(evento) {
+        if (evento.isComposing) {
+            return;
+        }
+
+        const lista = this.citaveis();
+
+        if (lista.length && ['ArrowDown', 'ArrowUp'].includes(evento.key)) {
+            evento.preventDefault();
+            const passo = evento.key === 'ArrowDown' ? 1 : -1;
+            this.citandoIndice = (this.citandoIndice + passo + lista.length) % lista.length;
+        } else if (lista.length && ['Enter', 'Tab'].includes(evento.key)) {
+            evento.preventDefault();
+            this.citar(lista[this.citandoIndice] ?? lista[0]);
+        } else if (lista.length && evento.key === 'Escape') {
+            evento.stopPropagation();
+            this.citando = null;
+        } else if (evento.key === 'Enter' && ! evento.shiftKey) {
+            evento.preventDefault();
+            this.enviar();
         }
     },
 
@@ -314,10 +392,6 @@ export const chatDoCanto = () => ({
 
     iniciais(nome) {
         return nome.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
-    },
-
-    nomeDe(id) {
-        return (this.atual?.pessoas ?? []).find((p) => String(p.id) === String(id))?.nome ?? '';
     },
 
     presencaTexto() {

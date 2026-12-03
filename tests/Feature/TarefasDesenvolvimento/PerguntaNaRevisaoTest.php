@@ -496,7 +496,7 @@ class PerguntaNaRevisaoTest extends TestCase
 
         // A escolha de destinatário mora no modal, que é buscado à parte desde
         // que o quadro parou de imprimir um modal por tarefa.
-        // No chat (T-715) a escolha é a caixa "Preciso de resposta de": quem
+        // No chat (T-715) a escolha é citar com "@": quem
         // pode perguntar vê as contas ativas, e sem outro lado nada vem marcado.
         $chat = $this->actingAs($dono)->getJson(route('chat.conversa', $tarefa))->assertOk();
 
