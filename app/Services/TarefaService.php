@@ -360,7 +360,9 @@ class TarefaService
 
         $validadorId = $tarefa->apontadoDestaPassagem()?->id;
 
+        // Quem foi chamado para a conversa (T-715, "Adicionar pessoa") também recebe.
         $envolvidos = collect([$tarefa->responsavel_id, $validadorId, $tarefa->criado_por_id])
+            ->merge(\App\Models\ChatParticipante::where('tarefa_id', $tarefa->id)->pluck('user_id'))
             ->filter()
             ->unique();
 

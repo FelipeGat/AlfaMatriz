@@ -94,6 +94,24 @@
                     <span x-show="atual?.tarefa.rodadas > 0" x-text="' · ' + atual?.tarefa.rodadas + 'ª rodada'"></span>
                 </div>
 
+                {{-- Quem está na conversa e "Adicionar pessoa": chamar alguém para
+                     opinar. A pessoa nova lê o histórico todo; a pergunta segue de
+                     uma pessoa só. --}}
+                <div class="shrink-0 border-b border-line text-[11.5px] text-ink-faint">
+                    <div class="flex items-center gap-2 px-3 py-1.5">
+                        <span class="truncate flex-1" x-text="'Na conversa: ' + (atual?.participantes ?? []).join(', ')"></span>
+                        <button type="button" x-show="! atual?.tarefa.somente_leitura && atual?.adicionaveis?.length"
+                                @click="adicionando = ! adicionando"
+                                class="shrink-0 underline hover:text-ink">Adicionar pessoa</button>
+                    </div>
+                    <div x-show="adicionando" class="border-t border-line bg-panel-raised max-h-[112px] overflow-y-auto">
+                        <template x-for="p in (atual?.adicionaveis ?? [])" :key="p.id">
+                            <button type="button" @click="adicionar(p.id)"
+                                    class="w-full text-left px-3 py-1 text-[12px] text-ink hover:bg-panel" x-text="p.nome"></button>
+                        </template>
+                    </div>
+                </div>
+
                 <div x-ref="mensagens" class="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-1">
                     <template x-for="(m, i) in (atual?.mensagens ?? [])" :key="m.id">
                         <div class="flex flex-col" :class="m.minha ? 'items-end' : 'items-start'">

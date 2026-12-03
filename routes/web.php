@@ -109,6 +109,8 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
         ->name('chat.conversa')->whereNumber('tarefa')->middleware('permissao:tarefas,ler');
     Route::post('chat/{tarefa}', [ChatController::class, 'enviar'])
         ->name('chat.enviar')->whereNumber('tarefa')->middleware('permissao:tarefas');
+    Route::post('chat/{tarefa}/participantes', [ChatController::class, 'adicionar'])
+        ->name('chat.participantes')->whereNumber('tarefa')->middleware('permissao:tarefas');
     Route::put('chat/mensagens/{comentario}', [ChatController::class, 'corrigir'])
         ->name('chat.corrigir')->whereNumber('comentario')->middleware('permissao:tarefas');
     Route::delete('chat/mensagens/{comentario}', [ChatController::class, 'apagar'])

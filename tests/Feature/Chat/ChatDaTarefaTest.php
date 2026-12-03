@@ -227,4 +227,51 @@ class ChatDaTarefaTest extends TestCase
         $this->actingAs($bia)->postJson(route('chat.enviar', $t), ['corpo' => 'tarde demais'])->assertStatus(422);
         $this->assertSame(1, $t->comentarios()->count());
     }
+
+    public function test_pessoa_adicionada_ve_o_historico_escreve_e_recebe_aviso(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $caio = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'antes de o Caio entrar');
+
+        $this->actingAs($caio)->getJson(route('chat.conversa', $t))->assertForbidden();
+
+        $this->actingAs($bia)->postJson(route('chat.participantes', $t), ['user_id' => $caio->id])->assertCreated();
+
+        $conversa = $this->actingAs($caio)->getJson(route('chat.conversa', $t))->assertOk();
+        $this->assertSame(['antes de o Caio entrar'], array_column($conversa->json('mensagens'), 'corpo'));
+        $this->assertFalse($conversa->json('tarefa.somente_leitura'));
+        $this->assertContains($t->id, array_column($this->actingAs($caio)->getJson(route('chat.resumo'))->json('conversas'), 'tarefa_id'));
+
+        $this->actingAs($caio)->postJson(route('chat.enviar', $t), ['corpo' => 'minha opinião'])->assertCreated();
+        $this->assertSame(1, \App\Models\Notificacao::where('destinatario_id', $ana->id)->where('titulo', 'like', $caio->name.' escreveu%')->count());
+
+        // A partir daqui o Caio também recebe o que os outros escrevem.
+        $this->escreverPelaRota($t, $ana);
+        $this->assertSame(1, \App\Models\Notificacao::where('destinatario_id', $caio->id)->where('titulo', 'like', $ana->name.' escreveu%')->count());
+    }
+
+    private function escreverPelaRota(Tarefa $t, User $autor): void
+    {
+        $this->actingAs($autor)->postJson(route('chat.enviar', $t), ['corpo' => 'e aí, Caio?'])->assertCreated();
+    }
+
+    public function test_adicionar_recusa_quem_nao_participa_conta_inativa_duplicada_e_tarefa_encerrada(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $de_fora = User::factory()->create();
+        $inativo = User::factory()->create(['ativo' => false]);
+        $t = $this->tarefa($ana, $bia);
+
+        $this->actingAs($de_fora)->postJson(route('chat.participantes', $t), ['user_id' => $de_fora->id])->assertForbidden();
+        $this->actingAs($bia)->postJson(route('chat.participantes', $t), ['user_id' => $inativo->id])->assertStatus(422);
+        $this->actingAs($bia)->postJson(route('chat.participantes', $t), ['user_id' => $ana->id])->assertStatus(422);
+
+        $t->forceFill(['status' => 'concluida'])->save();
+        $this->actingAs($bia)->postJson(route('chat.participantes', $t), ['user_id' => $de_fora->id])->assertStatus(422);
+        $this->assertSame(0, \App\Models\ChatParticipante::count());
+    }
 }

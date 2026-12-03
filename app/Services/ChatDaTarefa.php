@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\ChatLeitura;
+use App\Models\ChatParticipante;
+use App\Models\Notificacao;
 use App\Models\Tarefa;
 use App\Models\TarefaComentario;
 use App\Models\User;
@@ -50,7 +52,57 @@ class ChatDaTarefa
             $tarefa->apontadoDestaPassagem()?->id,
             $tarefa->pergunta_para_id,
             $tarefa->interlocutor_id,
-        ])->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        ])->merge($this->adicionados($tarefa))
+            ->filter()->map(fn ($id) => (int) $id)->unique()->values();
+    }
+
+    /**
+     * Quem foi chamado para a conversa (além de quem já é dela pela tarefa).
+     *
+     * @return Collection<int, int>
+     */
+    public function adicionados(Tarefa $tarefa): Collection
+    {
+        return ChatParticipante::where('tarefa_id', $tarefa->id)->pluck('user_id');
+    }
+
+    /**
+     * Chama alguém para opinar. Qualquer participante pode chamar; a pessoa nova
+     * vê o histórico inteiro (é a mesma conversa) e a pergunta continua sendo de
+     * uma pessoa só — a opinião de quem entra é mensagem comum.
+     *
+     * @throws \RuntimeException quando a regra recusa (a rota devolve 422)
+     */
+    public function adicionar(Tarefa $tarefa, User $quem, int $userId): void
+    {
+        if (in_array($tarefa->status, Tarefa::STATUS_TERMINAIS, true)) {
+            throw new \RuntimeException('Esta tarefa está encerrada. Reabra a tarefa para chamar alguém.');
+        }
+
+        $nova = User::query()->where('ativo', true)->find($userId);
+        if (! $nova) {
+            throw new \RuntimeException('Essa conta não está ativa.');
+        }
+
+        if ($this->participantes($tarefa)->contains($nova->id)) {
+            throw new \RuntimeException($nova->name.' já está nesta conversa.');
+        }
+
+        ChatParticipante::create([
+            'tarefa_id' => $tarefa->id,
+            'user_id' => $nova->id,
+            'adicionado_por_id' => $quem->id,
+        ]);
+
+        Notificacao::avisar($nova->id, $quem->id, [
+            'tipo' => 'comentario',
+            'nivel' => 'marca',
+            'icone' => 'chat',
+            'titulo' => $quem->name.' chamou você para a conversa de «'.$tarefa->titulo.'»',
+            'meta' => 'Dá para ler tudo o que já foi dito.',
+            'rota' => route('tarefas.index'),
+            'tarefa_id' => $tarefa->id,
+        ]);
     }
 
     /** As tarefas com conversa em que esta pessoa participa, fora do arquivo. */
@@ -69,6 +121,7 @@ class ChatDaTarefa
                     ->orWhere('responsavel_id', $usuario->id)
                     ->orWhere('pergunta_para_id', $usuario->id)
                     ->orWhere('interlocutor_id', $usuario->id)
+                    ->orWhereIn('tarefas.id', ChatParticipante::query()->where('user_id', $usuario->id)->select('tarefa_id'))
                     ->orWhere(fn (Builder $a) => $a->apontadaPara($usuario->id));
             });
     }

@@ -70,7 +70,39 @@ class ChatController extends Controller
             // escolha, porque o padrão do campo é "ninguém" (mensagem comum).
             'pessoas' => $this->pessoasParaPerguntar($tarefa, $usuario),
             'pode_perguntar' => $usuario->canPermissao('tarefas', 'editar'),
+            'participantes' => User::query()
+                ->whereIn('id', $chat->participantes($tarefa))
+                ->orderBy('name')
+                ->pluck('name')
+                ->all(),
+            // Quem ainda pode ser chamado: contas ativas fora da conversa.
+            'adicionaveis' => User::query()
+                ->where('ativo', true)
+                ->whereNotIn('id', $chat->participantes($tarefa))
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (User $u) => ['id' => $u->id, 'nome' => $u->name])
+                ->all(),
         ]);
+    }
+
+    /** Chama mais uma pessoa para a conversa. */
+    public function adicionar(Request $request, Tarefa $tarefa, ChatDaTarefa $chat): JsonResponse
+    {
+        $this->bloquearVisaoDaMatriz();
+
+        $usuario = $request->user();
+        abort_unless($chat->participa($tarefa, $usuario), 403, 'Você saiu desta tarefa: só pode ler a conversa.');
+
+        $data = $request->validate(['user_id' => 'required|integer|exists:users,id']);
+
+        try {
+            $chat->adicionar($tarefa, $usuario, (int) $data['user_id']);
+        } catch (\RuntimeException $e) {
+            return response()->json(['erro' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['ok' => true], 201);
     }
 
     /** Escreve na conversa. */

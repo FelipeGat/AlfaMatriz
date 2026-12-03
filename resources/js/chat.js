@@ -36,6 +36,8 @@ export const chatDoCanto = () => ({
     pedirA: '',
     /** A lista de "quem precisa responder" está aberta. */
     escolhendo: false,
+    /** A lista de "Adicionar pessoa" está aberta. */
+    adicionando: false,
     enviando: false,
     /** Id da mensagem própria que está sendo corrigida no campo (null = mensagem nova). */
     editando: null,
@@ -118,6 +120,7 @@ export const chatDoCanto = () => ({
         this.texto = '';
         this.pedirA = '';
         this.escolhendo = false;
+        this.adicionando = false;
         await this.carregar(id, false);
         this.agendar();
     },
@@ -192,6 +195,23 @@ export const chatDoCanto = () => ({
             this.erro = e.message;
         } finally {
             this.enviando = false;
+        }
+    },
+
+    /** Chama mais uma pessoa para a conversa; ela passa a ver tudo e a receber as novas. */
+    async adicionar(userId) {
+        this.erro = '';
+        this.adicionando = false;
+
+        try {
+            await pedir(`/chat/${this.atualId}/participantes`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: userId }),
+            });
+            await this.carregar(this.atualId, false);
+        } catch (e) {
+            this.erro = e.message;
         }
     },
 
