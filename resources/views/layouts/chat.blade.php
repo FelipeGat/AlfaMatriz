@@ -98,8 +98,8 @@
                      opinar. A pessoa nova lê o histórico todo; a pergunta segue de
                      uma pessoa só. --}}
                 <div class="shrink-0 border-b border-line text-[11.5px] text-ink-faint">
-                    <div class="flex items-center gap-2 px-3 py-1.5">
-                        <span class="truncate flex-1" x-text="'Na conversa: ' + (atual?.participantes ?? []).join(', ')"></span>
+                    <div class="flex items-start gap-2 px-3 py-1.5">
+                        <span class="flex-1 min-w-0 break-words" x-text="'Na conversa: ' + (atual?.participantes ?? []).join(', ')"></span>
                         <button type="button" x-show="! atual?.tarefa.somente_leitura && atual?.adicionaveis?.length"
                                 @click="adicionando = ! adicionando"
                                 class="shrink-0 underline hover:text-ink">Adicionar pessoa</button>

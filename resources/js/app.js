@@ -402,19 +402,21 @@ Alpine.data('shell', () => ({
         // 0,18 s a 35% do volume, cada toque. Saiu a 0,1 s e 8%, e o dono
         // conferiu em produção: "muito discreta" — passava despercebido, que
         // é justamente o que o som existe para não deixar acontecer.
-        [[880, 0], [1320, 0.2]].forEach(([frequencia, atraso]) => {
+        // Dó e Mi graves, mais macios que os 880/1320 Hz de antes (o dono não
+        // gostou do timbre agudo, 03/12/2026): ataque lento, cauda longa, volume menor.
+        [[523, 0], [659, 0.14]].forEach(([frequencia, atraso]) => {
             const oscilador = contexto.createOscillator();
             const volume = contexto.createGain();
 
             oscilador.type = 'sine';
             oscilador.frequency.value = frequencia;
             volume.gain.setValueAtTime(0.0001, agora + atraso);
-            volume.gain.exponentialRampToValueAtTime(0.35, agora + atraso + 0.01);
-            volume.gain.exponentialRampToValueAtTime(0.0001, agora + atraso + 0.18);
+            volume.gain.exponentialRampToValueAtTime(0.2, agora + atraso + 0.03);
+            volume.gain.exponentialRampToValueAtTime(0.0001, agora + atraso + 0.45);
 
             oscilador.connect(volume).connect(contexto.destination);
             oscilador.start(agora + atraso);
-            oscilador.stop(agora + atraso + 0.19);
+            oscilador.stop(agora + atraso + 0.46);
         });
     },
 

@@ -150,7 +150,8 @@
             some sozinho recriaria a discrição que o sino já tinha. Clicar no
             corpo abre o sino (e reconhece o aviso); o × dispensa sem abrir.
 
-            Canto inferior direito, longe da pilha de \"salvo\" (topo, centro) e
+            Canto superior direito desde 03/12/2026 (embaixo cobria o botão do
+            chat da T-715 e bloqueava o clique). Antes: inferior direito, longe da pilha de \"salvo\" (topo, centro) e
             do painel do sino (inferior esquerdo): três coisas flutuantes, três
             cantos, nenhuma por cima da outra.
         --}}
@@ -159,7 +160,7 @@
              x-transition:enter-start="opacity-0 translate-y-2"
              x-transition:leave="transition ease-in duration-150"
              x-transition:leave-end="opacity-0"
-             class="fixed bottom-4 right-4 z-[65] w-[300px] max-w-[calc(100vw-32px)]
+             class="fixed top-[72px] right-4 z-[65] w-[300px] max-w-[calc(100vw-32px)]
                     rounded-panel border border-line bg-panel overflow-hidden
                     shadow-[0_12px_32px_rgb(0_0_0_/_0.32)]">
             {{--
