@@ -1,0 +1,56 @@
+name: ci
+
+# Mesma suíte do .github/workflows/testes.yml, no runner mac-ssd (T-701, piloto Forgejo).
+# Sem build de imagem: o AlfaMatriz não usa registro. O PHP vem da imagem (8.2, como o CI do
+# GitHub), não do Mac. Sem actions/checkout: o código vem por git com o token do próprio job.
+# Roda só por push na main (a cópia chega ao Forgejo em até 2 min) ou por disparo manual:
+# o runner é um só, dividido com AlfaControl e AlfaGym.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: mac-ssd
+    container:
+      image: php:8.2-cli
+    steps:
+      - name: baixar o código
+        run: |
+          apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates >/dev/null
+          git init -q .
+          git -c http.extraheader="Authorization: token ${{ github.token }}" \
+            fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+
+      # A imagem já traz mbstring, xml, curl e pdo_sqlite; faltam zip, bcmath e intl.
+      - name: PHP (extensões), composer e Node 20
+        run: |
+          apt-get install -y -qq libzip-dev libicu-dev >/dev/null
+          docker-php-ext-install -j"$(nproc)" zip bcmath intl >/dev/null
+          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+          # O Vite 7 exige Node >= 20.19; o do apt do Debian é mais velho.
+          curl -fsSL https://deb.nodesource.com/setup_20.x | bash - >/dev/null
+          apt-get install -y -qq nodejs >/dev/null
+          php -v | head -1 && node -v
+
+      - name: dependências e ambiente
+        env:
+          COMPOSER_ALLOW_SUPERUSER: "1"
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate
+
+      # A suíte tem testes que leem public/build/manifest.json: sem compilar,
+      # as telas quebram com ViteManifestNotFoundException.
+      - name: compilar front-end
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: suíte
+        run: |
+          echo 'memory_limit=-1' > /usr/local/etc/php/conf.d/zz-memoria.ini
+          php artisan test
