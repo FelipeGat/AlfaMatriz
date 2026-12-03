@@ -246,6 +246,51 @@ class CanalWhatsApp
         return $m;
     }
 
+    /**
+     * Abre conversa por modelo aprovado (docs/specs/envio-iniciado-pela-equipe). É o único jeito de a
+     * equipe falar primeiro: o consentimento, o limite diário e a janela fechada protegem a qualidade do
+     * número. Só o ramo direto na Graph API: pelo Gestor falta a ação no contrato (tarefa 2.2.6).
+     *
+     * @param  list<string>  $variaveis
+     */
+    public function iniciarPorModelo(SuporteConversa $c, string $modelo, string $idioma, array $variaveis, string $textoPreenchido, User $autor): SuporteMensagem
+    {
+        if (! $c->consentimento_em) {
+            throw ValidationException::withMessages(['consentimento' => 'Sem registro de que o cliente aceitou receber mensagens por aqui: registre o consentimento antes.']);
+        }
+        if ($c->janelaAberta()) {
+            throw ValidationException::withMessages(['modelo' => 'A janela de 24 h está aberta: responda com mensagem livre, sem modelo.']);
+        }
+        $limite = (int) config('services.whatsapp_suporte.limite_iniciadas_dia');
+        $hoje = SuporteMensagem::whereNotNull('modelo')->where('enviada_em', '>=', now()->startOfDay())->where('status', '!=', 'falhou')->count();
+        if ($hoje >= $limite) {
+            throw ValidationException::withMessages(['modelo' => "Limite de {$limite} conversas iniciadas por dia atingido: tente amanhã."]);
+        }
+        if (! $this->configurado() || $this->viaGestor()) {
+            throw ValidationException::withMessages(['modelo' => $this->viaGestor()
+                ? 'O envio por modelo ainda não existe pelo Gestor.' : 'O número de suporte ainda não está ligado à API do WhatsApp.']);
+        }
+        $cfg = config('services.whatsapp_suporte');
+        $corpo = ['messaging_product' => 'whatsapp', 'to' => $c->telefone, 'type' => 'template',
+            'template' => ['name' => $modelo, 'language' => ['code' => $idioma]]];
+        if ($variaveis) {
+            $corpo['template']['components'] = [['type' => 'body', 'parameters' => array_map(fn ($v) => ['type' => 'text', 'text' => $v], array_values($variaveis))]];
+        }
+        $r = Http::withToken((string) $cfg['token'])->acceptJson()->timeout(20)
+            ->post('https://graph.facebook.com/'.$cfg['graph_version'].'/'.$cfg['phone_number_id'].'/messages', $corpo);
+        $wamid = $r->json('messages.0.id');
+        $ok = $r->successful() && $wamid;
+        $erro = $ok ? null : mb_substr((string) ($r->json('error.message') ?? 'HTTP '.$r->status()), 0, 255);
+        $m = $c->mensagens()->create(['wamid' => $wamid, 'direcao' => 'humano_matriz', 'tipo' => 'template', 'modelo' => $modelo, 'texto' => $textoPreenchido,
+            'autor_id' => $autor->id, 'status' => $ok ? 'enviada' : 'falhou', 'erro' => $erro, 'enviada_em' => now()]);
+        if (! $ok) {
+            throw ValidationException::withMessages(['modelo' => 'O WhatsApp recusou o modelo: '.$erro]);
+        }
+        $c->update(['ultima_mensagem_em' => now()]);
+
+        return $m;
+    }
+
     /** O Gestor envia e registra na conversa de lá; aqui fica a cópia com o wamid. */
     private function enviarPeloGestor(SuporteConversa $c, string $texto, string $direcao, ?User $autor, ?string $emRespostaA): SuporteMensagem
     {

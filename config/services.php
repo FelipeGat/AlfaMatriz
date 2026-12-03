@@ -61,6 +61,9 @@ return [
         'app_secret' => env('WHATSAPP_SUPORTE_APP_SECRET'),
         'verify_token' => env('WHATSAPP_SUPORTE_VERIFY_TOKEN'),
         'graph_version' => env('WHATSAPP_SUPORTE_GRAPH_VERSION', 'v20.0'),
+        // Conversas que a EQUIPE pode abrir por dia, por modelo aprovado (Felipe, 03/12/2026: "seguir as
+        // recomendações" = 20). É a proteção do número quando qualquer pessoa do Matriz pode iniciar.
+        'limite_iniciadas_dia' => (int) env('WHATSAPP_SUPORTE_LIMITE_INICIADAS_DIA', 20),
     ],
 
     // O Pedro (suporte-pedro-whatsapp, etapa 2): a IA é a do runner da conta abaixo, sem ferramentas.
