@@ -78,7 +78,11 @@
         $tempoNaEtapa = \App\Models\Tarefa::duracaoCurta((int) $entrouEm->diffInSeconds(now()));
         $corDaEtapa = \App\Models\Tarefa::corDaEtapa($tarefa->status);
 
-        $novasNoChat = app(\App\Services\ChatDaTarefa::class)->novas($tarefa, auth()->user());
+        // Quem não é da conversa só encontraria a recusa do chat: para essa
+        // pessoa o botão não aparece.
+        $chat = app(\App\Services\ChatDaTarefa::class);
+        $podeVerAConversa = $chat->podeVer($tarefa, auth()->user());
+        $novasNoChat = $podeVerAConversa ? $chat->novas($tarefa, auth()->user()) : 0;
 
         // O que o menu ⋯ oferece. Marcar duplicada é cancelar: vale para quem
         // pode mover esta tarefa. Arquivar é da triagem. Os dois, só em curso.
@@ -145,11 +149,11 @@
               acao: '',
               {{-- O campo de item novo do checklist, aberto pelo + Item. --}}
               listando: false,
-              editar() {
+              editar(campo = 'titulo') {
                   this.menu = false
                   this.acao = ''
                   this.editando = true
-                  this.$nextTick(() => this.$root.elements['titulo'].focus())
+                  this.$nextTick(() => this.$root.elements[campo].focus())
               },
               {{-- Aqui o `reset()` é seguro: salvar fecha o modal e reabrir o
                    busca de novo, então o valor impresso é sempre o gravado. --}}
@@ -318,8 +322,7 @@
                 @include('tarefas._avisos-da-tarefa', ['tarefa' => $tarefa])
             </div>
 
-            {{-- Duplicidade (#205): de quem esta é cópia, quem a copiou, e o
-                 lembrete da triagem. --}}
+            {{-- Duplicidade (#205): de quem esta é cópia e quem a copiou. --}}
             @include('tarefas._duplicidade', ['tarefa' => $tarefa])
 
             {{-- Arquivo (#208): o gesto de arquivar, para a triagem. --}}
@@ -329,6 +332,8 @@
                 @include('tarefas._leitura', ['tarefa' => $tarefa])
                 @include('tarefas._entrega', ['tarefa' => $tarefa])
             </div>
+
+            @include('tarefas._parecidas', ['tarefa' => $tarefa])
         @endif
 
         {{-- Os campos. Na criação estão sempre à vista; na tarefa que já existe,
@@ -698,7 +703,7 @@
                 class="sticky bottom-0 shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5
                        border-t border-line bg-head text-[11.5px] leading-[1.4] text-ink-faint">
             <span>Criada {{ $tarefa->criadoPor ? 'por '.$tarefa->criadoPor->name.' ' : '' }}em {{ $tarefa->created_at->format('d/m/Y H:i') }}</span>
-            <span>{{ \App\Models\Tarefa::rotuloDaEtapa($tarefa->status) }} {{ $tempoNaEtapa === 'agora' ? 'desde agora' : 'há '.$tempoNaEtapa }}</span>
+            <span>{{ \App\Models\Tarefa::rotuloDaEtapa($tarefa->status) }} {{ $tempoNaEtapa === 'agora' ? 'desde agora' : 'há '.preg_replace(['/^1d$/', '/^(\d+)d$/'], ['1 dia', '$1 dias'], $tempoNaEtapa) }}</span>
         </footer>
     @endif
 

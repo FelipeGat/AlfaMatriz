@@ -10,20 +10,21 @@
     $corDaPrioridade = ['alta' => 'amber', 'critica' => 'crit'][$tarefa->prioridade] ?? 'ink';
     $ehBug = $tarefa->tipo === 'bug';
 
-    $dados = [
-        'Responsável' => $tarefa->responsavel?->name ?? '—',
+    // Sem valor, o campo não aparece: "—" ao lado do que existe só fazia a
+    // tarefa parecer incompleta. Na fila é diferente: ali o que falta é
+    // justamente o que a triagem vem decidir.
+    $naFila = $tarefa->status === 'aberta' ? 'A definir' : null;
+
+    $dados = array_filter([
+        'Responsável' => $tarefa->responsavel?->name ?? 'A definir',
         'Prioridade' => \App\Models\Tarefa::PRIORIDADES[$tarefa->prioridade] ?? $tarefa->prioridade,
-        'Sistema' => $tarefa->sistema?->nome ?? '—',
-        'Prazo' => $tarefa->prazo?->format('d/m/Y') ?? '—',
-    ];
+        'Sistema' => $tarefa->sistema?->nome ?? $naFila,
+        'Prazo' => $tarefa->prazo?->format('d/m/Y'),
+    ]);
 
-    if ($ehBug && filled($tarefa->defeito_quem)) {
-        $dados['Quem'] = $tarefa->defeito_quem;
-    }
-
-    if ($ehBug && $tarefa->defeito_quando) {
-        $dados['Quando'] = $tarefa->defeito_quando->format('d/m/Y H:i');
-    }
+    $doBug = $ehBug
+        ? collect([$tarefa->defeito_quem, $tarefa->defeito_quando?->format('d/m/Y H:i')])->filter()->implode(' · ')
+        : '';
 @endphp
 
 <dl class="grid grid-cols-2 gap-x-2.5 gap-y-3 sm:grid-cols-4">
@@ -36,9 +37,17 @@
     @endforeach
 </dl>
 
-@if (filled($tarefa->resumo))
-    <div>
-        <h4 class="text-[12px] font-semibold text-ink-mute">{{ $ehBug ? 'O que aconteceu' : 'O que precisa ser feito' }}</h4>
+<div>
+    <h4 class="text-[12px] font-semibold text-ink-mute">{{ $ehBug ? 'O que aconteceu' : 'O que precisa ser feito' }}</h4>
+    @if (filled($tarefa->resumo))
         <p class="mt-1 text-[13px] leading-[1.5] text-ink whitespace-pre-wrap break-words">{{ $tarefa->resumo }}</p>
-    </div>
-@endif
+    @else
+        <p class="mt-1 text-[13px] leading-[1.5] text-ink-faint">
+            Sem descrição.
+            <button type="button" @click="editar('resumo')" class="font-medium text-brand-text underline transition hover:text-brand">Escrever</button>
+        </p>
+    @endif
+    @if ($doBug)
+        <p class="mt-1 text-[11.5px] text-ink-faint" title="Quem foi afetado e quando">{{ $doBug }}</p>
+    @endif
+</div>

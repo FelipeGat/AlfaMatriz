@@ -56,17 +56,27 @@
 @endif
 
 @if ($tarefa->temPergunta())
+    @php $perguntaParaMim = $tarefa->pergunta_para_id === auth()->id(); @endphp
     <div class="px-[11px] py-[9px] rounded-[5px] border border-l-2"
          style="background: var(--pergunta-tint); border-color: var(--pergunta-line);
                 border-left-color: rgb(var(--pergunta))">
         <div class="flex items-center gap-2.5">
             <span class="h-3.5 w-3.5 shrink-0 text-pergunta"><x-nav-icon name="duvida" :peso="1.8" /></span>
             <span class="flex-1 min-w-0 text-[12.5px] font-medium text-ink">
-                Aguardando resposta de {{ $tarefa->perguntaPara?->name ?? 'alguém' }}
+                Aguardando resposta de {{ $perguntaParaMim ? 'você' : ($tarefa->perguntaPara?->name ?? 'alguém') }}
             </span>
             <span class="shrink-0 font-sans tabular text-[10.5px] whitespace-nowrap text-pergunta">
                 {{ max(1, $tarefa->rodadas) }}ª rodada
             </span>
+            {{-- A resposta se escreve na conversa, e é para lá que o botão leva. --}}
+            @if ($perguntaParaMim)
+                <button type="button"
+                        x-on:click="$dispatch('close-modal', 'editar-tarefa-{{ $tarefa->id }}'); $dispatch('abrir-chat', {{ $tarefa->id }})"
+                        class="shrink-0 h-6 px-2.5 rounded-tile border text-[11.5px] font-semibold text-pergunta transition hover:bg-chip"
+                        style="border-color: var(--pergunta-line)">
+                    Responder
+                </button>
+            @endif
         </div>
 
         @if ($tarefa->conversaEmpacada())
@@ -193,7 +203,7 @@
             : match (true) {
                 $souEu => 'No staging, esperando o seu teste',
                 (bool) $examinador => 'No staging, aguardando o teste de '.$examinador->name,
-                default => 'Ninguém indicado, aguardando o teste do staging',
+                default => 'Esperando alguém testar no staging',
             };
 
         $veredito = $noAr
@@ -233,11 +243,14 @@
             {{-- Só o apontado vê os botões; os outros leem a espera com o
                  nome dele, na frase ao lado. --}}
             @if ($podeValidar)
+            {{-- Já aprovada, só resta mudar de ideia: o Aprovar seria o mesmo de novo. --}}
+            @unless ($testeDaPassagem?->aprovado)
             <button type="submit" form="testar-aprovar-{{ $tarefa->id }}"
                     class="shrink-0 h-6 px-2.5 rounded-tile border text-[11.5px] font-semibold transition hover:bg-chip"
                     style="border-color: var(--good-line); color: rgb(var(--good))">
                 Aprovar
             </button>
+            @endunless
             <button type="button" @click="reprovando = ! reprovando"
                     class="shrink-0 h-6 px-2.5 rounded-tile border text-[11.5px] font-semibold transition hover:bg-chip"
                     style="border-color: var(--retorno-line); color: rgb(var(--retorno))">

@@ -31,6 +31,7 @@
         </span>
 
         <div class="flex shrink-0 items-center gap-2" x-show="! editando">
+            @if ($podeVerAConversa)
             {{-- Fecha a tarefa antes de abrir o chat: ele é do canto da tela, e
                  com o modal por cima ficaria escondido. --}}
             <button type="button" title="Abrir no chat"
@@ -44,6 +45,7 @@
                           style="background: rgb(var(--on-brand)); color: rgb(var(--brand))">{{ $novasNoChat }}</span>
                 @endif
             </button>
+            @endif
 
             <button type="button" @click="editar()" aria-label="Editar" title="Editar"
                     class="h-[30px] px-2.5 sm:px-3 rounded-control border border-btn-line inline-flex items-center gap-1.5
@@ -130,6 +132,8 @@
         </button>
     </div>
 
-    <h3 x-show="! editando" class="mt-1.5 font-display text-[18px] font-semibold leading-[1.3] text-ink break-words">{{ $tarefa->titulo }}</h3>
+    {{-- Título longo (os do vigia de logs trazem o erro inteiro) diminui em vez de
+         ser cortado: três linhas grandes tomavam o lugar da tarefa. --}}
+    <h3 x-show="! editando" class="mt-1.5 font-display {{ mb_strlen($tarefa->titulo) > 80 ? 'text-[15px]' : 'text-[18px]' }} font-semibold leading-[1.3] text-ink break-words">{{ $tarefa->titulo }}</h3>
     <h3 x-show="editando" x-cloak class="mt-1.5 font-display text-[18px] font-semibold leading-[1.3] text-ink">Editar tarefa</h3>
 </header>

@@ -190,7 +190,7 @@ class QuemRevisaEQuemTestaTest extends TestCase
         ]);
 
         $this->actingAs($dono)->get(route('tarefas.modal', $semApontado))
-            ->assertSee('aguardando o teste do staging');
+            ->assertSee('Esperando alguém testar no staging');
     }
 
     /**
