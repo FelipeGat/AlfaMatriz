@@ -24,11 +24,13 @@ jobs:
             fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
 
-      # A imagem já traz mbstring, xml, curl e pdo_sqlite; faltam zip, bcmath e intl.
+      # A imagem já traz mbstring, xml, curl e pdo_sqlite; faltam zip, bcmath, intl e gd
+      # (o 1º run no Forgejo mostrou 53 falhas só por falta do GD: testes de imagem).
       - name: PHP (extensões), composer e Node 20
         run: |
-          apt-get install -y -qq libzip-dev libicu-dev >/dev/null
-          docker-php-ext-install -j"$(nproc)" zip bcmath intl >/dev/null
+          apt-get install -y -qq libzip-dev libicu-dev libpng-dev libjpeg-dev libfreetype6-dev >/dev/null
+          docker-php-ext-configure gd --with-freetype --with-jpeg >/dev/null
+          docker-php-ext-install -j"$(nproc)" zip bcmath intl gd >/dev/null
           curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
           # O Vite 7 exige Node >= 20.19; o do apt do Debian é mais velho.
           curl -fsSL https://deb.nodesource.com/setup_20.x | bash - >/dev/null
