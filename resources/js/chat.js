@@ -36,8 +36,13 @@ export const chatDoCanto = () => ({
     pedirA: '',
     /** A lista de "quem precisa responder" está aberta. */
     escolhendo: false,
-    /** A lista de "Adicionar pessoa" está aberta. */
+    /** A tela "Pessoas na conversa" está aberta, por cima das mensagens. */
     adicionando: false,
+    buscaPessoa: '',
+    /** Id de quem está sendo adicionado agora (trava o segundo clique). */
+    entrando: null,
+    /** Nome de quem acabou de entrar, para a confirmação na tela. */
+    adicionada: '',
     enviando: false,
     /** Id da mensagem própria que está sendo corrigida no campo (null = mensagem nova). */
     editando: null,
@@ -120,7 +125,7 @@ export const chatDoCanto = () => ({
         this.texto = '';
         this.pedirA = '';
         this.escolhendo = false;
-        this.adicionando = false;
+        this.fecharPessoas();
         await this.carregar(id, false);
         this.agendar();
     },
@@ -198,20 +203,57 @@ export const chatDoCanto = () => ({
         }
     },
 
-    /** Chama mais uma pessoa para a conversa; ela passa a ver tudo e a receber as novas. */
-    async adicionar(userId) {
+    podeAdicionar() {
+        return !! this.atual && ! this.atual.tarefa.somente_leitura && this.atual.adicionaveis.length > 0;
+    },
+
+    abrirPessoas() {
         this.erro = '';
+        this.adicionada = '';
+        this.buscaPessoa = '';
+        this.adicionando = true;
+        this.$nextTick(() => this.$refs.buscaPessoa?.focus());
+    },
+
+    fecharPessoas() {
         this.adicionando = false;
+        this.erro = '';
+    },
+
+    /** Busca sem acento nem caixa: "joao" acha "João". */
+    pessoasFiltradas() {
+        const limpo = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+        const busca = limpo(this.buscaPessoa);
+
+        return (this.atual?.adicionaveis ?? []).filter((p) => limpo(p.nome).includes(busca));
+    },
+
+    /**
+     * Chama mais uma pessoa para a conversa; ela passa a ver tudo e a receber as
+     * novas. A tela continua aberta: dá para ver que deu certo e chamar outra.
+     */
+    async adicionar(pessoa) {
+        if (this.entrando !== null) {
+            return;
+        }
+
+        this.erro = '';
+        this.adicionada = '';
+        this.entrando = pessoa.id;
 
         try {
             await pedir(`/chat/${this.atualId}/participantes`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_id: userId }),
+                body: JSON.stringify({ user_id: pessoa.id }),
             });
             await this.carregar(this.atualId, false);
+            this.buscaPessoa = '';
+            this.adicionada = pessoa.nome;
         } catch (e) {
             this.erro = e.message;
+        } finally {
+            this.entrando = null;
         }
     },
 
@@ -268,6 +310,10 @@ export const chatDoCanto = () => ({
     mostraNome(i) {
         const m = this.atual.mensagens;
         return this.novoDia(i) || m[i].autor !== m[i - 1].autor;
+    },
+
+    iniciais(nome) {
+        return nome.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
     },
 
     nomeDe(id) {
