@@ -1520,7 +1520,7 @@
 
                 /** Os cards de uma etapa na ordem da tela, sem os que a coluna longa esconde. */
                 cardsDaEtapa(status) {
-                    return [...document.querySelectorAll(`section[data-status="${status}"] [data-tarefa]`)]
+                    return [...document.querySelectorAll(`section[data-status="${status}"] [data-cards] > [data-tarefa]`)]
                         .filter((card) => ! card.closest('[data-vinte-primeiras] > :nth-child(n + 21)'));
                 },
 
