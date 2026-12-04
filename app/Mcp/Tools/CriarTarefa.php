@@ -50,7 +50,7 @@ class CriarTarefa extends Ferramenta
             'prazo' => $schema->string()
                 ->description('Data de entrega dada pelo time, AAAA-MM-DD.'),
             'pedido_por' => $schema->string()->max(255)
-                ->description('Quem pediu: cliente e pessoa, ou "ideia nossa".'),
+                ->description('Quem pediu: cliente e pessoa, ou "ideia nossa". Sem combinado_para, a tarefa mostra "Sem prazo combinado": só informe se souber.'),
             'combinado_para' => $schema->string()
                 ->description('Prazo combinado com o cliente, AAAA-MM-DD. Só se alguém de fato combinou.'),
             'itens' => $schema->array()->items($schema->string())

@@ -2,6 +2,10 @@
 
 namespace Tests\Feature\TarefasDesenvolvimento;
 
+use App\Mcp\Servers\AlfaMatrizServer;
+use App\Mcp\Tools\CriarTarefa;
+use App\Mcp\Tools\EditarTarefa;
+use App\Mcp\Tools\VerTarefa;
 use App\Models\Notificacao;
 use App\Models\Sistema;
 use App\Models\Tarefa;
@@ -99,5 +103,30 @@ class CombinadoComOClienteTest extends TestCase
 
         $this->put(route('tarefas.update', $tarefa), ['no_lugar' => 1, 'prazo' => '2026-12-22']);
         $this->assertSame(1, $avisos());
+
+        // Remarcar pela Agenda é a mesma notícia.
+        $this->post(route('agenda.reagendar', $tarefa), ['prazo' => '2026-12-23', 'de_prazo' => '2026-12-22']);
+        $this->assertSame(2, $avisos());
+
+        // E a data do cliente que passa a ser antes da do time, também.
+        $this->put(route('tarefas.update', $tarefa), ['no_lugar' => 1, 'combinado_para' => '2026-12-10']);
+        $this->assertTrue(Notificacao::where('destinatario_id', $abriu->id)->where('meta', 'like', 'Com o cliente foi combinado 10/12%')->exists());
+    }
+
+    public function test_o_agente_registra_le_e_tira_o_combinado(): void
+    {
+        $agente = AlfaMatrizServer::actingAs(User::factory()->create());
+
+        $agente->tool(CriarTarefa::class, [
+            'titulo' => 'Relatório por turma', 'tipo' => 'operacional', 'pedido_por' => 'Colégio Exemplo', 'combinado_para' => '2026-12-18',
+        ])->assertOk();
+        $tarefa = Tarefa::sole();
+
+        $agente->tool(VerTarefa::class, ['tarefa' => '#'.$tarefa->id])
+            ->assertSee('Pedido por: Colégio Exemplo. Prazo combinado com o cliente: 18/12/2026.');
+
+        $agente->tool(EditarTarefa::class, ['tarefa' => '#'.$tarefa->id, 'combinado_para' => 'nenhum'])->assertOk();
+        $this->assertNull($tarefa->fresh()->combinado_para);
+        $this->assertSame('Colégio Exemplo', $tarefa->fresh()->pedido_por);
     }
 }
