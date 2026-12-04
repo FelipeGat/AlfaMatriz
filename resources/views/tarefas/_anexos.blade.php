@@ -221,15 +221,6 @@
         </div>
         @endunless
 
-        {{-- O vazio é dito na criação, onde importa saber que a prova pode
-             entrar agora, sem um segundo gesto depois de salvar. --}}
-        @if ($criacao)
-            <p x-show="! anexos.length" x-cloak
-               class="px-3 py-3 rounded-[5px] border border-dashed border-line text-center text-[12px] text-ink-faint">
-                Nenhum anexo ainda — o print do bug ou o log do erro pode entrar já aqui, e vai junto ao salvar.
-            </p>
-        @endif
-
         {{--
             O `name` do `input` é o que separa os dois modos, e é a linha mais
             fácil de quebrar em silêncio desta seção.

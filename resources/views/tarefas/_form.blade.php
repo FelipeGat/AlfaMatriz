@@ -89,6 +89,8 @@
           {{-- O tipo escolhido, para o relato de bug aparecer e sumir com o
                select (`_relato-bug`) e o Resumo virar "O que aconteceu". --}}
           tipo: @js($tipoInicial),
+          {{-- 'nao' ou 'sim': há prazo combinado com o cliente? Nasce sem resposta. --}}
+          combinado: @js(old('combinado', '')),
           @unless ($pai)
               {{-- A coluna de onde veio a criação rápida (`_coluna`), que só
                    preenche o título e abre este formulário (#204): o tipo
@@ -137,7 +139,7 @@
                os campos voltarem, daí o `setTimeout`; a coluna, ao contrário,
                zera na hora, porque a criação rápida a escreve logo depois do
                reset e um zero atrasado apagaria o que ela escreveu. --}}
-          @reset="@unless ($pai) etapa = ''; compromisso = ''; @endunless setTimeout(() => tipo = $el.elements['tipo'].value)"
+          @reset="@unless ($pai) etapa = ''; compromisso = ''; @endunless combinado = ''; setTimeout(() => tipo = $el.elements['tipo'].value)"
       @unless ($pai)
           x-on:nova-tarefa-rapida.window="comTitulo($event.detail)"
       @endunless>
@@ -218,7 +220,7 @@
                  escondido mede `scrollHeight` zero — sem isso, a tarefa com
                  resumo longo abriria para edição com a caixa pequena de novo,
                  que é justamente o caso em que o espaço faz falta. --}}
-            <textarea id="resumo-{{ $sufixo }}" name="resumo" rows="2" maxlength="500"
+            <textarea id="resumo-{{ $sufixo }}" name="resumo" rows="2" maxlength="500" @unless ($pai) required @endunless
                       x-data="{
                           acompanharOTexto() {
                               if (! this.$el.offsetParent) return
@@ -299,6 +301,7 @@
                      famílias, e numa lista corrida "AlfaMatriz" apareceria
                      entre dois produtos como se também fosse vendido. --}}
                 <select id="sistema_id-{{ $sufixo }}" name="sistema_id"
+                        @unless ($pai) :required="@js(\App\Models\Tarefa::TIPOS_COM_PORTOES).includes(tipo)" @endunless
                         class="block w-full h-9 py-0 rounded-control bg-input border-line text-ink text-[13px]">
                     <option value="">—</option>
                     @foreach ($sistemas->groupBy('natureza') as $natureza => $doGrupo)
@@ -336,18 +339,19 @@
                  primeiro. Vazio é o normal, e a linha abaixo diz isso. --}}
             @if ($podeTriar)
                 <div>
-                    <label for="prazo-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">Prazo</label>
+                    <label for="prazo-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">Prazo do time</label>
                     <input type="date" id="prazo-{{ $sufixo }}" name="prazo"
                            value="{{ old('prazo') }}"
                            class="block w-full h-9 py-0 rounded-control bg-input border-line text-ink text-[13px]">
-                    <p class="mt-1 text-[11px] leading-[1.4] text-ink-faint">
-                        Opcional. Com prazo, a tarefa aparece na Agenda.
-                    </p>
                 </div>
             @endif
         </div>
 
         @include('tarefas._relato-bug')
+
+        @unless ($pai)
+            @include('tarefas._combinado')
+        @endunless
 
         {{--
             A ausência dita UMA vez, e no lugar onde os campos estariam.
@@ -360,10 +364,11 @@
         @unless ($podeTriar)
             <p class="px-[11px] py-[9px] rounded-[5px] border text-[11.5px] leading-[1.5] text-ink-dim"
                style="background: var(--warn-tint); border-color: var(--warn-line)">
-                    A tarefa entra como <strong class="text-ink">A definir</strong>, sem responsável e sem prazo:
-                    priorizar, direcionar e combinar data são decisões da triagem.
+                    Prioridade, responsável e prazo do time são definidos na triagem.
             </p>
         @endunless
+
+        @include('tarefas._anexos', ['tarefa' => null])
 
         {{-- O checklist e os anexos já entram na criação (AC-234): os passos estão na
              cabeça de quem abre a tarefa, e o print está na tela dele. --}}
@@ -386,8 +391,17 @@
                  fica no `<form>` e enfileira antes; este entra depois na mesma
                  fila, e a palavra final é o vazio. --}}
             <div class="pt-4 border-t border-rule-strong"
-                 x-data="{ itens: @js($itensIniciais) }"
-                 @reset.window="if ($event.target.contains($el)) $nextTick(() => itens = [])">
+                 x-data="{ itens: @js($itensIniciais), aberto: @js($itensIniciais !== []) }"
+                 @reset.window="if ($event.target.contains($el)) { aberto = false; $nextTick(() => itens = []) }">
+                {{-- Recolhido: quem abre tarefa anexa o print e quase nunca lista
+                     passos, e a lista vazia empurrava o Salvar para baixo. --}}
+                <button type="button" x-show="! aberto" @click="aberto = true; $nextTick(() => $refs.item.focus())"
+                        class="inline-flex h-7 items-center gap-1.5 rounded-control bg-chip px-2.5 text-[12.5px] font-medium text-ink-dim transition hover:text-ink">
+                    <span class="h-[14px] w-[14px]"><x-nav-icon name="check-circle" :peso="1.7" /></span>
+                    Checklist
+                </button>
+
+                <div x-show="aberto" x-cloak>
                 <h4 class="font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink">Checklist</h4>
 
                 <ul class="mt-2 space-y-1">
@@ -411,20 +425,16 @@
                     </template>
                 </ul>
 
-                <input type="text" name="itens[]" maxlength="255"
+                <input type="text" name="itens[]" maxlength="255" x-ref="item"
                        placeholder="+ item · Enter para adicionar"
                        @keydown.enter.prevent="if ($el.value.trim()) { itens.push($el.value.trim()); $el.value = '' }"
                        class="mt-2 block w-full h-8 px-2.5 text-[12.5px] text-ink placeholder-ink-faint transition
                               bg-input border border-dashed !border-btn-line !rounded-ctl
                               focus:!border-brand">
 
-                <p class="mt-1.5 px-1 text-[11px] leading-[1.45] text-ink-faint">
-                    Checklist não é subtarefa: não tem responsável nem etapa, e não entra na conta de trabalho em curso.
-                    O que precisa de dono próprio vira tarefa.
-                </p>
+                </div>
             </div>
 
-        @include('tarefas._anexos', ['tarefa' => null])
     </div>
 
     <footer class="sticky bottom-0 shrink-0 flex items-center justify-end gap-2.5 px-4 py-3 border-t border-line bg-head">

@@ -233,7 +233,7 @@ class ModalDaTarefaTest extends TestCase
         $this->assertStringNotContainsString('Comentário meu', $modal);
 
         // Quem não é da conversa não vê o atalho: ele só levaria a uma recusa.
-        $this->assertStringNotContainsString('Abrir no chat', $this->modalDe($tarefa, User::factory()->create()));
+        $this->assertStringNotContainsString('Abrir no chat', $this->modalDe($tarefa, User::factory()->membro()->create()));
 
         // No chat, cada mensagem traz autor e de quem é; corrigir e apagar só
         // aparecem nas próprias (`minha`), e a rota recusa as alheias.

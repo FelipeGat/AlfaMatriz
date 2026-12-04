@@ -40,6 +40,12 @@ class TarefaService
         'defeito_quando' => 'nullable|date',
     ];
 
+    /** Quem pediu e o prazo combinado com o cliente (T-715): o mesmo formato nas duas portas. */
+    public const REGRAS_DO_COMBINADO = [
+        'pedido_por' => 'nullable|string|max:255',
+        'combinado_para' => 'nullable|date',
+    ];
+
     public function __construct(private readonly FluxoTarefaService $fluxo) {}
 
     /**
@@ -67,6 +73,11 @@ class TarefaService
         $dados['criado_por_id'] = $autor->id;
 
         $dados = $this->comORelatoDoBug($dados);
+
+        // Como data, pela trava de reenvio: ela compara o envio com a linha gravada.
+        if (filled($dados['combinado_para'] ?? null)) {
+            $dados['combinado_para'] = Carbon::parse($dados['combinado_para'])->startOfDay();
+        }
 
         $dados = $this->semTriagemDeQuemNaoTriaga($dados, $autor);
 
@@ -140,6 +151,8 @@ class TarefaService
         $responsavelAntes = $tarefa->responsavel_id;
 
         $tarefa->update($dados);
+
+        $this->avisarPrazoDepoisDoCombinado($tarefa, $autor);
 
         $etapaNova = $this->seguirOResponsavel($tarefa);
 
@@ -449,6 +462,28 @@ class TarefaService
             'icone' => 'user-plus',
             'titulo' => '«'.$tarefa->titulo.'» foi direcionada a você',
             'meta' => 'Em '.Tarefa::rotuloDaEtapa($tarefa->status).' · por '.$autor->name,
+            'rota' => route('tarefas.index'),
+            'tarefa_id' => $tarefa->id,
+        ]);
+    }
+
+    /**
+     * O time deu uma data depois da que foi combinada com o cliente (T-715): quem
+     * abriu precisa saber, porque é quem fala com ele. Sem isto, a diferença só
+     * apareceria na cobrança.
+     */
+    public function avisarPrazoDepoisDoCombinado(Tarefa $tarefa, User $autor): void
+    {
+        if (! $tarefa->wasChanged('prazo') || ! $tarefa->combinado_para || ! $tarefa->prazo?->gt($tarefa->combinado_para)) {
+            return;
+        }
+
+        Notificacao::avisar($tarefa->criado_por_id, $autor->id, [
+            'tipo' => 'prazo',
+            'nivel' => 'atencao',
+            'icone' => 'calendar',
+            'titulo' => '«'.$tarefa->titulo.'» ficou para '.$tarefa->prazo->format('d/m'),
+            'meta' => 'Com o cliente foi combinado '.$tarefa->combinado_para->format('d/m').'. Avise o cliente.',
             'rota' => route('tarefas.index'),
             'tarefa_id' => $tarefa->id,
         ]);

@@ -98,7 +98,14 @@
          `overflow-y-auto` fica nos dois casos: sem ele a célula com muitos
          cards estouraria a altura da faixa em vez de rolar por dentro.
     --}}
+    @php
+        // Coluna longa mostra as 20 primeiras (o Backlog chegou a 64). Quem esconde é
+        // o CSS: os cards continuam na lista, e arrastar e ordenar não mudam. Em raias
+        // não se aplica, porque lá as colunas já vêm divididas.
+        $naoCabem = $comCabecalho ? max(0, count($cards) - 20) : 0;
+    @endphp
     <div data-cards="{{ $alvo }}" data-rolagem="cards:{{ $alvo }}"
+         @if ($naoCabem) data-vinte-primeiras :data-vinte-primeiras="inteiras.includes('{{ $etapa['chave'] }}') ? null : ''" @endif
          x-show="! recolhida('{{ $etapa['chave'] }}', {{ ($etapa['quantidade'] ?? 0) === 0 ? 'true' : 'false' }})"
          class="flex-1 min-h-0 overflow-y-auto p-[10px] space-y-[10px] {{ $comCabecalho ? 'overscroll-y-contain' : '' }}">
         @forelse ($cards as $tarefa)
@@ -195,6 +202,12 @@
             </div>
         @endforelse
     </div>
+
+    @if ($naoCabem)
+        <button type="button" x-show="! recolhida('{{ $etapa['chave'] }}', false)" @click="alternarInteira('{{ $etapa['chave'] }}')"
+                class="shrink-0 h-9 border-t border-rule text-[12.5px] font-medium text-ink-dim transition hover:bg-chip hover:text-ink"
+                x-text="inteiras.includes('{{ $etapa['chave'] }}') ? 'Mostrar só as 20 primeiras' : '{{ $naoCabem === 1 ? 'Ver a outra' : 'Ver as outras '.$naoCabem }}'">Ver as outras {{ $naoCabem }}</button>
+    @endif
 
     {{--
         Criação rápida, no pé da coluna.

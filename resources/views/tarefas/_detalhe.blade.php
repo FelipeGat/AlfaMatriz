@@ -27,7 +27,8 @@
     // botão não aparece.
     $chat = app(\App\Services\ChatDaTarefa::class);
     $podeVerAConversa = $chat->podeVer($tarefa, $usuario);
-    $novasNoChat = $podeVerAConversa ? $chat->novas($tarefa, $usuario) : 0;
+    // A triagem lê qualquer conversa, mas "novas" só diz algo a quem é dela.
+    $novasNoChat = $chat->participa($tarefa, $usuario) ? $chat->novas($tarefa, $usuario) : 0;
 
     // O que o menu ⋯ oferece. Marcar duplicada é cancelar: vale para quem pode
     // mover esta tarefa. Arquivar é da triagem. Os dois, só em curso.

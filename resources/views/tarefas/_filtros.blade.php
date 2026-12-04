@@ -37,7 +37,7 @@
                class="flex-1 min-w-0 bg-transparent border-0 p-0 text-[13px] text-ink placeholder-ink-faint focus:ring-0">
     </label>
 
-    <x-folha-filtros />
+    <x-folha-filtros :computador="(bool) $raias" />
 
     <select name="sistema" class="h-[34px] py-0 text-[13px] rounded-control bg-input border-line text-ink-dim">
         <option value="">Todos os sistemas</option>
@@ -225,7 +225,7 @@
              uma escolha ENTRE si, e como texto solto elas se liam como três
              links independentes — nada dizia que ligar uma desliga as outras,
              nem qual estava valendo agora. --}}
-        <span class="ml-auto flex items-center gap-2">
+        <span data-sempre class="ml-auto flex items-center gap-2">
             <span class="font-mono text-[10px] uppercase tracking-caps text-ink-faint">Raias</span>
 
             {{-- Sem ícone: o desenho não tem nenhum aqui, e "Nenhuma" com um
@@ -244,7 +244,7 @@
 
     @if ($temFiltro)
         {{-- Link e não botão: limpar é ir para a mesma tela sem query nenhuma. --}}
-        <a href="{{ $noArquivo ? url()->current().'?situacao=arquivadas' : url()->current() }}"
+        <a data-sempre href="{{ $noArquivo ? url()->current().'?situacao=arquivadas' : url()->current() }}"
            class="h-[34px] px-3 inline-flex items-center rounded-control
                   font-mono text-[10.5px] uppercase tracking-caps text-ink-faint hover:text-brand transition">
             Limpar recorte

@@ -352,6 +352,7 @@ class Tarefa extends Model
         // o relato do bug ficou quem + quando, e o resto vai no resumo. As
         // colunas continuam no banco até a publicação seguinte — ver CLAUDE.md.
         'defeito_quem', 'defeito_quando',
+        'pedido_por', 'combinado_para',
     ];
 
     protected function casts(): array
@@ -361,6 +362,7 @@ class Tarefa extends Model
             // `date` e não `datetime`: prazo é o DIA combinado, e a hora
             // pertence ao compromisso. Ver a migração que criou a coluna.
             'prazo' => 'date',
+            'combinado_para' => 'date',
             'defeito_quando' => 'datetime',
             'bloqueado_em' => 'datetime',
             'arquivada_em' => 'datetime',

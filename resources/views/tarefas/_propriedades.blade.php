@@ -121,6 +121,28 @@
     </x-propriedade>
 @endif
 
+{{-- O que se combinou com o cliente (T-715). Fica à vista mesmo vazio: é aqui que
+     se registra a promessa feita depois de a tarefa aberta. --}}
+@if ($tarefa->tipo !== 'bug')
+    <x-propriedade rotulo="Quem pediu" editavel>
+        <input type="text" id="pedido_por-{{ $tarefa->id }}" name="pedido_por" maxlength="255" aria-label="Quem pediu"
+               value="{{ $tarefa->pedido_por }}" placeholder="Informar" title="{{ $tarefa->pedido_por }}"
+               @keydown.enter.prevent="$el.blur()" @change="salvar('pedido_por')"
+               class="h-[30px] w-full min-w-0 truncate !border-0 !bg-transparent p-0 text-[13px] font-medium focus:!ring-0">
+    </x-propriedade>
+@endif
+
+<x-propriedade rotulo="Com o cliente" :vazio="! $tarefa->combinado_para" editavel dica="Prazo combinado com o cliente">
+    {{ $tarefa->combinado_para?->format('d/m/Y') ?? ($tarefa->pedido_por ? 'Sem prazo' : 'Informar prazo') }}
+    <input type="date" id="combinado_para-{{ $tarefa->id }}" name="combinado_para" aria-label="Prazo combinado com o cliente"
+           value="{{ $tarefa->combinado_para?->format('Y-m-d') }}"
+           @click="$el.showPicker?.()"
+           @change="if ($el.value > '2000') salvar('combinado_para')"
+           @blur="if ($el.value !== $el.defaultValue) salvar('combinado_para')"
+           @keydown.enter.prevent="$el.blur()"
+           class="absolute inset-0 h-full w-full cursor-pointer px-2 py-0 text-[13px] opacity-0 focus:opacity-100">
+</x-propriedade>
+
 <x-propriedade rotulo="Nesta etapa" dica="{{ \App\Models\Tarefa::rotuloDaEtapa($tarefa->status) }} desde {{ $entrouEm->format('d/m/Y H:i') }}">
     <span class="font-normal text-ink-dim">{{ $tempoNaEtapa === 'agora' ? 'Desde agora' : 'Há '.$diasNaEtapa }}</span>
 </x-propriedade>

@@ -25,23 +25,9 @@
      class="pointer-events-none absolute right-0 top-0 bottom-0 w-10 z-10"
      style="background: linear-gradient(270deg, rgb(var(--canvas) / 0.55), transparent)"></div>
 
-<div data-cabeca-do-quadro class="shrink-0 flex items-center gap-3 px-4 h-[52px] border-b border-line">
-    <span class="h-7 w-7 shrink-0 rounded-tile flex items-center justify-center bg-brand/15 text-brand-text">
-        <span class="h-[15px] w-[15px]"><x-nav-icon name="view-grid" /></span>
-    </span>
-    {{-- `flex:0 0 auto` no título e `flex:0 1 auto` nos chips: quem
-         cede espaço primeiro são os chips, não o nome do quadro. É
-         a mesma prioridade de encolhimento da topbar. --}}
-    {{-- A identidade é o que CEDE o lugar na tela cheia: ali o quadro é a tela
-         inteira, e dizer que ele é o quadro repete o que já se está vendo. Os
-         ~190px que ela ocupa são o orçamento da barra que entra logo abaixo.
-         Quem esconde é o CSS, antes da primeira pintura (ver `app.css`). --}}
-    <div class="shrink-0" data-fora-da-tela-cheia>
-        <h2 class="font-display text-[15px] font-semibold text-ink leading-tight whitespace-nowrap">Quadro de tarefas</h2>
-        <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint whitespace-nowrap">
-            {{ count($etapas) }} etapas · concluída = em produção
-        </p>
-    </div>
+<div data-cabeca-do-quadro class="shrink-0 flex items-center gap-3 px-4 h-[44px] border-b border-line">
+    {{-- O título repetia o da página e custava meia linha: fica para o leitor de tela. --}}
+    <h2 class="sr-only">Quadro de tarefas</h2>
 
     {{-- A porta da legenda da esteira: só o ícone, por escolha do dono — a
          versão com rótulo ("como funciona") foi recusada. O tamanho é o dos
@@ -120,7 +106,7 @@
          mais que morasse dentro dele — as pílulas, o "ver como quadro" —
          sumiria no primeiro clique num checklist. O pedaço é o embrulho
          estreito lá embaixo, com exatamente o que a partial devolve. --}}
-    <div data-chips-do-quadro class="ml-auto min-w-0 flex items-center gap-2 overflow-x-auto">
+    <div data-chips-do-quadro class="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto">
         {{-- O recorte ativo, nomeado (AC-355): o select guarda o valor mas
              não o anuncia — com pessoa+sistema ligados a tela só contava
              "X de Y tarefas". Uma pílula por filtro, e cada ✕ tira só o seu:

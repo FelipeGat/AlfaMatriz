@@ -59,7 +59,7 @@ class ChatController extends Controller
                 'espera_voce' => $tarefa->esperaRespostaDe($usuario),
                 'espera_de' => $tarefa->temPergunta() ? $tarefa->perguntaPara?->name : null,
                 'rodadas' => (int) $tarefa->rodadas,
-                'somente_leitura' => in_array($tarefa->status, Tarefa::STATUS_TERMINAIS, true) || ! $chat->participa($tarefa, $usuario),
+                'somente_leitura' => in_array($tarefa->status, Tarefa::STATUS_TERMINAIS, true) || ! $chat->podeEscrever($tarefa, $usuario),
             ],
             'mensagens' => $chat->mensagens($tarefa, $usuario),
             'presenca' => $chat->presenca($tarefa, $usuario),
@@ -92,7 +92,7 @@ class ChatController extends Controller
         $this->bloquearVisaoDaMatriz();
 
         $usuario = $request->user();
-        abort_unless($chat->participa($tarefa, $usuario), 403, 'Você saiu desta tarefa: só pode ler a conversa.');
+        abort_unless($chat->podeEscrever($tarefa, $usuario), 403, 'Você saiu desta tarefa: só pode ler a conversa.');
 
         $data = $request->validate(['user_id' => 'required|integer|exists:users,id']);
 
@@ -111,7 +111,7 @@ class ChatController extends Controller
         $this->bloquearVisaoDaMatriz();
 
         $usuario = $request->user();
-        abort_unless($chat->participa($tarefa, $usuario), 403, 'Você saiu desta tarefa: só pode ler a conversa.');
+        abort_unless($chat->podeEscrever($tarefa, $usuario), 403, 'Você saiu desta tarefa: só pode ler a conversa.');
 
         $data = $request->validate([
             'corpo' => 'required|string|max:4000',
@@ -192,7 +192,7 @@ class ChatController extends Controller
         abort_unless($comentario->autor_id === $usuario->id, 403, "Só o autor {$verbo} a própria mensagem.");
 
         $tarefa = $comentario->tarefa;
-        abort_unless($tarefa && $chat->participa($tarefa, $usuario), 403, 'Você saiu desta tarefa: só pode ler a conversa.');
+        abort_unless($tarefa && $chat->podeEscrever($tarefa, $usuario), 403, 'Você saiu desta tarefa: só pode ler a conversa.');
         abort_if(in_array($tarefa->status, Tarefa::STATUS_TERMINAIS, true), 422, 'Esta tarefa está encerrada. Reabra a tarefa para mexer na conversa.');
     }
 }

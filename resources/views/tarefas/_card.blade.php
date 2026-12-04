@@ -76,10 +76,15 @@
      * 2px e sem o alfa 0.4 do protótipo porque 1px lavado sobre o fundo
      * recuado do quadro não se via: a borda existia e não informava nada.
      *
-     * Prioridade Baixa não tem cor (tom neutro) e fica em `line` — se todo
-     * card tivesse borda colorida, nenhuma se destacaria.
+     * Só Alta e Crítica têm cor (decisão do dono em 03/12/2026): mais da metade do
+     * quadro é Média, e com toda borda colorida nenhuma se destacava. A prioridade
+     * das outras continua no selo, e "A definir" no tracejado.
      */
-    $corDaBorda = $corPrioridade ? 'rgb(var(--'.$corPrioridade.'))' : 'var(--line)';
+    $corDaBorda = match (true) {
+        in_array($tarefa->prioridade, ['alta', 'critica'], true) => 'rgb(var(--'.$corPrioridade.'))',
+        $tarefa->prioridade === 'nao_definida' => 'var(--btn-line)',
+        default => 'var(--line)',
+    };
 
     /**
      * Duas prioridades não se separam pelo tom — se separam pela FORMA.
@@ -147,7 +152,7 @@
 <article data-tarefa="{{ $tarefa->id }}"
          @if ($nivelEsquecida && ! $bloqueada) data-esquecida="{{ $nivelEsquecida }}" @endif
          @if ($bloqueada) data-bloqueada="1" @endif
-         class="rounded-[5px] border-2 p-[10px] bg-card-quadro shadow-card {{ $semTriagem ? 'border-dashed' : '' }}"
+         class="rounded-[5px] {{ in_array($tarefa->prioridade, ['alta', 'critica'], true) ? 'border-2' : 'border' }} p-[10px] bg-card-quadro shadow-card {{ $semTriagem ? 'border-dashed' : '' }}"
          style="border-color: {{ $corDaBorda }}{{ $critica ? '; background-image: linear-gradient(var(--crit-tint), var(--crit-tint))' : '' }}">
 
     {{-- Linha 1: título e selos. `flex-start` porque o título quebra em duas
@@ -173,7 +178,8 @@
             notícia nenhuma sobre a tarefa. O título continua acima dele, em
             `ink` cheio a 13,5px, porque quem procura pelo assunto é a maioria.
         --}}
-        <p data-card-titulo class="min-w-0 flex-1 text-[13.5px] font-medium leading-[1.35] text-ink">
+        {{-- Três linhas no máximo: o erro de log que vira título ocupava dez. --}}
+        <p data-card-titulo title="{{ $tarefa->titulo }}" class="min-w-0 flex-1 line-clamp-3 break-words text-[13.5px] font-medium leading-[1.35] text-ink">
             <span class="font-mono text-[11.5px] font-semibold text-ink-dim">{{ $tarefa->codigo() }}</span>
 
             {{--
@@ -253,11 +259,31 @@
        title="Criada {{ $tarefa->criadoPor ? 'por '.$tarefa->criadoPor->name.' ' : '' }}em {{ $tarefa->created_at->format('d/m/Y H:i') }}">
         @if ($tarefa->criadoPor)
             <span class="min-w-0 flex-1 truncate">Criada por {{ $criadorCurto }}</span>
-            <span class="shrink-0">{{ $tarefa->created_at->format('d/m/Y H:i') }}</span>
+            {{-- Só o dia: a hora cortava o nome, e continua no `title`. --}}
+            <span class="shrink-0">{{ $tarefa->created_at->format('d/m/Y') }}</span>
         @else
-            <span class="min-w-0 flex-1 truncate">Criada em {{ $tarefa->created_at->format('d/m/Y H:i') }}</span>
+            <span class="min-w-0 flex-1 truncate">Criada em {{ $tarefa->created_at->format('d/m/Y') }}</span>
         @endif
     </p>
+
+    {{-- As duas datas (T-715): a do time e a combinada com o cliente. Vencida fica
+         em vermelho até a tarefa ir para produção; aí o prazo já foi cumprido. --}}
+    @if ($tarefa->prazo || $tarefa->combinado_para || $tarefa->pedido_por)
+        @php
+            $venceu = fn ($data) => $data?->isBefore(today()) && $tarefa->status !== 'em_producao';
+            $corDaData = fn ($data) => $venceu($data) ? 'font-semibold text-crit' : 'text-ink-dim';
+        @endphp
+        <p data-card-datas class="mt-[5px] flex flex-wrap gap-x-3 text-[11.5px] leading-[1.4]">
+            @if ($tarefa->prazo)
+                <span class="whitespace-nowrap {{ $corDaData($tarefa->prazo) }}" title="Prazo do time">Prazo {{ $tarefa->prazo->format('d/m') }}</span>
+            @endif
+            @if ($tarefa->combinado_para)
+                <span class="whitespace-nowrap {{ $corDaData($tarefa->combinado_para) }}" title="Prazo combinado com o cliente">Cliente {{ $tarefa->combinado_para->format('d/m') }}</span>
+            @elseif ($tarefa->pedido_por)
+                <span class="whitespace-nowrap text-ink-faint">Sem prazo combinado</span>
+            @endif
+        </p>
+    @endif
 
     {{--
         A tarja de pergunta.

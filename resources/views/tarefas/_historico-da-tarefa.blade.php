@@ -12,10 +12,33 @@
     $ordem = array_keys(\App\Models\Tarefa::STATUS);
     $nome = fn ($pessoa) => $pessoa?->name;
 
-    $fatos = collect([['quando' => $tarefa->created_at, 'quem' => $nome($tarefa->criadoPor), 'fez' => 'criou a tarefa', 'sem' => 'Tarefa criada']]);
+    // O que se combinou com o cliente (T-715): o informado ao abrir e cada mudança,
+    // com quem e quando. É a resposta para "mas eu tinha prometido".
+    $dia = fn ($data) => $data ? \Illuminate\Support\Carbon::parse($data)->format('d/m/Y') : null;
+    $combinados = $tarefa->auditorias()->where('acao', 'alterou')->orderBy('id')->get()
+        ->filter(fn ($linha) => array_key_exists('combinado_para', $linha->alteracoes ?? []));
+    $aoAbrir = $dia($combinados->isEmpty() ? $tarefa->combinado_para : $combinados->first()->alteracoes['combinado_para']['de']);
+
+    $fatos = collect([[
+        'quando' => $tarefa->created_at, 'quem' => $nome($tarefa->criadoPor), 'fez' => 'criou a tarefa', 'sem' => 'Tarefa criada',
+        'nota' => $aoAbrir ? 'Combinado com o cliente para '.$aoAbrir : null,
+    ]]);
+
+    foreach ($combinados as $linha) {
+        $para = $dia($linha->alteracoes['combinado_para']['para']);
+        $fatos->push([
+            'quando' => $linha->created_at, 'quem' => $linha->usuario_nome,
+            'fez' => $para ? 'informou o prazo combinado com o cliente:' : 'tirou o prazo combinado com o cliente',
+            'sem' => $para ? 'Prazo combinado com o cliente:' : 'Sem prazo combinado com o cliente',
+            'etapa' => $para,
+        ]);
+    }
 
     foreach ($tarefa->eventos->sortBy('id') as $evento) {
-        $volta = array_search($evento->para_status, $ordem, true) < array_search($evento->de_status, $ordem, true);
+        $de = array_search($evento->de_status, $ordem, true);
+        $para = array_search($evento->para_status, $ordem, true);
+        // Etapa aposentada não tem lugar na ordem: sem os dois lados, não é volta.
+        $volta = $de !== false && $para !== false && $para < $de;
 
         $fatos->push([
             'quando' => $evento->entrou_em,

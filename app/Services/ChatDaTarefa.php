@@ -134,13 +134,23 @@ class ChatDaTarefa
 
     /**
      * Ler: quem é do chat, e também quem já escreveu nele e saiu da tarefa (troca
-     * de responsável: fica com leitura, decisão do Rossini em 02/12). Escrever,
-     * lista e contagem de novas continuam só de quem participa hoje.
+     * de responsável: fica com leitura, decisão do Rossini em 02/12). Lista,
+     * avisos e contagem de novas continuam só de quem participa hoje.
      */
     public function podeVer(Tarefa $tarefa, User $usuario): bool
     {
-        return $this->participa($tarefa, $usuario)
+        return $this->podeEscrever($tarefa, $usuario)
             || $tarefa->comentarios()->where('autor_id', $usuario->id)->exists();
+    }
+
+    /**
+     * Escrever: quem é do chat e quem faz triagem, em qualquer tarefa (decisão do
+     * Rossini em 03/12): quem prioriza precisa ler o que foi dito e perguntar, sem
+     * depender de alguém o chamar. Ler não o põe na lista nem nos avisos.
+     */
+    public function podeEscrever(Tarefa $tarefa, User $usuario): bool
+    {
+        return $usuario->podeTriarTarefas() || $this->participa($tarefa, $usuario);
     }
 
     /** Quantas mensagens de outras pessoas esta pessoa ainda não leu na tarefa. */
@@ -296,6 +306,15 @@ class ChatDaTarefa
             $this->fluxo->perguntar($tarefa, $usuario, $corpo, $perguntarA);
         } else {
             $this->tarefas->comentar($tarefa, $corpo, $usuario);
+        }
+
+        // Quem fala de fora (a triagem) entra na conversa: sem isto, a resposta ao
+        // que escreveu chegaria sem aviso nenhum.
+        if (! $this->participa($tarefa, $usuario)) {
+            ChatParticipante::firstOrCreate(
+                ['tarefa_id' => $tarefa->id, 'user_id' => $usuario->id],
+                ['adicionado_por_id' => $usuario->id],
+            );
         }
     }
 

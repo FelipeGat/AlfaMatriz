@@ -47,7 +47,7 @@ class ChatDaTarefaTest extends TestCase
     {
         $ana = User::factory()->create();
         $bia = User::factory()->create();
-        $de_fora = User::factory()->create();
+        $de_fora = User::factory()->membro()->create();
         $t = $this->tarefa($ana, $bia);
         $this->escrever($t, $ana, 'primeira');
         $this->escrever($t, $bia, 'segunda');
@@ -197,7 +197,7 @@ class ChatDaTarefaTest extends TestCase
     public function test_quem_saiu_da_tarefa_le_mas_nao_escreve_nem_ve_na_lista(): void
     {
         $ana = User::factory()->create();
-        $bia = User::factory()->create();
+        $bia = User::factory()->membro()->create();
         $caio = User::factory()->create();
         $t = $this->tarefa($ana, $bia);
         $this->escrever($t, $bia, 'comecei');
@@ -245,7 +245,7 @@ class ChatDaTarefaTest extends TestCase
     {
         $ana = User::factory()->create();
         $bia = User::factory()->create();
-        $caio = User::factory()->create();
+        $caio = User::factory()->membro()->create();
         $t = $this->tarefa($ana, $bia);
         $this->escrever($t, $ana, 'antes de o Caio entrar');
 
@@ -297,6 +297,30 @@ class ChatDaTarefaTest extends TestCase
         $this->assertEqualsCanonicalizing([$ana->name, $bia->name, $caio->name, $davi->name], $nomes);
     }
 
+    /** Decisão do Rossini em 03/12: quem faz triagem lê e escreve em qualquer tarefa. */
+    public function test_triagem_le_e_escreve_em_tarefa_alheia_e_so_entra_na_conversa_ao_escrever(): void
+    {
+        $ana = User::factory()->membro()->create();
+        $triagem = User::factory()->create();
+        $t = $this->tarefa($ana);
+        $this->escrever($t, $ana, 'prometi para sexta');
+
+        $conversa = $this->actingAs($triagem)->getJson(route('chat.conversa', $t))->assertOk();
+        $this->assertSame(['prometi para sexta'], array_column($conversa->json('mensagens'), 'corpo'));
+        $this->assertFalse($conversa->json('tarefa.somente_leitura'));
+
+        // Ler não traz a conversa para a lista nem os avisos.
+        $this->assertSame([], $this->getJson(route('chat.resumo'))->json('conversas'));
+        $this->escreverPelaRota($t, $ana);
+        $this->assertSame(0, \App\Models\Notificacao::where('destinatario_id', $triagem->id)->where('titulo', 'like', $ana->name.' escreveu%')->count());
+
+        // Escrever traz: senão a resposta chegaria sem aviso nenhum.
+        $this->actingAs($triagem)->postJson(route('chat.enviar', $t), ['corpo' => 'prometeu a quem?'])->assertCreated();
+        $this->assertContains($t->id, array_column($this->getJson(route('chat.resumo'))->json('conversas'), 'tarefa_id'));
+        $this->escreverPelaRota($t, $ana);
+        $this->assertSame(1, \App\Models\Notificacao::where('destinatario_id', $triagem->id)->where('titulo', 'like', $ana->name.' escreveu%')->count());
+    }
+
     private function escreverPelaRota(Tarefa $t, User $autor): void
     {
         $this->actingAs($autor)->postJson(route('chat.enviar', $t), ['corpo' => 'e aí, Caio?'])->assertCreated();
@@ -306,7 +330,7 @@ class ChatDaTarefaTest extends TestCase
     {
         $ana = User::factory()->create();
         $bia = User::factory()->create();
-        $de_fora = User::factory()->create();
+        $de_fora = User::factory()->membro()->create();
         $inativo = User::factory()->create(['ativo' => false]);
         $t = $this->tarefa($ana, $bia);
 
