@@ -1,5 +1,14 @@
 # Changelog — AlfaMatriz
 
+## AlfaMatriz — 04/12/2026 — Conversas: lidas e não lidas (v2026.12.04.3, T-715)
+
+### Novidades
+
+- **Não lidas:** a lista de conversas agora tem uma aba só com as que você ainda
+  não leu.
+- **Marcar todas como lidas:** limpa os avisos de uma vez. As perguntas para
+  você continuam marcadas até você responder.
+
 ## AlfaMatriz — 04/12/2026 — Quadro de tarefas novo, com conversas (v2026.12.04.2, T-715)
 
 ### Novidades
