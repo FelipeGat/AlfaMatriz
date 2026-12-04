@@ -42,13 +42,24 @@
                     </div>
                 </header>
 
+                <div x-show="conversas.length > 0" class="shrink-0 flex items-center gap-1 border-b border-line px-3 py-1.5 text-[12px] font-medium">
+                    <button type="button" @click="soNaoLidas = false" :aria-pressed="! soNaoLidas"
+                            class="h-[26px] rounded-control px-2 transition" :class="soNaoLidas ? 'text-ink-mute hover:text-ink' : 'bg-chip text-ink'">Todas</button>
+                    <button type="button" @click="soNaoLidas = true" :aria-pressed="soNaoLidas"
+                            class="h-[26px] rounded-control px-2 transition" :class="soNaoLidas ? 'bg-chip text-ink' : 'text-ink-mute hover:text-ink'"
+                            x-text="'Não lidas' + (naoLidas.length ? ' ' + naoLidas.length : '')"></button>
+                    <button type="button" x-show="naoLidas.length" @click="marcarLidas()"
+                            class="ml-auto h-[26px] text-brand-text transition hover:underline">Marcar todas como lidas</button>
+                </div>
+
                 <div class="flex-1 overflow-y-auto">
+                    <p x-show="conversas.length && ! listadas.length" class="px-4 py-6 text-[12.5px] text-ink-faint">Você leu todas as conversas.</p>
                     <p x-show="conversas.length === 0" class="px-4 py-6 text-[12.5px] text-ink-faint">
                         Nenhuma conversa ainda. Quando alguém escrever numa tarefa sua, ela aparece aqui.
                     </p>
-                    <template x-for="(c, i) in [...conversas.filter(x => ! x.encerrada), ...conversas.filter(x => x.encerrada)]" :key="c.tarefa_id">
+                    <template x-for="(c, i) in listadas" :key="c.tarefa_id">
                         <div>
-                        <p x-show="c.encerrada && (i === 0 || ! [...conversas.filter(x => ! x.encerrada), ...conversas.filter(x => x.encerrada)][i - 1].encerrada)"
+                        <p x-show="c.encerrada && (i === 0 || ! listadas[i - 1]?.encerrada)"
                            class="px-4 pt-3 pb-1 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Encerradas</p>
                         <button type="button" data-conversa @click="abrir(c.tarefa_id)"
                                 class="w-full text-left px-4 py-2.5 border-b border-line hover:bg-panel-raised transition flex flex-col gap-0.5">

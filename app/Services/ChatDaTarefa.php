@@ -10,6 +10,7 @@ use App\Models\TarefaComentario;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -172,7 +173,8 @@ class ChatDaTarefa
 
     /**
      * A lista de conversas: a mais recente primeiro, com a prévia, as novas e
-     * se a bola está com esta pessoa.
+     * se a bola está com esta pessoa. O limite só corta o que já foi lido: a não
+     * lida mais velha precisa aparecer em "Não lidas".
      *
      * @return array<int, array<string, mixed>>
      */
@@ -181,8 +183,7 @@ class ChatDaTarefa
         $tarefas = $this->conversasDe($usuario)
             ->with(['comentarios' => fn ($q) => $q->with('autor:id,name')->reorder('id', 'desc')->limit(1)])
             ->get()
-            ->sortByDesc(fn (Tarefa $t) => $t->comentarios->first()?->id)
-            ->take($limite);
+            ->sortByDesc(fn (Tarefa $t) => $t->comentarios->first()?->id);
 
         return $tarefas->map(function (Tarefa $t) use ($usuario) {
             $ultima = $t->comentarios->first();
@@ -199,7 +200,7 @@ class ChatDaTarefa
                 'previa' => $ultima ? $this->previa($ultima, $usuario) : '',
                 'quando' => $ultima?->created_at?->toIso8601String(),
             ];
-        })->values()->all();
+        })->values()->filter(fn (array $c, int $i) => $i < $limite || $c['novas'] > 0)->values()->all();
     }
 
     private function previa(TarefaComentario $c, User $usuario): string
@@ -207,13 +208,6 @@ class ChatDaTarefa
         $quem = $c->autor_id === $usuario->id ? 'Você' : Str::before((string) $c->autor?->name, ' ');
 
         return $quem.': '.Str::limit(preg_replace('/\s+/', ' ', (string) $c->corpo), 80);
-    }
-
-    /** O total que o botão fechado mostra. */
-    public function totalDeNovas(User $usuario): int
-    {
-        return $this->conversasDe($usuario)->pluck('tarefas.id')
-            ->sum(fn (int $id) => $this->mensagensNaoLidas($id, $usuario)->count());
     }
 
     /**
@@ -275,6 +269,17 @@ class ChatDaTarefa
         $l->lido_ate_id = max((int) $l->lido_ate_id, $ateId);
         $l->entregue_ate_id = max((int) $l->entregue_ate_id, $ateId);
         $l->save();
+    }
+
+    /**
+     * "Marcar todas como lidas". Só até onde a lista já chegou à pessoa: a mensagem
+     * que entrar no instante do clique continua nova.
+     */
+    public function marcarTodasLidas(User $usuario): void
+    {
+        ChatLeitura::where('user_id', $usuario->id)
+            ->whereColumn('lido_ate_id', '<', 'entregue_ate_id')
+            ->update(['lido_ate_id' => DB::raw('entregue_ate_id')]);
     }
 
     /**

@@ -33,6 +33,8 @@ export const chatDoCanto = () => ({
     aberto: false,
     total: 0,
     conversas: [],
+    /** A aba "Não lidas" da lista. */
+    soNaoLidas: false,
     atual: null, // { tarefa, mensagens, pessoas, presenca, pode_perguntar }
     atualId: null,
     texto: '',
@@ -59,6 +61,20 @@ export const chatDoCanto = () => ({
         this.bater();
         this.agendar();
         document.addEventListener('visibilitychange', () => this.agendar());
+    },
+
+    get naoLidas() {
+        return this.conversas.filter((c) => c.novas > 0);
+    },
+
+    /** A lista na tela: as encerradas vão para o fim. */
+    get listadas() {
+        return (this.soNaoLidas ? this.naoLidas : this.conversas).toSorted((a, b) => Boolean(a.encerrada) - Boolean(b.encerrada));
+    },
+
+    async marcarLidas() {
+        await pedir('/chat/lidas', { method: 'POST' }).catch(() => {});
+        this.bater();
     },
 
     /** Mais rápido com a conversa aberta; quase parado com a aba escondida. */

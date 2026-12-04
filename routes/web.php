@@ -105,6 +105,8 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
     // (comentar: `tarefas` incluir; perguntar e responder: editar, no controller).
     Route::get('chat/resumo', [ChatController::class, 'resumo'])
         ->name('chat.resumo')->middleware('permissao:tarefas,ler');
+    Route::post('chat/lidas', [ChatController::class, 'lidas'])
+        ->name('chat.lidas')->middleware('permissao:tarefas,ler');
     Route::get('chat/{tarefa}', [ChatController::class, 'conversa'])
         ->name('chat.conversa')->whereNumber('tarefa')->middleware('permissao:tarefas,ler');
     Route::post('chat/{tarefa}', [ChatController::class, 'enviar'])

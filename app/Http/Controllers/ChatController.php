@@ -32,12 +32,22 @@ class ChatController extends Controller
         $usuario = $request->user();
         $chat->baterPresenca($usuario);
         $chat->marcarEntregue($usuario);
+        $conversas = $chat->lista($usuario);
 
         return response()->json([
-            'total_novas' => $chat->totalDeNovas($usuario),
-            'conversas' => $chat->lista($usuario),
+            'total_novas' => array_sum(array_column($conversas, 'novas')),
+            'conversas' => $conversas,
             'som' => (bool) ($usuario->aviso_sonoro ?? true),
         ]);
+    }
+
+    /** "Marcar todas como lidas", na lista de conversas. */
+    public function lidas(Request $request, ChatDaTarefa $chat): JsonResponse
+    {
+        $this->bloquearVisaoDaMatriz();
+        $chat->marcarTodasLidas($request->user());
+
+        return response()->json(['ok' => true]);
     }
 
     /** A conversa de uma tarefa. Abrir conta como ler. */

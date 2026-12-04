@@ -89,6 +89,43 @@ class ChatDaTarefaTest extends TestCase
         $this->assertSame(1, $this->actingAs($ana)->getJson(route('chat.resumo'))->json('total_novas'));
     }
 
+    public function test_marcar_todas_como_lidas_so_ate_o_que_a_lista_mostrou(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $outra = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'oi');
+        $this->escrever($outra, $ana, 'olá');
+        $this->actingAs($bia)->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 2);
+
+        // Chegou depois da lista: a Bia ainda não viu.
+        $this->escrever($t, $ana, 'mais uma');
+        $this->postJson(route('chat.lidas'))->assertOk();
+        $this->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 1);
+
+        // Só as dela: a leitura dos outros não muda.
+        $this->escrever($outra, $bia, 'resposta');
+        $this->actingAs($ana)->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 1);
+        $this->actingAs($bia)->postJson(route('chat.lidas'));
+        $this->actingAs($ana)->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 1);
+    }
+
+    public function test_nao_lida_antiga_aparece_mesmo_alem_do_limite(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $antiga = $this->tarefa($ana, $bia);
+        $this->escrever($antiga, $ana, 'ninguém leu');
+        $this->escrever($this->tarefa($ana, $bia), $bia, 'minha');
+        $this->escrever($this->tarefa($ana, $bia), $bia, 'minha');
+
+        $lista = app(\App\Services\ChatDaTarefa::class)->lista($bia, 1);
+
+        $this->assertCount(2, $lista);
+        $this->assertSame($antiga->id, $lista[1]['tarefa_id']);
+    }
+
     public function test_historico_antigo_nao_vira_novo(): void
     {
         $ana = User::factory()->create();
