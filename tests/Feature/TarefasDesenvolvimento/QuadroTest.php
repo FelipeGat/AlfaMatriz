@@ -324,10 +324,6 @@ class QuadroTest extends TestCase
         $this->assertStringContainsString('Buscar e filtrar', $html);
         $this->assertStringContainsString("alternarFiltros()", $html);
 
-        // E a identidade que sai para dar lugar a eles: a altura do cabeçalho
-        // não muda, o inquilino é que muda.
-        $this->assertStringContainsString('data-fora-da-tela-cheia', $html);
-
         // Uma barra só: o botão marca a que já existe na página, em vez de o
         // quadro imprimir os mesmos seis selects outra vez.
         $this->assertStringContainsString('data-barra-de-filtros', $html);
@@ -607,40 +603,33 @@ class QuadroTest extends TestCase
     }
 
     /**
-     * @spec:AC-212 Os quatro chips aparecem SEMPRE, e zerados ficam apagados em vez de
-     * sumir: o cabeçalho não muda de forma conforme o dia, e "0 travadas" também é
-     * notícia. Todos filtram, menos o de hoje — o que foi concluído já saiu do quadro,
-     * e ele leva ao Histórico.
-     *
-     * Quem faz triagem vê um quinto, o das candidatas a arquivar (#208).
+     * @spec:AC-212 O chip aparece quando há o que contar, e filtra. Zerado some
+     * (decisão do dono em 03/12/2026, que troca a de mostrar sempre), menos o que
+     * está ligado: é por ele que se volta ao quadro inteiro.
      */
-    public function test_os_quatro_chips_do_cabecalho_aparecem_sempre_e_filtram(): void
+    public function test_os_chips_do_cabecalho_aparecem_quando_ha_o_que_contar_e_filtram(): void
     {
         $usuario = User::factory()->create();
+        $chips = fn (array $query = []) => collect($this->actingAs($usuario)->get(route('tarefas.index', $query))->assertOk()->viewData('chips'));
 
-        $chips = collect($this->actingAs($usuario)->get(route('tarefas.index'))->assertOk()->viewData('chips'));
+        $this->assertSame([], $chips()->all());
+        $this->assertSame(['0 travadas'], $chips(['situacao' => 'travadas'])->pluck('label')->all());
 
-        $this->assertCount(5, $chips, 'Zerado o chip fica apagado, não some.');
+        Tarefa::factory()->create(['status' => 'backlog'])->forceFill(['bloqueado_em' => now()])->save();
 
-        $this->assertSame(
-            ['0 p/ você', '0 travadas', '0 p/ subir', '0 p/ arquivar', '0 hoje'],
-            $chips->pluck('label')->all()
-        );
+        $this->assertSame(['1 travadas'], $chips()->pluck('label')->all());
+        $this->assertStringContainsString('situacao=travadas', $chips()->first()['href']);
+    }
 
-        $recortes = $chips->pluck('href')->all();
-        $this->assertStringContainsString('situacao=esperando_mim', $recortes[0]);
-        $this->assertStringContainsString('situacao=travadas', $recortes[1]);
-        $this->assertStringContainsString('situacao=prontas', $recortes[2]);
-        $this->assertStringContainsString('situacao=para_arquivar', $recortes[3]);
-        $this->assertSame(route('tarefas.historico'), $recortes[4],
-            'O de hoje não filtra o quadro: o que foi concluído já saiu dele.');
+    /** Coluna longa mostra as 20 primeiras, e o resto a um clique (decisão do dono em 03/12/2026). */
+    public function test_coluna_longa_mostra_as_vinte_primeiras(): void
+    {
+        $usuario = User::factory()->create();
+        Tarefa::factory()->count(20)->create(['status' => 'backlog']);
+        $this->actingAs($usuario)->get(route('tarefas.index'))->assertDontSee('data-vinte-primeiras :', false);
 
-        // Quem não faz triagem não arquiva, e não vê a sugestão.
-        $membro = User::factory()->membro()->create();
-        $this->assertSame(
-            ['0 p/ você', '0 travadas', '0 p/ subir', '0 hoje'],
-            collect($this->actingAs($membro)->get(route('tarefas.index'))->viewData('chips'))->pluck('label')->all()
-        );
+        Tarefa::factory()->count(3)->create(['status' => 'backlog']);
+        $this->get(route('tarefas.index'))->assertSee('data-vinte-primeiras :', false)->assertSee('Ver as outras 3');
     }
 
     /**

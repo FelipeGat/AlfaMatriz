@@ -14,6 +14,8 @@ $maxWidth = [
     // O modal da tarefa: 620px é o valor do desenho, e não há passo da escala
     // do Tailwind nesse ponto — `xl` dá 576 e `2xl` dá 672.
     'tarefa' => 'sm:max-w-[620px]',
+    // A tarefa aberta tem duas colunas: o conteúdo e os dados dela.
+    'tarefa-aberta' => 'sm:max-w-[980px]',
 ][$maxWidth];
 @endphp
 
@@ -108,6 +110,7 @@ $maxWidth = [
             dentro, a moldura fica parada e o conteúdo é que anda — que é o
             comportamento que se espera de um diálogo.
         --}}
+        data-rolagem="modal-{{ $name }}"
         class="mb-6 max-h-[85vh] overflow-y-auto overscroll-contain rounded-panel border border-line bg-panel shadow-none transform transition-all sm:w-full {{ $maxWidth }} sm:mx-auto"
         x-transition:enter="ease-out duration-150"
         x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"

@@ -9,18 +9,18 @@
 
     Espera: $entrega.
 --}}
-<dl class="mt-1.5 flex flex-col gap-1.5">
+<dl class="flex flex-col gap-2.5">
     <div>
-        <dt class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-faint">O que foi feito</dt>
-        <dd class="text-[12.5px] leading-[1.45] text-ink whitespace-pre-wrap">{{ $entrega->o_que_foi_feito }}</dd>
+        <dt class="text-[12px] font-semibold text-ink-mute">O que foi feito</dt>
+        <dd class="mt-0.5 text-[13px] leading-[1.5] text-ink whitespace-pre-wrap">{{ $entrega->o_que_foi_feito }}</dd>
     </div>
     <div>
-        <dt class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-faint">Como testar</dt>
-        <dd class="text-[12.5px] leading-[1.45] text-ink whitespace-pre-wrap">{{ $entrega->como_testar }}</dd>
+        <dt class="text-[12px] font-semibold text-ink-mute">Como testar</dt>
+        <dd class="mt-0.5 text-[13px] leading-[1.5] text-ink whitespace-pre-wrap">{{ $entrega->como_testar }}</dd>
     </div>
     @if (filled($entrega->pr_commits))
         <div>
-            <dt class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-faint">PR e commits</dt>
+            <dt class="text-[12px] font-semibold text-ink-mute">PR e commits</dt>
             {{-- Montado em PHP, e não com @foreach/@if no meio da linha: o
                  pre-wrap mostraria cada quebra entre as diretivas como espaço,
                  e o Blade não compila duas diretivas coladas. Cada pedaço
@@ -33,7 +33,7 @@
                         : e($trecho['texto']))
                     ->implode('');
             @endphp
-            <dd class="text-[12.5px] leading-[1.45] text-ink whitespace-pre-wrap break-words">{!! $prEmHtml !!}</dd>
+            <dd class="mt-0.5 text-[13px] leading-[1.5] text-ink whitespace-pre-wrap break-words">{!! $prEmHtml !!}</dd>
         </div>
     @endif
 </dl>

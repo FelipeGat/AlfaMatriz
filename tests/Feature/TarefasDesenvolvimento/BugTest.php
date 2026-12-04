@@ -291,7 +291,7 @@ class BugTest extends TestCase
         $this->assertStringContainsString('placeholder="Descreva o que aconteceu', $this->trechoEntre($modalBug, 'id="resumo-'.$bug->id.'"', '</textarea>'));
 
         $modalDev = $this->actingAs($usuario)->get(route('tarefas.modal', $dev))->getContent();
-        $this->assertStringContainsString('>Resumo</label>', $this->trechoEntre($modalDev, 'for="resumo-'.$dev->id.'"', '</label>').'</label>');
+        $this->assertStringContainsString('>O que precisa ser feito</label>', $this->trechoEntre($modalDev, 'for="resumo-'.$dev->id.'"', '</label>').'</label>');
     }
 
     /**

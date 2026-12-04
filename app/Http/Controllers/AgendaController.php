@@ -216,6 +216,7 @@ class AgendaController extends Controller
         }
 
         $tarefa->update(['prazo' => Carbon::parse($dados['prazo'])->toDateString()]);
+        app(\App\Services\TarefaService::class)->avisarPrazoDepoisDoCombinado($tarefa, $request->user());
 
         return $this->voltar($request, 'Prazo remarcado para '
             .Carbon::parse($dados['prazo'])->translatedFormat('d/m').'.');

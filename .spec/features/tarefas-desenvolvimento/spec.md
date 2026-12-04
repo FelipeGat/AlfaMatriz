@@ -107,10 +107,11 @@ aberto, em desenvolvimento, em teste e concluído.
 - **Dado** o quadro aberto, com tarefas de prioridades diferentes na mesma
   coluna
 - **Quando** corro o olho pela coluna, sem parar em nenhum card
-- **Então** a borda de cada card é do tom da prioridade dele, grossa o bastante
-  para ser lida de relance — e ela **não muda** quando a tarefa está travada,
-  voltou de um portão, tem pergunta em aberto ou envelheceu; a Baixa, que não
-  tem tom próprio na escala (AC-126), fica na borda neutra
+- **Então** só Alta e Crítica têm borda no tom da prioridade, grossa o bastante
+  para ser lida de relance; as outras ficam na borda neutra, porque com todas
+  coloridas nenhuma se destacava (decisão de 03/12/2026) — e a borda **não muda**
+  quando a tarefa está travada, voltou de um portão, tem pergunta em aberto ou
+  envelheceu
 
 #### AC-357 — A forma reforça as duas pontas da escala
 
@@ -796,7 +797,7 @@ seja o que está acontecendo.
 #### AC-210 — Excluir apaga; cancelar encerra
 
 - **Dado** uma tarefa aberta por engano
-- **Quando** uso o excluir do rodapé do detalhe, em dois passos
+- **Quando** uso o excluir do menu ⋯ do detalhe, em dois passos
 - **Então** o registro some de verdade — e a tela declara ali mesmo que, para
   encerrar mantendo o histórico, o caminho é cancelar. Excluir é só de quem
   triaga

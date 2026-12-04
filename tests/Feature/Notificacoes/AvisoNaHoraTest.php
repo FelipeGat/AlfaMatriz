@@ -85,7 +85,28 @@ class AvisoNaHoraTest extends TestCase
         $this->assertTrue($this->avisoDe($validador)->sonora);
         $this->assertFalse($this->avisoDe($quemAbriu)->sonora);
         $this->assertNull($this->avisoDe($outro), 'quem comentou não é avisado');
-        $this->assertStringContainsString('Outro comentou', $this->avisoDe($dev)->titulo);
+        $this->assertStringContainsString('Outro escreveu', $this->avisoDe($dev)->titulo);
+    }
+
+    /** T-715: mensagens seguidas do mesmo autor viram uma linha só no sino, até ser lida. */
+    public function test_mensagens_seguidas_do_mesmo_autor_viram_uma_linha_so_no_sino(): void
+    {
+        [$tarefa, $dev, , $outro] = $this->tarefaComEnvolvidos();
+        $outro->update(['name' => 'Outro']);
+
+        foreach (['primeira', 'segunda', 'terceira'] as $corpo) {
+            $this->actingAs($outro)->postJson(route('chat.enviar', $tarefa), ['corpo' => $corpo])->assertCreated();
+        }
+
+        $avisos = Notificacao::where('destinatario_id', $dev->id)->where('tipo', 'comentario')->get();
+        $this->assertCount(1, $avisos);
+        $this->assertStringContainsString('Outro escreveu 3 mensagens', $avisos->first()->titulo);
+        $this->assertSame('terceira', $avisos->first()->meta);
+
+        // Lida a linha, a próxima mensagem abre aviso novo (e toca de novo).
+        $avisos->first()->forceFill(['lida_em' => now()])->save();
+        $this->actingAs($outro)->postJson(route('chat.enviar', $tarefa), ['corpo' => 'quarta'])->assertCreated();
+        $this->assertSame(2, Notificacao::where('destinatario_id', $dev->id)->where('tipo', 'comentario')->count());
     }
 
     public function test_o_salvar_com_comentario_tambem_avisa(): void

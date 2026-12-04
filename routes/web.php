@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\PrimeiroAcessoController;
 use App\Http\Controllers\CadastroAuxiliarController;
 use App\Http\Controllers\CategoriaController;
 use App\Http\Controllers\CentralIaController;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\CentroControleController;
 use App\Http\Controllers\CentroCustoController;
 use App\Http\Controllers\ClienteController;
@@ -98,6 +99,22 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
         ->name('senha.primeiro-acesso');
     Route::put('primeiro-acesso', [PrimeiroAcessoController::class, 'update'])
         ->name('senha.primeiro-acesso.update');
+
+    // O chat do canto (T-715): uma conversa por tarefa, em qualquer tela. Ler
+    // vale para quem já vê a tarefa; escrever repete as permissões da tarefa
+    // (comentar: `tarefas` incluir; perguntar e responder: editar, no controller).
+    Route::get('chat/resumo', [ChatController::class, 'resumo'])
+        ->name('chat.resumo')->middleware('permissao:tarefas,ler');
+    Route::get('chat/{tarefa}', [ChatController::class, 'conversa'])
+        ->name('chat.conversa')->whereNumber('tarefa')->middleware('permissao:tarefas,ler');
+    Route::post('chat/{tarefa}', [ChatController::class, 'enviar'])
+        ->name('chat.enviar')->whereNumber('tarefa')->middleware('permissao:tarefas');
+    Route::post('chat/{tarefa}/participantes', [ChatController::class, 'adicionar'])
+        ->name('chat.participantes')->whereNumber('tarefa')->middleware('permissao:tarefas');
+    Route::put('chat/mensagens/{comentario}', [ChatController::class, 'corrigir'])
+        ->name('chat.corrigir')->whereNumber('comentario')->middleware('permissao:tarefas');
+    Route::delete('chat/mensagens/{comentario}', [ChatController::class, 'apagar'])
+        ->name('chat.apagar')->whereNumber('comentario')->middleware('permissao:tarefas');
 
     // O sino não tem tela: o painel viaja com a sidebar, em todas as telas.
     // A única ação que chega ao servidor é dar por lido.

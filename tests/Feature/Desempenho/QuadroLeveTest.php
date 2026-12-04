@@ -110,7 +110,12 @@ class QuadroLeveTest extends TestCase
         $modal->assertSee('Webhook de pagamento', escape: false);
         $modal->assertSee('Baixa automática ao receber o retorno do gateway.', escape: false);
         $modal->assertSee('Conferir o valor', escape: false);
-        $modal->assertSee('A homologação passou.', escape: false);
+        // A conversa saiu do modal (T-715): o atalho fica, o texto mora no chat.
+        $modal->assertSee('Abrir no chat', escape: false);
+        $modal->assertDontSee('A homologação passou.', escape: false);
+        $this->actingAs($usuario)->getJson(route('chat.conversa', $tarefa))
+            ->assertOk()
+            ->assertJsonPath('mensagens.0.corpo', 'A homologação passou.');
         $modal->assertSee('name="titulo"', escape: false);
     }
 
@@ -189,7 +194,11 @@ class QuadroLeveTest extends TestCase
         // ATUAL da tarefa, e não a foto de quando a tela abriu.
         $this->actingAs($usuario)->get(route('tarefas.modal', $tarefa))
             ->assertOk()
-            ->assertSee('Depois de salvar', escape: false)
-            ->assertSee('Publicado junto com o Salvar.', escape: false);
+            ->assertSee('Depois de salvar', escape: false);
+
+        // O comentário de carona está na conversa, que agora vive no chat.
+        $this->actingAs($usuario)->getJson(route('chat.conversa', $tarefa))
+            ->assertOk()
+            ->assertJsonPath('mensagens.0.corpo', 'Publicado junto com o Salvar.');
     }
 }

@@ -76,6 +76,11 @@
 
             @include('layouts.notificacoes')
 
+            {{-- O chat é da matriz, como o quadro (T-715): a revenda não o vê. --}}
+            @unless (auth()->user()->temEscopoDeRevenda())
+                @include('layouts.chat')
+            @endunless
+
             @include('layouts.abas-celular')
 
             <div class="flex-1 flex flex-col min-w-0">

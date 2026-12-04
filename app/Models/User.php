@@ -83,6 +83,8 @@ class User extends Authenticatable
             'aviso_sonoro' => 'boolean',
             // Fora do `fillable`: só os dois botões do aviso (#300) gravam aqui.
             'espera_silenciada_ate' => 'datetime',
+            // A última batida do chat (T-715): presença "online" / "visto por último".
+            'visto_em' => 'datetime',
         ];
     }
 

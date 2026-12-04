@@ -48,6 +48,8 @@ class EditarTarefa extends Ferramenta
             'responsavel' => $schema->string()->description('Nome de quem vai fazer, "eu", ou "nenhum" para devolver à fila.'),
             'prioridade' => $schema->string()->enum(array_keys(Tarefa::PRIORIDADES))->description('baixa, media, alta, critica ou nao_definida.'),
             'prazo' => $schema->string()->description('Data de entrega, AAAA-MM-DD, ou "nenhum" para tirar.'),
+            'pedido_por' => $schema->string()->max(255)->description('Quem pediu a tarefa.'),
+            'combinado_para' => $schema->string()->description('Prazo combinado com o cliente, AAAA-MM-DD, ou "nenhum" para tirar.'),
             ...self::esquemaDoRelato($schema),
         ];
     }
@@ -63,6 +65,8 @@ class EditarTarefa extends Ferramenta
             'responsavel' => 'sometimes|nullable|string|max:255',
             'prioridade' => 'sometimes|required|in:'.implode(',', array_keys(Tarefa::PRIORIDADES)),
             'prazo' => 'sometimes|nullable|string|max:20',
+            'pedido_por' => 'sometimes|nullable|string|max:255',
+            'combinado_para' => 'sometimes|nullable|string|max:20',
             ...self::regrasDoRelato(),
         ]);
 
@@ -111,20 +115,28 @@ class EditarTarefa extends Ferramenta
             }
         }
 
-        if (array_key_exists('prazo', $entrada)) {
-            $dados['prazo'] = null;
+        foreach (['prazo', 'combinado_para'] as $campo) {
+            if (! array_key_exists($campo, $entrada)) {
+                continue;
+            }
 
-            if (! $this->semValor($entrada['prazo'])) {
-                if (strtotime((string) $entrada['prazo']) === false) {
-                    return Response::error('Não entendi o prazo "'.$entrada['prazo'].'". Use AAAA-MM-DD ou "nenhum".');
+            $dados[$campo] = null;
+
+            if (! $this->semValor($entrada[$campo])) {
+                if (strtotime((string) $entrada[$campo]) === false) {
+                    return Response::error('Não entendi o prazo "'.$entrada[$campo].'". Use AAAA-MM-DD ou "nenhum".');
                 }
 
-                $dados['prazo'] = date('Y-m-d', strtotime((string) $entrada['prazo']));
+                $dados[$campo] = date('Y-m-d', strtotime((string) $entrada[$campo]));
             }
         }
 
+        if (array_key_exists('pedido_por', $entrada)) {
+            $dados['pedido_por'] = $entrada['pedido_por'];
+        }
+
         if ($dados === []) {
-            return Response::error('Diga o que muda: título, resumo, tipo, sistema, responsável, prioridade, prazo ou o relato do bug.');
+            return Response::error('Diga o que muda: título, resumo, tipo, sistema, responsável, prioridade, prazo, quem pediu, prazo combinado com o cliente ou o relato do bug.');
         }
 
         $etapaNova = app(TarefaService::class)->atualizar($tarefa, $dados, $usuario);

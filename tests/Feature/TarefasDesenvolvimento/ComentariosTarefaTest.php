@@ -67,16 +67,18 @@ class ComentariosTarefaTest extends TestCase
         ]);
 
         // O selo do card é o único aviso de que existe conversa lá dentro, e é
-        // no quadro que ele fica. A conversa em si vive no modal, buscado à
-        // parte desde que o quadro parou de imprimir um modal por tarefa.
+        // no quadro que ele fica. A conversa em si vive no chat do canto (T-715),
+        // que lê esta mesma tabela.
         $this->actingAs($autor)->get(route('tarefas.index'))
             ->assertOk()
             ->assertSee('1 comentário');
 
-        $modal = $this->actingAs($autor)->get(route('tarefas.modal', $tarefa));
-        $modal->assertOk();
-        $modal->assertSee('O cliente confirmou que o erro só acontece no boleto vencido.');
-        $modal->assertSee('Marina');
+        $chat = $this->actingAs($autor)->getJson(route('chat.conversa', $tarefa))->assertOk();
+        $this->assertSame(
+            ['O cliente confirmou que o erro só acontece no boleto vencido.'],
+            array_column($chat->json('mensagens'), 'corpo'),
+        );
+        $this->assertSame('Marina', $chat->json('mensagens.0.autor'));
     }
 
     /**
@@ -139,26 +141,28 @@ class ComentariosTarefaTest extends TestCase
         $revisor = User::factory()->create();
 
         $tarefa = Tarefa::factory()->create([
-            'criado_por_id' => $dev->id, 'responsavel_id' => $dev->id, 'status' => 'em_revisao',
+            'criado_por_id' => $revisor->id, 'responsavel_id' => $dev->id, 'status' => 'em_revisao',
         ]);
 
-        // O `form=` do botão, e não o texto dele: o rótulo quebra em linha no
-        // Blade, e o atributo é o que liga o botão ao envio de verdade.
-        $html = $this->actingAs($dev)->get(route('tarefas.modal', $tarefa))->assertOk()->getContent();
-        $this->assertStringContainsString('form="comentar-'.$tarefa->id.'"', $html);
-        $this->assertStringContainsString('form="perguntar-'.$tarefa->id.'"', $html);
+        // No chat, "perguntar" é a caixa "preciso de resposta de [pessoa]": ela
+        // se oferece a quem pode (`pode_perguntar`) e a pessoa vem na lista.
+        $chat = $this->actingAs($dev)->getJson(route('chat.conversa', $tarefa))->assertOk();
+        $this->assertTrue($chat->json('pode_perguntar'));
+        $this->assertFalse($chat->json('tarefa.espera_voce'));
+        $this->assertContains($revisor->id, array_column($chat->json('pessoas'), 'id'));
 
-        // Agora a bola está com o dev: ele responde pela tarja, mas comenta igual.
+        // Agora a bola está com o dev: ele responde (a tela vira "Responder"),
+        // mas escrever continua liberado.
         $tarefa->forceFill([
             'pergunta_de_id' => $revisor->id,
             'pergunta_para_id' => $dev->id,
             'pergunta_em' => now(),
         ])->save();
 
-        $html = $this->actingAs($dev)->get(route('tarefas.modal', $tarefa->fresh()))->assertOk()->getContent();
-        $this->assertStringContainsString('form="comentar-'.$tarefa->id.'"', $html);
-        $this->assertStringNotContainsString('form="perguntar-'.$tarefa->id.'"', $html);
-        $this->assertStringNotContainsString('Entra na tarefa quando você salvar', $html);
+        $chat = $this->actingAs($dev)->getJson(route('chat.conversa', $tarefa->fresh()))->assertOk();
+        $this->assertTrue($chat->json('tarefa.espera_voce'));
+        $this->assertFalse($chat->json('tarefa.somente_leitura'));
+        $this->actingAs($dev)->postJson(route('chat.enviar', $tarefa), ['corpo' => 'Vou ver agora.'])->assertCreated();
     }
 
     public function test_salvar_sem_comentario_nao_publica_nada(): void
@@ -252,11 +256,9 @@ class ComentariosTarefaTest extends TestCase
 
         $this->assertSame($corpo, TarefaComentario::first()->corpo);
 
-        $modal = $this->actingAs($usuario)->get(route('tarefas.modal', $tarefa));
-        $modal->assertSee('- ajustar o filtro');
-        $modal->assertSee('1. subir o banco');
-        // Nenhuma tag de lista sai da conversa: a quebra de linha é do CSS.
-        $modal->assertDontSee('<li>', escape: false);
+        // O chat devolve o corpo exatamente como foi digitado.
+        $chat = $this->actingAs($usuario)->getJson(route('chat.conversa', $tarefa))->assertOk();
+        $this->assertSame($corpo, $chat->json('mensagens.0.corpo'));
     }
 
     /**
@@ -276,10 +278,14 @@ class ComentariosTarefaTest extends TestCase
             $this->envioDoModal($tarefa, ['comentario' => '<script>alert(1)</script> confere isto']),
         );
 
-        $modal = $this->actingAs($usuario)->get(route('tarefas.modal', $tarefa));
+        // O JSON leva o texto cru; quem o escapa é a tela, que o pinta com
+        // `x-text` e nunca com `x-html`. As duas pontas são conferidas.
+        $chat = $this->actingAs($usuario)->getJson(route('chat.conversa', $tarefa))->assertOk();
+        $this->assertSame('<script>alert(1)</script> confere isto', $chat->json('mensagens.0.corpo'));
 
-        $modal->assertDontSee('<script>alert(1)</script>', escape: false);
-        $modal->assertSee('&lt;script&gt;alert(1)&lt;/script&gt; confere isto', escape: false);
+        $tela = file_get_contents(resource_path('views/layouts/chat.blade.php'));
+        $this->assertStringNotContainsString('x-html', $tela, 'O chat não pode pintar mensagem como HTML.');
+        $this->assertStringContainsString('x-text', $tela);
     }
 
     /**
@@ -301,22 +307,38 @@ class ComentariosTarefaTest extends TestCase
             'corpo' => 'Anotação com erro de digitação.',
         ]);
 
-        // Botão e formulário se acham pelo mesmo id: sem o par, o lixo não
-        // apaga nada e a falha é silenciosa na tela.
-        $modal = $this->actingAs($autor)->get(route('tarefas.modal', $tarefa));
-        $modal->assertSee('form="apagar-comentario-'.$comentario->id.'"', escape: false);
-        $modal->assertSee('id="apagar-comentario-'.$comentario->id.'"', escape: false);
-
+        // A porta do chat (T-715) e a da tela antiga seguem a mesma regra.
         $this->actingAs($outro)
             ->delete(route('tarefas.comentarios.destroy', $comentario))
             ->assertForbidden();
+        $this->actingAs($outro)
+            ->deleteJson(route('chat.apagar', $comentario))
+            ->assertForbidden();
         $this->assertDatabaseHas('tarefa_comentarios', ['id' => $comentario->id]);
 
-        $remocao = $this->actingAs($autor)->delete(route('tarefas.comentarios.destroy', $comentario));
-        $remocao->assertRedirect();
-        // Apagar recarrega a tela no meio da leitura: o modal volta aberto.
-        $remocao->assertSessionHas('tarefa-aberta', $tarefa->id);
+        // No chat, apagar devolve JSON: o campo e a lista se atualizam sem recarregar.
+        $this->actingAs($autor)->deleteJson(route('chat.apagar', $comentario))->assertOk();
         $this->assertDatabaseMissing('tarefa_comentarios', ['id' => $comentario->id]);
+
+        // O caminho antigo continua valendo (a Central e o MCP não mudam).
+        $segundo = $tarefa->comentarios()->create(['autor_id' => $autor->id, 'corpo' => 'Outra.']);
+        $remocao = $this->actingAs($autor)->delete(route('tarefas.comentarios.destroy', $segundo));
+        $remocao->assertRedirect();
+        $remocao->assertSessionHas('tarefa-aberta', $tarefa->id);
+        $this->assertDatabaseMissing('tarefa_comentarios', ['id' => $segundo->id]);
+    }
+
+    /** Tarefa encerrada é só leitura: o chat também recusa corrigir e apagar. */
+    public function test_chat_nao_corrige_nem_apaga_em_tarefa_encerrada(): void
+    {
+        $autor = User::factory()->create();
+        $tarefa = Tarefa::factory()->create(['criado_por_id' => $autor->id, 'status' => 'concluida']);
+        $comentario = $tarefa->comentarios()->create(['autor_id' => $autor->id, 'corpo' => 'Antiga.']);
+
+        $this->actingAs($autor)->putJson(route('chat.corrigir', $comentario), ['corpo' => 'Nova.'])->assertStatus(422);
+        $this->actingAs($autor)->deleteJson(route('chat.apagar', $comentario))->assertStatus(422);
+
+        $this->assertSame('Antiga.', $comentario->fresh()->corpo);
     }
 
     /**
@@ -336,11 +358,17 @@ class ComentariosTarefaTest extends TestCase
             'corpo' => 'O erro acontece no boleto vencido.',
         ]);
 
-        // Campo e botão acham o formulário pelo mesmo id: sem o par, o lápis
-        // não corrige nada e a falha é silenciosa na tela.
-        $modal = $this->actingAs($autor)->get(route('tarefas.modal', $tarefa));
-        $modal->assertSee('form="editar-comentario-'.$comentario->id.'"', escape: false);
-        $modal->assertSee('id="editar-comentario-'.$comentario->id.'"', escape: false);
+        // Pelo chat (T-715): corrigir devolve JSON e a mensagem sai marcada.
+        $this->actingAs($autor)->putJson(route('chat.corrigir', $comentario), [
+            'corpo' => 'O erro acontece só no boleto vencido.',
+        ])->assertOk();
+        $this->assertNotNull($comentario->fresh()->editado_em);
+
+        $chat = $this->actingAs($autor)->getJson(route('chat.conversa', $tarefa))->assertOk();
+        $this->assertTrue($chat->json('mensagens.0.editada'));
+        $this->assertSame($comentario->created_at->toIso8601String(), $chat->json('mensagens.0.quando'));
+
+        $comentario->forceFill(['corpo' => 'O erro acontece no boleto vencido.', 'editado_em' => null])->saveQuietly();
 
         $resposta = $this->actingAs($autor)->put(route('tarefas.comentarios.update', $comentario), [
             'corpo' => 'O erro acontece no boleto vencido E no cancelado.',
@@ -354,11 +382,11 @@ class ComentariosTarefaTest extends TestCase
         $this->assertSame('O erro acontece no boleto vencido E no cancelado.', $comentario->corpo);
         $this->assertNotNull($comentario->editado_em);
 
-        $modal = $this->actingAs($autor)->get(route('tarefas.modal', $tarefa));
-        $modal->assertSee('O erro acontece no boleto vencido E no cancelado.');
-        $modal->assertSee('editado');
+        $chat = $this->actingAs($autor)->getJson(route('chat.conversa', $tarefa))->assertOk();
+        $this->assertSame('O erro acontece no boleto vencido E no cancelado.', $chat->json('mensagens.0.corpo'));
+        $this->assertTrue($chat->json('mensagens.0.editada'));
         // A data original fica: corrigir não reposiciona a frase na conversa.
-        $modal->assertSee($comentario->created_at->format('d/m/Y H:i'));
+        $this->assertSame($comentario->created_at->toIso8601String(), $chat->json('mensagens.0.quando'));
     }
 
     /**

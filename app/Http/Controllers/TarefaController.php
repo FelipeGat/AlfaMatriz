@@ -26,6 +26,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class TarefaController extends Controller
 {
@@ -46,11 +47,18 @@ class TarefaController extends Controller
 
     private const PEDACOS_DA_CONVERSA = ['conversa', 'conversa-envios'];
 
-    private const PEDACOS_DA_VEZ = ['avisos', 'conversa', 'conversa-envios'];
+    private const PEDACOS_DA_VEZ = ['avisos', 'passo', 'conversa', 'conversa-envios'];
 
-    private const PEDACOS_DO_BLOQUEIO = ['avisos'];
+    private const PEDACOS_DO_BLOQUEIO = ['avisos', 'passo'];
 
-    private const PEDACOS_DO_TESTE = ['avisos'];
+    private const PEDACOS_DO_TESTE = ['avisos', 'passo', 'historico'];
+
+    /** O que a tarefa aberta lê: ao abrir e a cada pedaço redesenhado. */
+    private const RELACOES_DA_TAREFA_ABERTA = [
+        'sistema', 'responsavel', 'interlocutor', 'criadoPor', 'eventos.apontado', 'eventos.autor', 'comentarios.autor',
+        'itens', 'perguntaPara', 'anexos.autor', 'subtarefas', 'pai', 'arquivadaPor', 'entregas.autor', 'referenciasGit',
+        'relatoriosTeste.autor',
+    ];
 
     public function index(Request $request)
     {
@@ -507,22 +515,20 @@ class TarefaController extends Controller
                 'fundo' => $ligado ? $chip['fundoAtivo'] : $chip['fundo'],
                 'borda' => $chip['borda'],
                 'total' => $chip['total'],
+                'ligado' => $ligado,
                 'href' => ($chip['rota'] ?? null) === 'historico'
                     ? route('tarefas.historico')
                     : $this->linkDoQuadro($request, ['situacao' => $ligado ? null : $chip['chave']]),
             ];
         }, $chips);
 
-        // Todos aparecem SEMPRE, inclusive zerados (o de arquivar, para quem triaga).
-        //
-        // O protótipo esconde o chip em zero (`filter(k => !k.label.startsWith('0 '))`)
-        // e a razão é boa: "0 travadas" permanente ensina a não ler a fila. Mas
-        // esconder faz o cabeçalho mudar de forma conforme o dia, e quem abre o
-        // quadro numa terça calma não descobre que os recortes existem — some
-        // justamente a informação de que NÃO há nada travado, que é uma notícia.
-        // Decisão do dono do produto, contra o protótipo, e declarada aqui para
-        // quem vier depois não "consertar" de volta.
-        return array_values($chips);
+        // Zerado some (decisão do dono em 03/12/2026, que troca a anterior de mostrar
+        // sempre): ocupava o cabeçalho sem dizer nada. O ligado fica mesmo em zero,
+        // porque é por ele que se volta ao quadro inteiro.
+        return array_values(array_filter(
+            $chips,
+            fn (array $chip) => $chip['total'] > 0 || $chip['ligado'],
+        ));
     }
 
     /**
@@ -560,7 +566,7 @@ class TarefaController extends Controller
     {
         $this->bloquearVisaoDaMatriz();
 
-        $tarefa = Tarefa::with(['sistema', 'responsavel', 'interlocutor', 'criadoPor', 'eventos.apontado', 'comentarios.autor', 'itens', 'perguntaPara', 'anexos.autor', 'subtarefas', 'pai', 'arquivadaPor', 'entregas.autor', 'referenciasGit'])
+        $tarefa = Tarefa::with(self::RELACOES_DA_TAREFA_ABERTA)
             ->findOrFail($tarefa->id);
 
         return response()->view('tarefas._modais', [
@@ -587,6 +593,26 @@ class TarefaController extends Controller
     public function store(Request $request, TarefaService $tarefas)
     {
         $this->bloquearVisaoDaMatriz();
+
+        // O formulário de tarefa nova pergunta quem pediu e o que se combinou com
+        // o cliente (T-715), e quem foi perguntado responde. O campo vai no envio
+        // mesmo vazio, e é ele que diz que a pergunta foi feita: a subtarefa, o
+        // vigia de logs e o agente não a recebem, e para eles nada disto é exigido.
+        $perguntou = $request->has('pedido_por');
+
+        $request->validate([
+            'pedido_por' => [Rule::requiredIf($perguntou && $request->input('tipo') !== 'bug')],
+            'combinado' => [Rule::requiredIf($perguntou), 'nullable', 'in:nao,sim'],
+            'combinado_para' => 'required_if:combinado,sim',
+            'resumo' => [Rule::requiredIf($perguntou)],
+            'sistema_id' => [Rule::requiredIf($perguntou && in_array($request->input('tipo'), Tarefa::TIPOS_COM_PORTOES, true))],
+        ], [
+            'pedido_por.required' => 'Diga quem pediu a tarefa.',
+            'combinado.required' => 'Diga se há prazo combinado com o cliente.',
+            'combinado_para.required_if' => 'Informe a data combinada com o cliente.',
+            'resumo.required' => 'Explique o que precisa ser feito.',
+            'sistema_id.required' => 'Escolha o sistema.',
+        ]);
 
         $data = $request->validate([
             'titulo' => 'required|string|max:255',
@@ -615,6 +641,7 @@ class TarefaController extends Controller
             // quem não é nenhum dos dois, mesmo em envio forjado. `nullable`
             // porque apagar o prazo é legítimo — a data combinada pode cair.
             'prazo' => 'nullable|date',
+            ...TarefaService::REGRAS_DO_COMBINADO,
             // A criação rápida do pé da coluna DECLARA onde nasce — hoje pelo
             // campo escondido do formulário completo, que ela abre. Sem isso, o
             // `booted` decidia pela presença de responsável e o card criado no
@@ -661,6 +688,13 @@ class TarefaController extends Controller
 
         // Conta VixCard: só produto, mãe e compromisso dela (acesso-vixcard, FR-002).
         \App\Models\Scopes\EscopoVixcard::conferir($data, exigeSistema: true);
+
+        if ($perguntou) {
+            // No bug, quem foi afetado já foi dito no relato: não se pergunta duas vezes.
+            $data['pedido_por'] = ($data['tipo'] ?? null) === 'bug' ? ($data['defeito_quem'] ?? null) : $data['pedido_por'];
+            // Data escrita e depois trocada por "sem prazo" não é combinado.
+            $data['combinado_para'] = $request->input('combinado') === 'sim' ? $data['combinado_para'] : null;
+        }
 
         // Fora do `$data` antes de qualquer outra coisa: ele vira `where()` na
         // busca por reenvio e `create()` logo em seguida, e nenhum dos dois sabe
@@ -885,8 +919,11 @@ class TarefaController extends Controller
     {
         $this->bloquearVisaoDaMatriz();
 
+        // A tarefa aberta manda só o dado que mudou, e continua aberta.
+        $noLugar = $request->boolean('no_lugar');
+
         $data = $request->validate([
-            'titulo' => 'required|string|max:255',
+            'titulo' => ($noLugar ? 'sometimes|' : '').'required|string|max:255',
             // Chave AUSENTE no envio mantém o resumo gravado (é o caso de
             // qualquer formulário que não tenha o campo); chave presente e
             // vazia o apaga, que é o que quem limpou o textarea pediu — o
@@ -908,6 +945,7 @@ class TarefaController extends Controller
             // quem não é nenhum dos dois, mesmo em envio forjado. `nullable`
             // porque apagar o prazo é legítimo — a data combinada pode cair.
             'prazo' => 'nullable|date',
+            ...TarefaService::REGRAS_DO_COMBINADO,
             'comentario' => 'nullable|string|max:4000',
         ]);
 
@@ -930,6 +968,17 @@ class TarefaController extends Controller
 
         if ($comentario !== '' && ! $this->reenvioDoMesmoComentario($tarefa, $comentario)) {
             $tarefas->comentar($tarefa, $comentario, $request->user());
+        }
+
+        // Sem "Tarefa atualizada" a cada clique: o dado novo já está na tela. O
+        // que não se vê dali é a tarefa ter mudado de coluna.
+        if ($noLugar) {
+            return $this->voltarParaOQuadro(
+                $request,
+                $etapaNova ? 'Movida para '.Tarefa::STATUS[$etapaNova].'.' : null,
+                tarefa: $tarefa,
+                regioes: ['formulario'],
+            );
         }
 
         $aviso = ['Tarefa atualizada.'];
@@ -1710,7 +1759,7 @@ class TarefaController extends Controller
             // Recarregado do banco com as relações que as partials leem: o
             // model que chegou pelo route binding traz o estado de ANTES da
             // ação, e a conversa recém-publicada não estaria nele.
-            $tarefa = Tarefa::with(['sistema', 'responsavel', 'interlocutor', 'criadoPor', 'eventos.apontado', 'comentarios.autor', 'itens', 'perguntaPara', 'anexos.autor', 'entregas.autor', 'referenciasGit'])
+            $tarefa = Tarefa::with(self::RELACOES_DA_TAREFA_ABERTA)
                 ->find($tarefa->id);
         }
 
@@ -1723,7 +1772,9 @@ class TarefaController extends Controller
                 'checklist-envios' => 'tarefas._checklist-envios',
                 'conversa' => 'tarefas._comentarios',
                 'conversa-envios' => 'tarefas._comentarios-envios',
-                'formulario' => 'tarefas._form',
+                'passo' => 'tarefas._proximo-passo',
+                'historico' => 'tarefas._historico-da-tarefa',
+                'formulario' => 'tarefas._detalhe',
             ];
 
             $sistemas = $this->listasDeFiltro()['sistemas'];
