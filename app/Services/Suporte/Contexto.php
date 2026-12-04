@@ -696,7 +696,7 @@ class Contexto
      * Quem a conversa pode ser: o cliente do telefone e os de nome citado. Para o cliente novo, a busca
      * do Gestor é a larga (Felipe, 02/11/2026: "Duque de Caxias" não achava o "CDC COLEGIO DUQUE DE
      * CAXIAS"), e o candidato de nome só PARECIDO vai marcado, para o Pedro perguntar se é ele antes.
-     * Mais de um de nome parecido não vai (semParecidos): o Pedro pede o CNPJ.
+     * Mais de um de nome parecido: se as cidades diferem, o Pedro pergunta a unidade; senão, pede o CNPJ (semParecidos).
      *
      * @return array{candidatos: array<string, string>, cnpj: ?string} cnpj: null, "pedir" ou "nao_confere"
      */
@@ -732,7 +732,7 @@ class Contexto
             foreach ($citados as $x) {
                 $cl = $x['cliente'];
                 $lista['matriz:'.$cl->id] = ($cl->nome_fantasia ?: $cl->nome).($cl->cidade && empty($x['pelo_cnpj']) ? ', '.$cl->cidade : '').' — sistemas Alfa (Matriz)'
-                    .(! empty($x['pelo_cnpj']) ? self::PELO_CNPJ : '');
+                    .(! empty($x['pelo_cnpj']) ? self::PELO_CNPJ : '').(! empty($x['unidade']) ? self::UNIDADE : '');
             }
         }
         if (! $c->gestor_cliente_id) {
@@ -759,13 +759,14 @@ class Contexto
                 $g = $x['cliente'];
                 $lista['gestor:'.$g['id']] ??= match (true) {
                     ! empty($x['pelo_cnpj']) => self::descricaoDoGestor($g, false).self::PELO_CNPJ,
+                    ! empty($x['unidade']) => self::descricaoDoGestor($g).self::UNIDADE,
                     ! $x['inteiro'] => self::descricaoDoGestor($g, false).self::NOME_PARECIDO,
                     default => self::descricaoDoGestor($g),
                 };
             }
         }
         // O CNPJ que a pessoa disse achou o cliente num dos dois: o outro não pede mais nada.
-        $estado = in_array('confere', $estados, true) ? null : (in_array('nao_confere', $estados, true) ? 'nao_confere' : (in_array('pedir', $estados, true) ? 'pedir' : null));
+        $estado = in_array('confere', $estados, true) ? null : (in_array('nao_confere', $estados, true) ? 'nao_confere' : (in_array('pedir', $estados, true) ? 'pedir' : (in_array('unidade', $estados, true) ? 'unidade' : null)));
 
         return $this->buscas[$chave] = ['candidatos' => $lista, 'cnpj' => $estado];
     }
@@ -792,6 +793,13 @@ class Contexto
         .'Não cite, não confirme e não negue nome, cidade ou qualquer dado de cliente, nem diga que existe mais de um. O sistema confere o CNPJ sozinho: até lá, "cliente" fica null. '
         .'Se ela não tiver o CNPJ, use acao "transferir".';
 
+    /** Marca do candidato que é uma entre várias unidades do mesmo nome: o Pedro pergunta a cidade. */
+    public const UNIDADE = ' — UNIDADE: há mais de uma com esse nome; a pessoa escolhe pela cidade';
+
+    public const PERGUNTE_UNIDADE = '- PERGUNTE A UNIDADE: o nome que a pessoa disse serve para mais de uma unidade (candidatos marcados com UNIDADE). '
+        .'Pergunte só "qual unidade: <cidade A> ou <cidade B>?", citando apenas as cidades, sem CNPJ e sem outro dado. Devolva o código só depois que ela disser a cidade; '
+        .'se disser uma que não está na lista, ou não souber, use acao "transferir". Até lá, "cliente" fica null.';
+
     public const CNPJ_NAO_CONFERE = '- O CNPJ QUE A PESSOA INFORMOU NÃO CONFERE com o cadastro. Não confirme nada nem diga qual cadastro chegou perto ou que existe algum parecido: '
         .'diga que não localizou o cadastro por esse CNPJ e peça para ela conferir o número; se ela não tiver o CNPJ ou ele continuar sem conferir, use acao "transferir". "cliente" fica null.';
 
@@ -808,7 +816,21 @@ class Contexto
         // Dois cadastros com o mesmo CNPJ são a mesma pessoa jurídica: vale o primeiro.
         $bate = array_values(array_filter($achados, fn ($a) => ($d = preg_replace('/\D/', '', (string) ($a['documento'] ?? ''))) !== '' && in_array($d, $documentos, true)));
 
-        return $bate ? [[$bate[0] + ['pelo_cnpj' => true]], 'confere'] : [[], $documentos ? 'nao_confere' : 'pedir'];
+        if ($bate) {
+            return [[$bate[0] + ['pelo_cnpj' => true]], 'confere'];
+        }
+        if ($documentos) {
+            return [[], 'nao_confere'];
+        }
+        // Felipe, 04/12/2026: duas unidades do mesmo nome (Fit Club, Vitória e Cariacica) se resolvem perguntando a
+        // cidade, sem CNPJ. Só quando todas têm cidade e as cidades diferem entre si, são poucas e nenhuma é só do funil (pré-cliente); senão, o CNPJ de sempre.
+        $cidades = array_map(fn ($a) => mb_strtolower(trim((string) (is_array($a['cliente']) ? ($a['cliente']['cidade'] ?? '') : ($a['cliente']->cidade ?? '')))), $achados);
+        $reais = ! array_filter($achados, fn ($a) => is_array($a['cliente']) && (int) ($a['cliente']['id'] ?? 0) < 0);
+        if ($reais && count($achados) <= 5 && ! in_array('', $cidades, true) && count(array_unique($cidades)) === count($cidades)) {
+            return [array_map(fn ($a) => $a + ['unidade' => true], $achados), 'unidade'];
+        }
+
+        return [[], 'pedir'];
     }
 
     /**
@@ -975,7 +997,11 @@ class Contexto
             }
         }
         if ($busca['cnpj']) {
-            $linhas[] = $busca['cnpj'] === 'nao_confere' ? self::CNPJ_NAO_CONFERE : self::PEDIR_CNPJ;
+            $linhas[] = match ($busca['cnpj']) {
+                'nao_confere' => self::CNPJ_NAO_CONFERE,
+                'unidade' => self::PERGUNTE_UNIDADE,
+                default => self::PEDIR_CNPJ,
+            };
         }
 
         return implode("\n", $linhas);

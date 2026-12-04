@@ -119,24 +119,35 @@ class PedroBuscaDoClienteNovoTest extends TestCase
         $this->assertSame(501, SuporteConversa::sole()->gestor_cliente_id);
     }
 
-    public function test_dois_de_nome_parecido_pedem_o_cnpj_sem_o_pedro_saber_nenhum(): void
+    public function test_dois_de_nome_parecido_em_cidades_diferentes_perguntam_a_unidade_sem_cnpj(): void
     {
         $this->chega('oi, aqui é da Power Gym, a câmera da recepção apagou', 'wamid.1');
         [$id, $prompt] = $this->pedido();
 
-        $this->assertStringContainsString(Contexto::PEDIR_CNPJ, $prompt);
-        foreach (['gestor:601', 'gestor:602', 'POWER GYM', 'VITORIA', 'CARIACICA', 'CANDIDATOS'] as $dado) {
-            $this->assertStringNotContainsString($dado, $prompt, "nada dos dois cadastros: {$dado}");
+        // Felipe, 04/12/2026: Fit Club tem duas unidades (Vitória e Cariacica); pergunta-se a cidade, e não o CNPJ.
+        $this->assertStringContainsString(Contexto::PERGUNTE_UNIDADE, $prompt);
+        $this->assertStringNotContainsString(Contexto::PEDIR_CNPJ, $prompt);
+        foreach (['gestor:601', 'gestor:602', 'VITORIA', 'CARIACICA'] as $dado) {
+            $this->assertStringContainsString($dado, $prompt, $dado);
         }
-        // Código de um deles, sem o CNPJ, não vale: não estava entre os oferecidos.
-        $this->responde($id, ['resposta' => 'Pode me passar o CNPJ, para eu localizar o cadastro?', 'acao' => 'responder', 'cliente' => 'gestor:601']);
+        $this->responde($id, ['resposta' => 'Qual unidade: Vitória ou Cariacica?', 'acao' => 'responder', 'cliente' => null]);
         $this->assertNull(SuporteConversa::sole()->gestor_cliente_id);
 
-        // O CNPJ, escrito com pontuação, acha o de Cariacica, e só ele.
+        $this->chega('Cariacica', 'wamid.1b');
+        [$id] = $this->pedido();
+        $this->responde($id, ['resposta' => 'Certo. E com quem eu falo?', 'acao' => 'responder', 'cliente' => 'gestor:602']);
+        $this->assertSame(602, SuporteConversa::sole()->gestor_cliente_id);
+    }
+
+    public function test_cnpj_escrito_com_pontuacao_acha_so_o_de_cariacica_sem_perguntar_a_unidade(): void
+    {
+        $this->chega('aqui é da Power Gym, a câmera apagou', 'wamid.1');
+        [$primeiro] = $this->pedido();
+        $this->responde($primeiro, ['resposta' => 'Qual unidade?', 'acao' => 'responder', 'cliente' => null]);
         $this->chega('o CNPJ é 44.555.666/0001-81', 'wamid.2');
         [$id, $prompt] = $this->pedido();
         $this->assertStringContainsString('gestor:602: ACADEMIA POWER GYM (CARIACICA) — manutenção e segurança eletrônica (Gestor, INVEST)'.Contexto::PELO_CNPJ, $prompt);
-        foreach (['gestor:601', 'VITORIA', Contexto::PEDIR_CNPJ, Contexto::CNPJ_NAO_CONFERE] as $dado) {
+        foreach (['gestor:601', 'VITORIA', Contexto::PEDIR_CNPJ, Contexto::PERGUNTE_UNIDADE, Contexto::CNPJ_NAO_CONFERE] as $dado) {
             $this->assertStringNotContainsString($dado, $prompt, "só o do CNPJ: {$dado}");
         }
         $this->responde($id, ['resposta' => 'Localizei. E com quem eu falo?', 'acao' => 'responder', 'cliente' => 'gestor:602']);
@@ -165,7 +176,7 @@ class PedroBuscaDoClienteNovoTest extends TestCase
 
         $this->chega('sou da power gym, o CNPJ é 44.555.666/0001-82', 'wamid.1');
         [, $prompt] = $this->pedido();
-        $this->assertStringContainsString(Contexto::PEDIR_CNPJ, $prompt);
+        $this->assertStringContainsString(Contexto::PERGUNTE_UNIDADE, $prompt);
         $this->assertStringNotContainsString(Contexto::CNPJ_NAO_CONFERE, $prompt);
     }
 
@@ -220,16 +231,16 @@ class PedroBuscaDoClienteNovoTest extends TestCase
         $this->assertSame([601, 602], array_column(array_column($d->candidatosPorNome('oi, aqui é da Power Gym'), 'cliente'), 'id'));
     }
 
-    public function test_dois_clientes_do_matriz_de_mesmo_nome_tambem_pedem_cnpj(): void
+    public function test_dois_clientes_do_matriz_de_mesmo_nome_em_cidades_diferentes_perguntam_a_unidade(): void
     {
         Cliente::create(['nome' => 'Residencial Aurora Boreal', 'cidade' => 'Linhares', 'ativo' => true, 'cpf_cnpj' => '11222333000181']);
         Cliente::create(['nome' => 'Residencial Aurora Boreal', 'cidade' => 'Colatina', 'ativo' => true, 'cpf_cnpj' => '44555666000181']);
 
         $this->chega('sou do aurora boreal, o sistema não abre', 'wamid.1');
         [$id, $prompt] = $this->pedido();
-        $this->assertStringContainsString(Contexto::PEDIR_CNPJ, $prompt);
-        foreach (['matriz:', 'Linhares', 'Colatina'] as $dado) {
-            $this->assertStringNotContainsString($dado, $prompt, $dado);
+        $this->assertStringContainsString(Contexto::PERGUNTE_UNIDADE, $prompt);
+        foreach (['Linhares', 'Colatina'] as $dado) {
+            $this->assertStringContainsString($dado, $prompt, $dado);
         }
 
         $this->responde($id, ['resposta' => 'Pode me passar o CNPJ, para eu localizar o cadastro?', 'acao' => 'responder', 'cliente' => null]);
