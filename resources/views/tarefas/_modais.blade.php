@@ -19,12 +19,12 @@
 @endphp
 
 @foreach ($tarefas as $tarefa)
-    <x-modal name="editar-tarefa-{{ $tarefa->id }}" maxWidth="tarefa">
+    <x-modal name="editar-tarefa-{{ $tarefa->id }}" maxWidth="tarefa-aberta">
         {{-- `contents` para o invólucro não entrar no layout: o painel do modal
              espera o `<form class="flex flex-col">` como filho direto, e um div
              comum no meio soltaria o cabeçalho e o rodapé grudados. --}}
         <div class="contents" data-pedaco="formulario-{{ $tarefa->id }}">
-            @include('tarefas._form', ['tarefa' => $tarefa, 'sistemas' => $sistemas, 'usuarios' => $usuarios])
+            @include('tarefas._detalhe', ['tarefa' => $tarefa, 'sistemas' => $sistemas, 'usuarios' => $usuarios])
         </div>
 
         {{-- Os envios escondidos também são trocados: um item novo no checklist

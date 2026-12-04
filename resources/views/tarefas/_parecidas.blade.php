@@ -22,7 +22,7 @@
      *
      * O campo é aberto pelo menu ⋯ do cabeçalho, ou pelo "É esta" das parecidas.
      *
-     * Espera: $tarefa e $podeMarcarDuplicada (`_form`).
+     * Espera: $tarefa e $podeMarcarDuplicada (`_detalhe`).
      */
     $usuario = auth()->user();
     $naTriagem = $tarefa->status === 'aberta' && ($usuario?->podeTriarTarefas() ?? false);
@@ -40,12 +40,14 @@
 
 @if ($parecidas->isNotEmpty() || $podeMarcarDuplicada)
     <div class="flex flex-col gap-2" x-data="{ original: '', vendo: false }" data-acao="duplicada"
-         x-show="! editando && ({{ $parecidas->isNotEmpty() ? 'true' : 'false' }} || acao === 'duplicada')">
+         x-show="({{ $parecidas->isNotEmpty() ? 'true' : 'false' }} || acao === 'duplicada')">
         @if ($parecidas->isNotEmpty())
             <button type="button" @click="vendo = ! vendo" :aria-expanded="vendo"
-                    class="inline-flex items-center gap-1.5 self-start text-left text-[12.5px] font-medium text-ink-dim transition hover:text-ink">
-                <span class="h-3 w-3 shrink-0 transition" :class="vendo && 'rotate-180'"><x-nav-icon name="chevron-down" :peso="1.8" /></span>
-                Pode ser repetida: {{ $parecidas->count() === 1 ? '1 tarefa parecida' : $parecidas->count().' tarefas parecidas' }}
+                    class="flex w-full items-center gap-2 rounded-control px-3 py-[9px] text-left text-[12.5px] text-ink-dim"
+                    style="background: var(--warn-tint)">
+                <span class="h-[15px] w-[15px] shrink-0"><x-nav-icon name="alert-triangle" :peso="1.7" /></span>
+                <span class="min-w-0 flex-1"><span class="font-medium text-ink">{{ $parecidas->count() === 1 ? '1 tarefa parecida.' : $parecidas->count().' tarefas parecidas.' }}</span> Pode ser repetida.</span>
+                <span class="font-medium text-ink" x-text="vendo ? 'Fechar' : 'Comparar'">Comparar</span>
             </button>
 
             <div x-show="vendo" x-cloak class="px-[11px] py-[9px] rounded-[5px] border border-line text-[11.5px] leading-[1.5] text-ink-dim"

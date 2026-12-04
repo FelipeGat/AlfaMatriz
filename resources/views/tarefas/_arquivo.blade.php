@@ -10,12 +10,12 @@
      * `_modais`): formulário aninhado é HTML inválido, e os campos apontam
      * para fora pelo atributo `form`.
      *
-     * Espera: $tarefa e $podeArquivar (`_form`).
+     * Espera: $tarefa e $podeArquivar (`_detalhe`).
      */
 @endphp
 
 @if ($podeArquivar)
-    <div x-data="{ motivo: '' }" x-show="acao === 'arquivar' && ! editando" x-cloak data-acao="arquivar">
+    <div x-data="{ motivo: '' }" x-show="acao === 'arquivar'" x-cloak data-acao="arquivar">
         <div class="flex flex-col gap-2">
             <div class="flex items-end gap-2">
                 <div class="flex-1 min-w-0">

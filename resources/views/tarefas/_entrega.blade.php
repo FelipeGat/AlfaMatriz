@@ -25,9 +25,10 @@
         {{-- O número só aparece a partir da 2ª: "1ª entrega" numa tarefa que
              nunca voltou é ruído; "2ª entrega" é a notícia de que ela já foi
              reprovada uma vez. --}}
-        @if ($entrega->numero > 1)
-            <p class="text-[11.5px] text-ink-faint">{{ $entrega->numero }}ª entrega para a revisão</p>
-        @endif
+        <h4 class="mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-ink">
+            <span class="h-[15px] w-[15px] text-ink-mute"><x-nav-icon name="upload" :peso="1.7" /></span>
+            {{ $entrega->numero > 1 ? $entrega->numero.'ª entrega' : 'Entrega' }}
+        </h4>
 
         @include('tarefas._entrega-campos', ['entrega' => $entrega])
 

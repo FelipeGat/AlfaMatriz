@@ -1,11 +1,10 @@
 @php
     /**
-     * O modal da tarefa — criação e edição.
+     * O formulário de tarefa nova — a comum e a subtarefa.
      *
-     * Medidas do `design/AlfaMatriz Tarefas.dc.html` (clique num card lá):
-     * cabeçalho 14px/16px com ponto de 7px na cor da etapa, corpo com gap de
-     * 14px, rodapé 12px/16px sobre `head`. `$tarefa` nulo é criação; o `$sufixo`
-     * evita ids duplicados, porque o modal de edição se repete uma vez por card.
+     * A tarefa que já existe não passa por aqui: ela se lê e se muda em
+     * `_detalhe`. O `$sufixo` evita ids duplicados, porque os dois formulários de
+     * criação podem estar na página ao mesmo tempo.
      */
     /**
      * `$pai` só chega no formulário de SUBTAREFA, buscado do servidor com a mãe
@@ -21,20 +20,13 @@
     // na página ao mesmo tempo: o de nova tarefa nasce com ela e o de subtarefa
     // chega depois, no `[data-modais]`. Com 'nova' nos dois, o `for` de cada
     // rótulo apontaria para o campo do outro.
-    $sufixo = $tarefa?->id ?? ($pai ? 'nova-de-'.$pai->id : 'nova');
-    $edicao = (bool) $tarefa;
+    $sufixo = $pai ? 'nova-de-'.$pai->id : 'nova';
 
     // Prioridade e responsável são decisões de triagem. Para quem não a tem,
     // eles não aparecem desabilitados — somem. Campo travado à vista é um
     // convite recusado toda vez que se olha para ele, e a tela passaria a
     // conversar sobre uma permissão em vez de sobre a tarefa.
     $podeTriar = auth()->user()?->podeTriarTarefas() ?? false;
-
-    // O prazo é a exceção da triagem: o RESPONSÁVEL combina a própria data de
-    // entrega, então o campo aparece para ele também — não só para quem triaga.
-    // Prioridade e responsável seguem só da triagem. Na criação ($tarefa null)
-    // ninguém é dono ainda, então cai em `$podeTriar`. Mesma régua do servidor.
-    $podePrazo = $tarefa?->prazoPodeSerDefinidoPor(auth()->user()) ?? $podeTriar;
 
     // O `optgroup` só entra quando há as duas famílias. Rótulo de grupo sobre
     // um grupo só é moldura, e a casa que ainda não cadastrou nenhum sistema
@@ -45,15 +37,12 @@
     // página inteira — sem isto, um título em falta apagaria a lista já
     // digitada. Filtrado porque o campo de novo item viaja no array mesmo
     // vazio, e um envio devolvido não pode transformá-lo num item em branco.
-    $itensIniciais = $edicao ? [] : array_values(array_filter(
+    $itensIniciais = array_values(array_filter(
         array_map(fn ($item) => trim((string) $item), (array) old('itens', [])),
         fn ($item) => $item !== ''
     ));
 
-    // E os vínculos digitados, pelo mesmo motivo: um título em falta devolve a
-    // página inteira, e sem isto a lista de tarefas irmãs que a pessoa acabou
-
-    // O tipo com que o formulário abre. Na edição, o gravado. Na criação, NADA
+    // O formulário abre sem tipo nenhum
     // (#204, segundo ajuste, pedido do dono do produto em 01/10/2026): com
     // "Desenvolvimento" já marcado, bug era aberto como desenvolvimento por
     // omissão e sumia da contagem de bugs — escolher passou a ser obrigatório,
@@ -64,32 +53,8 @@
     // código é do mesmo ramo que a revisão. Continua visível e trocável no
     // select; o que se evita é o padrão que ninguém olhou, e este a pessoa vê
     // ao lado do "de #N" no cabeçalho.
-    $tipoInicial = old('tipo', $tarefa->tipo ?? $pai?->tipo ?? '');
+    $tipoInicial = old('tipo', $pai?->tipo ?? '');
     $exemploDoBug = 'Descreva o que aconteceu, o que deveria ter acontecido e a mensagem de erro, se houve…';
-
-    $rotuloDoResumo = $edicao ? 'O que precisa ser feito' : 'Resumo';
-
-    if ($edicao) {
-        // O subtítulo diz ONDE a tarefa está e HÁ QUANTO TEMPO — a mesma
-        // pergunta que o chip do card responde, e a primeira que se faz ao
-        // abrir uma tarefa que se perdeu de vista.
-        $eventoAberto = $tarefa->eventos->firstWhere('saiu_em', null);
-        $entrouEm = $eventoAberto?->entrou_em ?? $tarefa->created_at;
-        $tempoNaEtapa = \App\Models\Tarefa::duracaoCurta((int) $entrouEm->diffInSeconds(now()));
-        $corDaEtapa = \App\Models\Tarefa::corDaEtapa($tarefa->status);
-
-        // Quem não é da conversa só encontraria a recusa do chat: para essa
-        // pessoa o botão não aparece.
-        $chat = app(\App\Services\ChatDaTarefa::class);
-        $podeVerAConversa = $chat->podeVer($tarefa, auth()->user());
-        $novasNoChat = $podeVerAConversa ? $chat->novas($tarefa, auth()->user()) : 0;
-
-        // O que o menu ⋯ oferece. Marcar duplicada é cancelar: vale para quem
-        // pode mover esta tarefa. Arquivar é da triagem. Os dois, só em curso.
-        $emCurso = ! in_array($tarefa->status, \App\Models\Tarefa::STATUS_TERMINAIS, true);
-        $podeMarcarDuplicada = $emCurso && $tarefa->motivoParaNaoMover(auth()->user()) === null;
-        $podeArquivar = $emCurso && $podeTriar && ! $tarefa->estaArquivada();
-    }
 @endphp
 
 {{--
@@ -100,83 +65,31 @@
 
     E DESTRANCA quando a viagem acaba, dê no que der. Enquanto o Salvar
     recarregava a página, destrancar era de graça — a página voltava nova. Com
-    o envio parcial não é: nem o modal de edição nem o de nova tarefa são
-    redesenhados pela resposta do Salvar, então o `true` ficava, e reabrir a
-    tarefa mostrava "Salvando…" num botão morto. Quem avisa é o remetente
+    o envio parcial não é: o modal de nova tarefa não é redesenhado pela
+    resposta do Salvar, então o `true` ficava, e reabri-lo mostrava "Salvando…" num botão morto. Quem avisa é o remetente
     parcial, no `index.blade.php`.
 --}}
-{{-- `data-parcial` também aqui: o Salvar era o último envio da tela a repintar
-     a página inteira. O modal continua fechando ao salvar, mas por outro
-     caminho — o bloco de modais volta redesenhado e cada um nasce fechado. Na
-     criação, quem fecha é o `fecharModal`, porque o "nova tarefa" é único e
-     vive fora daquele bloco. --}}
+{{-- `data-parcial`: criar não repinta a página; quem fecha o modal é o
+     `fecharModal` da resposta. --}}
 <form method="POST" data-parcial
-      {{-- O Salvar PUBLICA o comentário escrito no campo. Sem esvaziá-lo, ele
-           continuaria na tela depois de gravado, e o Salvar seguinte publicaria
-           a mesma frase de novo — o mesmo motivo do Perguntar. --}}
-      @if ($edicao) data-limpa="#comentario-{{ $tarefa->id }}" @endif
-      {{-- Só a criação carrega arquivo, e por isso só ela é multipart: o
-           `new FormData(form)` do envio parcial embala os arquivos sozinho,
-           mas o envio comum do navegador — sem JavaScript — manda os NOMES e
-           deixa o conteúdo para trás sem avisar. Na edição o anexo vai por
-           `fetch` próprio, e o `enctype` aqui só engordaria todo Salvar. --}}
-      @unless ($edicao) enctype="multipart/form-data" @endunless
+      {{-- `multipart` por causa dos anexos: o envio comum do navegador, sem
+           JavaScript, mandaria os nomes e deixaria o conteúdo para trás. --}}
+      enctype="multipart/form-data"
       {{-- Começar uma tarefa e desistir não deixa rascunho para a próxima: o
            "nova tarefa" é o único modal que o servidor não redesenha, e sem isto
            ele guardava o título, o checklist e os anexos abandonados até a
            abertura seguinte. Quem esvazia é o `x-modal` — só ele sabe que o
            modal reabriu, porque Esc e o clique no fundo não passam pelo
-           Cancelar. Na edição não vale: ali os campos são o que está gravado, e
-           o modal já vem buscado de novo a cada abertura. --}}
-      @unless ($edicao) data-esvazia-ao-abrir @endunless
-      action="{{ $edicao ? route('tarefas.update', $tarefa) : route('tarefas.store') }}"
+           Cancelar. --}}
+      data-esvazia-ao-abrir
+      action="{{ route('tarefas.store') }}"
       class="flex flex-col"
-      {{-- `bloqueada` é estado de tela, não do servidor, porque travar e
-           destravar acontecem com este modal aberto e sem recarga: quem o
-           atualiza depois da ação é o `trocarPedacos` do quadro. Nasce do PHP
-           para a primeira pintura estar certa. --}}
       x-data="{
           enviando: false,
-          confirmandoExclusao: false,
-          @if ($edicao)
-              {{-- A tarefa abre para LER; os campos só aparecem no Editar. É o
-                   mesmo formulário dos dois lados, então nada precisa ir ao
-                   servidor para trocar de um para o outro. --}}
-              editando: false,
-              menu: false,
-              {{-- O painel que o menu ⋯ abriu: 'bloquear', 'duplicada' ou
-                   'arquivar'. Um por vez, sempre no topo. --}}
-              acao: '',
-              {{-- O campo de item novo do checklist, aberto pelo + Item. --}}
-              listando: false,
-              editar(campo = 'titulo') {
-                  this.menu = false
-                  this.acao = ''
-                  this.editando = true
-                  this.$nextTick(() => this.$root.elements[campo].focus())
-              },
-              {{-- Aqui o `reset()` é seguro: salvar fecha o modal e reabrir o
-                   busca de novo, então o valor impresso é sempre o gravado. --}}
-              cancelarEdicao() {
-                  this.$root.reset()
-                  this.tipo = this.$root.elements['tipo'].value
-                  this.editando = false
-              },
-              abrirAcao(nome) {
-                  this.menu = false
-                  // Escolher de novo fecha: é a saída de quem abriu sem querer.
-                  this.acao = this.acao === nome ? '' : nome
-                  this.$nextTick(() => {
-                      this.$root.closest('.overflow-y-auto').scrollTop = 0
-                      this.$root.querySelector('[data-acao=' + nome + ']')?.querySelector('input, select, textarea')?.focus()
-                  })
-              },
-          @endif
-          bloqueada: {{ $edicao && $tarefa->estaBloqueada() ? 'true' : 'false' }},
           {{-- O tipo escolhido, para o relato de bug aparecer e sumir com o
                select (`_relato-bug`) e o Resumo virar "O que aconteceu". --}}
           tipo: @js($tipoInicial),
-          @unless ($edicao || $pai)
+          @unless ($pai)
               {{-- A coluna de onde veio a criação rápida (`_coluna`), que só
                    preenche o título e abre este formulário (#204): o tipo
                    passou a ser obrigatório, e o campo de uma linha não tinha
@@ -217,7 +130,6 @@
       }"
       @submit="enviando = true"
       @envio-terminou="enviando = false"
-      @unless ($edicao)
           {{-- O `reset()` do formulário (ao abrir, e depois de criar) devolve o
                select ao valor impresso, mas não avisa o Alpine — sem isto o
                relato do bug e o "O que aconteceu" continuariam à mostra com o
@@ -226,8 +138,7 @@
                zera na hora, porque a criação rápida a escreve logo depois do
                reset e um zero atrasado apagaria o que ela escreveu. --}}
           @reset="@unless ($pai) etapa = ''; compromisso = ''; @endunless setTimeout(() => tipo = $el.elements['tipo'].value)"
-      @endunless
-      @unless ($edicao || $pai)
+      @unless ($pai)
           x-on:nova-tarefa-rapida.window="comTitulo($event.detail)"
       @endunless>
     @csrf
@@ -240,11 +151,7 @@
         <input type="hidden" name="tarefa_pai_id" value="{{ $pai->id }}">
     @endif
 
-    @if ($edicao)
-        @method('PUT')
-    @endif
-
-    @unless ($edicao || $pai)
+    @unless ($pai)
         <input type="hidden" name="status" :value="etapa">
         <input type="hidden" name="compromisso_id" :value="compromisso">
     @endunless
@@ -255,9 +162,6 @@
         topo dele, o cabeçalho acompanha sem sair do lugar, e a tarefa nunca
         fica anônima no meio da conversa.
     --}}
-    @if ($edicao)
-        @include('tarefas._cabecalho-da-tarefa')
-    @else
     <header class="sticky top-0 z-10 shrink-0 flex items-center gap-2.5 px-4 py-3.5 border-b border-line bg-panel">
         <div class="min-w-0 flex-1">
             <h3 class="font-display text-[15px] font-semibold text-ink truncate">
@@ -282,68 +186,12 @@
             <span class="h-[13px] w-[13px]"><x-nav-icon name="x-mark" :peso="2" /></span>
         </button>
     </header>
-    @endif
 
-    <div class="px-4 py-4 flex flex-col {{ $edicao ? 'gap-4' : 'gap-3.5' }}">
-        {{--
-            Os três banners — pergunta, retorno, bloqueio —, que agora moram em
-            `_avisos-da-tarefa`: eles mudam com o modal ABERTO (perguntar,
-            responder, travar, destravar), e é este bloco que o servidor manda
-            redesenhado para ser trocado no lugar sem recarregar a tela.
-
-            `display: contents` não é enfeite. O pai é um flex com `gap-3.5`, e
-            um invólucro comum contaria como filho mesmo vazio — a tarefa sem
-            nenhum dos três avisos ganharia 14px de vão antes do título, um
-            espaço que ninguém pediu e que muda conforme o dia.
-        --}}
-        @if ($edicao)
-            {{-- O painel do bloqueio: travar exige o motivo, então o menu abre o
-                 campo em vez de enviar. O `required` acompanha o estado porque o
-                 Destravar usa este mesmo envio, e campo obrigatório escondido
-                 barraria o clique sem dizer por quê. --}}
-            <div x-show="acao === 'bloquear' && ! bloqueada && ! editando" x-cloak data-acao="bloquear" class="flex items-end gap-2">
-                <div class="flex-1 min-w-0">
-                    <label for="bloqueio-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">
-                        O que está travando?
-                    </label>
-                    <textarea id="bloqueio-{{ $sufixo }}" name="motivo" form="bloquear-tarefa-{{ $tarefa->id }}"
-                              rows="2" :required="! bloqueada" placeholder="Esperando quem, o quê…"
-                              class="block w-full px-2.5 py-2 rounded-control bg-input border-line text-ink
-                                     text-[12.5px] leading-[1.45] resize-y"></textarea>
-                </div>
-                <button type="submit" form="bloquear-tarefa-{{ $tarefa->id }}"
-                        class="shrink-0 h-[34px] px-3 rounded-control border text-[12.5px] font-semibold transition hover:bg-chip"
-                        style="border-color: var(--warn-line); color: rgb(var(--warn))">
-                    Bloquear tarefa
-                </button>
-            </div>
-
-            <div class="contents" x-show="! editando" data-pedaco="avisos-{{ $tarefa->id }}">
-                @include('tarefas._avisos-da-tarefa', ['tarefa' => $tarefa])
-            </div>
-
-            {{-- Duplicidade (#205): de quem esta é cópia e quem a copiou. --}}
-            @include('tarefas._duplicidade', ['tarefa' => $tarefa])
-
-            {{-- Arquivo (#208): o gesto de arquivar, para a triagem. --}}
-            @include('tarefas._arquivo', ['tarefa' => $tarefa])
-
-            <div class="contents" x-show="! editando">
-                @include('tarefas._leitura', ['tarefa' => $tarefa])
-                @include('tarefas._entrega', ['tarefa' => $tarefa])
-            </div>
-
-            @include('tarefas._parecidas', ['tarefa' => $tarefa])
-        @endif
-
-        {{-- Os campos. Na criação estão sempre à vista; na tarefa que já existe,
-             só depois do Editar. `contents` para não entrarem no vão do flex. --}}
-        <div class="contents" @if ($edicao) x-show="editando" x-cloak @endif>
-
+    <div class="px-4 py-4 flex flex-col gap-3.5">
         <div>
             <label for="titulo-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">Título</label>
             <input id="titulo-{{ $sufixo }}" name="titulo" type="text" required maxlength="255"
-                   value="{{ old('titulo', $tarefa->titulo ?? '') }}"
+                   value="{{ old('titulo') }}"
                    class="block w-full h-9 px-2.5 py-0 rounded-control bg-input border-line text-ink text-[13.5px]">
         </div>
 
@@ -358,7 +206,7 @@
                  para a primeira pintura — a edição de um bug já abre certa. --}}
             <label for="resumo-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim"
                    data-rotulo-resumo
-                   x-text="tipo === 'bug' ? 'O que aconteceu' : '{{ $rotuloDoResumo }}'">{{ $tipoInicial === 'bug' ? 'O que aconteceu' : $rotuloDoResumo }}</label>
+                   x-text="tipo === 'bug' ? 'O que aconteceu' : 'Resumo'">{{ $tipoInicial === 'bug' ? 'O que aconteceu' : 'Resumo' }}</label>
             {{-- A caixa acompanha o texto em vez de rolar por dentro. Com 500
                  caracteres cabendo no resumo, duas linhas fixas escondiam o
                  começo do que a pessoa acabou de escrever, e reler exigia
@@ -391,18 +239,15 @@
                       }"
                       x-init="$nextTick(() => acompanharOTexto())"
                       x-on:input="acompanharOTexto()"
-                      @if ($edicao) x-effect="editando && $nextTick(() => acompanharOTexto())" @endif
                       x-on:open-modal.window="$nextTick(() => acompanharOTexto())"
                       placeholder="{{ $tipoInicial === 'bug' ? $exemploDoBug : 'Uma linha do que precisa acontecer…' }}"
                       :placeholder="tipo === 'bug' ? @js($exemploDoBug) : 'Uma linha do que precisa acontecer…'"
                       class="block w-full px-2.5 py-2 rounded-control bg-input border-line text-ink
-                             text-[13px] leading-[1.45] resize-y">{{ old('resumo', $tarefa->resumo ?? '') }}</textarea>
+                             text-[13px] leading-[1.45] resize-y">{{ old('resumo') }}</textarea>
         </div>
 
         {{-- Tarefas parecidas em curso, logo abaixo do texto que as encontra (#205). --}}
-        @unless ($edicao)
             @include('tarefas._parecidas-ao-criar')
-        @endunless
 
         {{-- Grade 2×2. O tipo vem primeiro porque é ele que decide o resto: a
              tarefa de desenvolvimento passa pelos portões e só fecha com o
@@ -418,9 +263,7 @@
                      existe: tarefa gravada sempre tem tipo. --}}
                 <select id="tipo-{{ $sufixo }}" name="tipo" x-model="tipo" required
                         class="block w-full h-9 py-0 rounded-control bg-input border-line text-ink text-[13px]">
-                    @unless ($edicao)
                         <option value="" @selected($tipoInicial === '')>— escolha o tipo —</option>
-                    @endunless
                     @foreach (\App\Models\Tarefa::TIPOS as $chave => $label)
                         {{-- A mãe adianta o tipo (ver `$tipoInicial`). --}}
                         <option value="{{ $chave }}" @selected($tipoInicial === $chave)>
@@ -442,7 +285,7 @@
                     <select id="prioridade-{{ $sufixo }}" name="prioridade"
                             class="block w-full h-9 py-0 rounded-control bg-input border-line text-ink text-[13px]">
                         @foreach (\App\Models\Tarefa::PRIORIDADES as $chave => $label)
-                            <option value="{{ $chave }}" @selected(old('prioridade', $tarefa->prioridade ?? 'media') === $chave)>
+                            <option value="{{ $chave }}" @selected(old('prioridade', 'media') === $chave)>
                                 {{ $label }}
                             </option>
                         @endforeach
@@ -465,7 +308,7 @@
                                  do AlfaGym é do AlfaGym. Era o único campo que a
                                  criação rápida herdava, e ele não se perdeu com
                                  ela. --}}
-                            <option value="{{ $sistema->id }}" @selected(old('sistema_id', $tarefa->sistema_id ?? $pai?->sistema_id ?? '') == $sistema->id)>
+                            <option value="{{ $sistema->id }}" @selected(old('sistema_id', $pai?->sistema_id ?? '') == $sistema->id)>
                                 {{ $sistema->nome }}
                             </option>
                         @endforeach
@@ -481,7 +324,7 @@
                             class="block w-full h-9 py-0 rounded-control bg-input border-line text-ink text-[13px]">
                         <option value="">—</option>
                         @foreach ($usuarios as $usuario)
-                            <option value="{{ $usuario->id }}" @selected(old('responsavel_id', $tarefa->responsavel_id ?? '') == $usuario->id)>
+                            <option value="{{ $usuario->id }}" @selected(old('responsavel_id', '') == $usuario->id)>
                                 {{ $usuario->name }}
                             </option>
                         @endforeach
@@ -489,24 +332,13 @@
                 </div>
             @endif
 
-            {{--
-                O prazo saiu do bloco de triagem: prioridade e responsável seguem
-                só de quem triaga, mas a DATA de entrega o responsável combina
-                sozinho (`$podePrazo` = triagem OU responsável) — a mesma régua
-                que a Agenda usa para deixar arrastar o card.
-
-                E ele precisa existir neste formulário, não só na Agenda: lá só
-                aparece tarefa que JÁ tem prazo, então sem este campo não haveria
-                por onde dar o primeiro — o arraste remarca, não marca.
-
-                Vazio é o normal e a linha abaixo diz isso, porque um campo de
-                data em branco no meio de selects preenchidos se lê como pendência.
-            --}}
-            @if ($podePrazo)
+            {{-- A Agenda só mostra tarefa que JÁ tem prazo: é aqui que se dá o
+                 primeiro. Vazio é o normal, e a linha abaixo diz isso. --}}
+            @if ($podeTriar)
                 <div>
                     <label for="prazo-{{ $sufixo }}" class="block mb-[5px] text-[12px] font-medium text-ink-dim">Prazo</label>
                     <input type="date" id="prazo-{{ $sufixo }}" name="prazo"
-                           value="{{ old('prazo', $tarefa?->prazo?->format('Y-m-d') ?? '') }}"
+                           value="{{ old('prazo') }}"
                            class="block w-full h-9 py-0 rounded-control bg-input border-line text-ink text-[13px]">
                     <p class="mt-1 text-[11px] leading-[1.4] text-ink-faint">
                         Opcional. Com prazo, a tarefa aparece na Agenda.
@@ -528,53 +360,13 @@
         @unless ($podeTriar)
             <p class="px-[11px] py-[9px] rounded-[5px] border text-[11.5px] leading-[1.5] text-ink-dim"
                style="background: var(--warn-tint); border-color: var(--warn-line)">
-                @if ($edicao && $podePrazo)
-                    A prioridade e o responsável desta tarefa são definidos na triagem — por isso não
-                    aparecem aqui. O <strong class="text-ink">prazo é seu</strong>: como responsável, você combina a data de entrega.
-                @elseif ($edicao)
-                    A prioridade, o responsável e o prazo desta tarefa são definidos na triagem — por isso não
-                    aparecem aqui. O resto do formulário é seu.
-                @else
                     A tarefa entra como <strong class="text-ink">A definir</strong>, sem responsável e sem prazo:
                     priorizar, direcionar e combinar data são decisões da triagem.
-                @endif
             </p>
         @endunless
-        </div>
 
-        {{--
-            Só a conversa fica para a edição: tarefa que ainda não existe não
-            tem onde pendurar um comentário. O checklist não espera mais — os
-            passos costumam estar na cabeça de quem abre a tarefa, e "salve
-            primeiro, liste depois" é o mesmo segundo gesto que os anexos já
-            recusaram (AC-234). Na criação ele é outro mecanismo de propósito:
-            não há tarefa, logo não há rota de item nem pedaço a redesenhar —
-            os itens são campos `itens[]` do próprio formulário, e viajam no
-            POST que cria a tarefa.
-
-            Os anexos têm o include fora do `@if` — quem abre uma tarefa quase
-            sempre está olhando para o print que a motivou (AC-234), e a tarefa
-            nasceria descrevendo por escrito o que já estava na tela.
-
-            Eles ficam ENTRE o checklist e a conversa de propósito: os anexos
-            são prova do que a tarefa é, e a conversa é o que se diz sobre
-            isso. Depois da conversa, virariam rodapé de uma lista que já rola
-            por dentro. Na criação a conversa não existe, e a ordem entre os
-            três continua a mesma.
-        --}}
-        {{-- Checklist e conversa vêm embrulhados num `data-pedaco`: são as duas
-             regiões que o servidor redesenha e troca no lugar depois de marcar
-             um item, corrigir um comentário ou passar a vez. O invólucro é
-             `display: contents` pelo mesmo motivo dos avisos — o pai é um flex
-             com vão, e um filho a mais mudaria o espaçamento.
-
-             Os anexos ficam de fora porque já se atualizam sozinhos: eles vivem
-             em estado do Alpine e enviam por `fetch` desde a US-064. --}}
-        @if ($edicao)
-            <div class="contents" x-show="! editando" data-pedaco="checklist-{{ $tarefa->id }}">
-                @include('tarefas._checklist', ['tarefa' => $tarefa])
-            </div>
-        @else
+        {{-- O checklist e os anexos já entram na criação (AC-234): os passos estão na
+             cabeça de quem abre a tarefa, e o print está na tela dele. --}}
             {{-- O campo de novo item também é um `itens[]`: o texto digitado e
                  não confirmado com Enter entra no envio mesmo assim, em vez de
                  morrer na tela junto com o clique no Salvar. O Enter só o
@@ -631,85 +423,12 @@
                     O que precisa de dono próprio vira tarefa.
                 </p>
             </div>
-        @endif
 
-        {{--
-            As subtarefas, entre o checklist e os anexos: a ordem do modal é uma
-            escada. O checklist é o que se faz DENTRO desta tarefa, a subtarefa
-            é o trabalho que NASCEU dela e tem vida própria, os anexos são a
-            prova do que ela é, e a conversa é o que se diz sobre isso.
-
-            Só na EDIÇÃO, ao contrário do checklist. A mãe precisa existir para a
-            filha apontar para ela, e o formulário de criação ainda não tem
-            número para dar. Guardar as linhas digitadas e criá-las depois do
-            `store` traria de volta o problema que a trava de reenvio resolve —
-            no clique duplo, oito bugs viram dezesseis cards que alguém cancela
-            na mão.
-
-            E não se perde nada: subtarefa nasce de tarefa que JÁ EXISTE, que é
-            o pedido inteiro ("agrupar a partir de uma tarefa já existente").
-
-            Aqui houve também uma seção de TAREFAS VINCULADAS, simétrica e sem
-            lado dono. Saiu em 20/08/2026: com a subtarefa na mesa, ela virou a
-            segunda lista de tarefas irmãs no mesmo modal, parecida com a
-            primeira e com o efeito oposto — uma prende a mãe, a outra não
-            prende ninguém. Duas seções que se parecem e se comportam ao
-            contrário custam uma decisão a cada uso.
-        --}}
-        <div class="contents" @if ($edicao) x-show="! editando" @endif>
-        @if ($edicao)
-            @include('tarefas._subtarefas', ['tarefa' => $tarefa])
-
-            {{-- O código (#211) logo depois das subtarefas: é o trabalho
-                 feito, e vem antes da prova (anexos) e da conversa. --}}
-            @include('tarefas._codigo', ['tarefa' => $tarefa])
-        @endif
-
-        @include('tarefas._anexos', ['tarefa' => $tarefa])
-
-        @if ($edicao)
-            @php $acrescentar = 'h-[26px] px-2.5 rounded-control border border-btn-line inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-dim cursor-pointer transition hover:text-ink'; @endphp
-
-            {{-- O que ainda não existe não ocupa a tela: lista, anexo e subtarefa
-                 entram por aqui, e a seção de cada um aparece quando tem o que
-                 mostrar. --}}
-            <div class="flex flex-wrap gap-2">
-                <button type="button" class="{{ $acrescentar }}"
-                        @click="listando = true; $nextTick(() => document.getElementById('novo-item-campo-{{ $tarefa->id }}').focus())">
-                    <span class="h-3 w-3"><x-nav-icon name="plus" :peso="2" /></span> Item
-                </button>
-
-                <label for="anexo-campo-{{ $tarefa->id }}" class="{{ $acrescentar }}"
-                       title="Imagem, PDF, log ou planilha. Print cola com Ctrl+V, com a tarefa aberta.">
-                    <span class="h-3 w-3"><x-nav-icon name="plus" :peso="2" /></span> Anexo
-                </label>
-
-                @if ($tarefa->podeReceberSubtarefa())
-                    <button type="button" class="{{ $acrescentar }}" title="Nova subtarefa"
-                            @click="$dispatch('nova-subtarefa', {{ $tarefa->id }})">
-                        <span class="h-3 w-3"><x-nav-icon name="plus" :peso="2" /></span> Subtarefa
-                    </button>
-                @endif
-            </div>
-        @endif
-        </div>
+        @include('tarefas._anexos', ['tarefa' => null])
     </div>
 
-    {{-- Lendo, o rodapé diz de onde a tarefa veio e há quanto tempo está na
-         etapa; não há o que salvar. As ações moram no cabeçalho, que fica à
-         vista mesmo com a tarefa longa rolada até o fim. --}}
-    @if ($edicao)
-        <footer x-show="! editando"
-                class="sticky bottom-0 shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5
-                       border-t border-line bg-head text-[11.5px] leading-[1.4] text-ink-faint">
-            <span>Criada {{ $tarefa->criadoPor ? 'por '.$tarefa->criadoPor->name.' ' : '' }}em {{ $tarefa->created_at->format('d/m/Y H:i') }}</span>
-            <span>{{ \App\Models\Tarefa::rotuloDaEtapa($tarefa->status) }} {{ $tempoNaEtapa === 'agora' ? 'desde agora' : 'há '.preg_replace(['/^1d$/', '/^(\d+)d$/'], ['1 dia', '$1 dias'], $tempoNaEtapa) }}</span>
-        </footer>
-    @endif
-
-    <footer @if ($edicao) x-show="editando" x-cloak @endif
-            class="sticky bottom-0 shrink-0 flex items-center justify-end gap-2.5 px-4 py-3 border-t border-line bg-head">
-        <button type="button" @click="{{ $edicao ? 'cancelarEdicao()' : "\$dispatch('close')" }}"
+    <footer class="sticky bottom-0 shrink-0 flex items-center justify-end gap-2.5 px-4 py-3 border-t border-line bg-head">
+        <button type="button" @click="$dispatch('close')"
                 class="h-[34px] px-3.5 rounded-control border border-btn-line text-ink-dim
                        text-[12.5px] font-semibold transition hover:text-ink">
             Cancelar

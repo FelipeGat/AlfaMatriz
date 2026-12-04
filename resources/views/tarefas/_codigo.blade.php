@@ -24,8 +24,8 @@
 @if ($linhas->isNotEmpty())
     <div x-data="{ todas: false }">
         <div class="flex items-center gap-2">
-            <span class="h-3.5 w-3.5 shrink-0 text-ink-mute"><x-nav-icon name="code" :peso="1.8" /></span>
-            <h4 class="text-[12px] font-semibold text-ink-mute">Código</h4>
+            <span class="h-[15px] w-[15px] shrink-0 text-ink-mute"><x-nav-icon name="code" :peso="1.7" /></span>
+            <h4 class="text-[13px] font-semibold text-ink">Código</h4>
             <span class="font-sans tabular text-[10.5px] text-ink-mute">{{ $linhas->count() }}</span>
         </div>
 

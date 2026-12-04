@@ -2725,6 +2725,36 @@
                 });
             };
 
+            /**
+             * O texto que está sendo escrito na tarefa aberta.
+             *
+             * Gravar um dado redesenha a tarefa, e quem mudou a prioridade já
+             * pode estar escrevendo a descrição quando a resposta chega.
+             */
+            const guardarTextoAberto = () => {
+                const antes = document.querySelector('form[data-detalhe]');
+                const estado = antes ? Alpine.$data(antes) : null;
+                const nome = estado?.campo;
+
+                if (! nome || estado.mudou.includes(nome)) {
+                    return () => {};
+                }
+
+                const texto = antes.elements[nome].value;
+
+                return () => {
+                    const agora = document.querySelector('form[data-detalhe]');
+
+                    // Outra tarefa, ou a mesma sem ter sido redesenhada.
+                    if (! agora || agora === antes || agora.action !== antes.action) {
+                        return;
+                    }
+
+                    agora.elements[nome].value = texto;
+                    Alpine.$data(agora).editar(nome);
+                };
+            };
+
             const aplicar = (dados) => {
                 // Antes de qualquer troca: o que a resposta trouxe é o retrato
                 // de agora, e é ele que a próxima pergunta compara.
@@ -2735,6 +2765,7 @@
                 const restaurarFoco = guardarFoco();
                 const restaurarRolagem = guardarRolagem();
                 const restaurarRascunhos = guardarRascunhos();
+                const restaurarTexto = guardarTextoAberto();
                 const corpo = quadro();
 
                 if (corpo && dados.quadro) {
@@ -2818,6 +2849,7 @@
                 restaurarRascunhos();
                 restaurarRolagem();
                 restaurarFoco();
+                restaurarTexto();
             };
 
             const enviar = async (form, quemEnviou) => {

@@ -46,11 +46,18 @@ class TarefaController extends Controller
 
     private const PEDACOS_DA_CONVERSA = ['conversa', 'conversa-envios'];
 
-    private const PEDACOS_DA_VEZ = ['avisos', 'conversa', 'conversa-envios'];
+    private const PEDACOS_DA_VEZ = ['avisos', 'passo', 'conversa', 'conversa-envios'];
 
-    private const PEDACOS_DO_BLOQUEIO = ['avisos'];
+    private const PEDACOS_DO_BLOQUEIO = ['avisos', 'passo'];
 
-    private const PEDACOS_DO_TESTE = ['avisos'];
+    private const PEDACOS_DO_TESTE = ['avisos', 'passo', 'historico'];
+
+    /** O que a tarefa aberta lê: ao abrir e a cada pedaço redesenhado. */
+    private const RELACOES_DA_TAREFA_ABERTA = [
+        'sistema', 'responsavel', 'interlocutor', 'criadoPor', 'eventos.apontado', 'eventos.autor', 'comentarios.autor',
+        'itens', 'perguntaPara', 'anexos.autor', 'subtarefas', 'pai', 'arquivadaPor', 'entregas.autor', 'referenciasGit',
+        'relatoriosTeste.autor',
+    ];
 
     public function index(Request $request)
     {
@@ -560,7 +567,7 @@ class TarefaController extends Controller
     {
         $this->bloquearVisaoDaMatriz();
 
-        $tarefa = Tarefa::with(['sistema', 'responsavel', 'interlocutor', 'criadoPor', 'eventos.apontado', 'comentarios.autor', 'itens', 'perguntaPara', 'anexos.autor', 'subtarefas', 'pai', 'arquivadaPor', 'entregas.autor', 'referenciasGit'])
+        $tarefa = Tarefa::with(self::RELACOES_DA_TAREFA_ABERTA)
             ->findOrFail($tarefa->id);
 
         return response()->view('tarefas._modais', [
@@ -885,8 +892,11 @@ class TarefaController extends Controller
     {
         $this->bloquearVisaoDaMatriz();
 
+        // A tarefa aberta manda só o dado que mudou, e continua aberta.
+        $noLugar = $request->boolean('no_lugar');
+
         $data = $request->validate([
-            'titulo' => 'required|string|max:255',
+            'titulo' => ($noLugar ? 'sometimes|' : '').'required|string|max:255',
             // Chave AUSENTE no envio mantém o resumo gravado (é o caso de
             // qualquer formulário que não tenha o campo); chave presente e
             // vazia o apaga, que é o que quem limpou o textarea pediu — o
@@ -930,6 +940,17 @@ class TarefaController extends Controller
 
         if ($comentario !== '' && ! $this->reenvioDoMesmoComentario($tarefa, $comentario)) {
             $tarefas->comentar($tarefa, $comentario, $request->user());
+        }
+
+        // Sem "Tarefa atualizada" a cada clique: o dado novo já está na tela. O
+        // que não se vê dali é a tarefa ter mudado de coluna.
+        if ($noLugar) {
+            return $this->voltarParaOQuadro(
+                $request,
+                $etapaNova ? 'Movida para '.Tarefa::STATUS[$etapaNova].'.' : null,
+                tarefa: $tarefa,
+                regioes: ['formulario'],
+            );
         }
 
         $aviso = ['Tarefa atualizada.'];
@@ -1710,7 +1731,7 @@ class TarefaController extends Controller
             // Recarregado do banco com as relações que as partials leem: o
             // model que chegou pelo route binding traz o estado de ANTES da
             // ação, e a conversa recém-publicada não estaria nele.
-            $tarefa = Tarefa::with(['sistema', 'responsavel', 'interlocutor', 'criadoPor', 'eventos.apontado', 'comentarios.autor', 'itens', 'perguntaPara', 'anexos.autor', 'entregas.autor', 'referenciasGit'])
+            $tarefa = Tarefa::with(self::RELACOES_DA_TAREFA_ABERTA)
                 ->find($tarefa->id);
         }
 
@@ -1723,7 +1744,9 @@ class TarefaController extends Controller
                 'checklist-envios' => 'tarefas._checklist-envios',
                 'conversa' => 'tarefas._comentarios',
                 'conversa-envios' => 'tarefas._comentarios-envios',
-                'formulario' => 'tarefas._form',
+                'passo' => 'tarefas._proximo-passo',
+                'historico' => 'tarefas._historico-da-tarefa',
+                'formulario' => 'tarefas._detalhe',
             ];
 
             $sistemas = $this->listasDeFiltro()['sistemas'];

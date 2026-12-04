@@ -315,12 +315,11 @@ class OrdemEConcorrenciaTest extends TestCase
         // apaga o histórico que o outro existe para guardar.
         $this->assertStringContainsString('Apaga o registro. Para encerrar com rastro, cancele pelo menu Mover.', $html);
 
-        // No cabeçalho fixo, e o Salvar no rodapé: a tela inteira separa os dois.
+        // No cabeçalho fixo, à vista com a tarefa longa rolada até o fim.
         $posExcluir = strpos($html, "confirmandoExclusao ? 'Confirmar exclusão'");
 
         $this->assertMatchesRegularExpression('/<header class="sticky top-0/', $html);
         $this->assertLessThan(strpos($html, '</header>'), $posExcluir, 'O excluir fica no cabeçalho, sempre à vista.');
-        $this->assertGreaterThan(strpos($html, '</header>'), strpos($html, "enviando ? 'Salvando…' : 'Salvar'"));
     }
 
     /**

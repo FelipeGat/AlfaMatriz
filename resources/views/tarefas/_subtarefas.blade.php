@@ -2,7 +2,7 @@
     /**
      * As subtarefas desta tarefa, dentro do modal de edição.
      *
-     * Só aparece quando há subtarefa. Criar é o + Subtarefa do `_form`, que abre
+     * Só aparece quando há subtarefa. Criar é o + Subtarefa do `_detalhe`, que abre
      * OUTRO formulário, buscado do servidor com a mãe amarrada. A dica do título
      * diz o que ela tem de diferente do checklist: subtarefa prende a mãe.
      */
@@ -13,7 +13,8 @@
 @if ($tarefa->subtarefas->isNotEmpty())
 <div>
     <div class="flex items-center gap-2">
-        <h4 class="text-[12px] font-semibold text-ink-mute"
+        <span class="h-[15px] w-[15px] shrink-0 text-ink-mute"><x-nav-icon name="subtarefa" :peso="1.7" /></span>
+        <h4 class="text-[13px] font-semibold text-ink"
             title="A subtarefa é tarefa inteira: vai para a fila de triagem com etapa, responsável e anexos próprios. Esta aqui só encerra depois que todas forem concluídas ou canceladas.">Subtarefas</h4>
 
         {{-- O placar só aparece quando há o que contar, como o "3/5" do

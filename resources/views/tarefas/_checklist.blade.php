@@ -18,10 +18,11 @@
     aparece na tela e nada nela responde.
 --}}
 {{-- Sem item nenhum, a seção só aparece quando o + Item a abre (`listando`, do
-     `_form`): lista vazia à vista se lê como pendência. --}}
+     `_detalhe`): lista vazia à vista se lê como pendência. --}}
 <div x-data="checklist({{ $tarefa->id }})" @unless ($progresso) x-show="listando" @endunless>
     <div class="flex items-center gap-2">
-        <h4 class="text-[12px] font-semibold text-ink-mute"
+        <span class="h-[15px] w-[15px] shrink-0 text-ink-mute"><x-nav-icon name="check-circle" :peso="1.7" /></span>
+        <h4 class="text-[13px] font-semibold text-ink"
             title="Checklist não é subtarefa: não tem responsável nem etapa, e não entra na conta de trabalho em curso. O que precisa de dono próprio vira subtarefa.">Checklist</h4>
 
         {{-- O progresso só existe quando há lista: "0 de 0" anunciaria como

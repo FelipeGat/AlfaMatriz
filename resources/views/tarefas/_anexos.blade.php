@@ -100,15 +100,18 @@
          anterior. --}}
     {{-- Na tarefa que já existe, sem anexo a seção não ocupa espaço (a margem
          negativa devolve o vão do flex), mas a raiz continua de pé: é ela que
-         ouve o Ctrl+V. O botão é o + Anexo do `_form`. --}}
+         ouve o Ctrl+V. O botão é o + Anexo do `_detalhe`. --}}
     <div class="{{ $criacao ? 'pt-4 border-t border-rule-strong' : 'relative' }}"
-         @unless ($criacao) :class="! anexos.length && ! enviando && ! erro && '-mt-4'" @endunless
+         @unless ($criacao) :class="! anexos.length && ! enviando && ! erro && '-mt-6'" @endunless
          x-data="anexosDaTarefa({{ $tarefa?->id ?? 'null' }}, @js($anexos))"
          @paste.window="colar($event)"
          @reset.window="esvaziar($event)">
 
-        <div class="flex items-center gap-2 {{ $criacao ? 'mb-2.5' : 'mb-1.5' }}" @unless ($criacao) x-show="anexos.length" @endunless>
-            <h4 class="{{ $criacao ? 'flex-1 font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink' : 'text-[12px] font-semibold text-ink-mute' }}">Anexos</h4>
+        <div class="flex items-center gap-2 mb-2.5" @unless ($criacao) x-show="anexos.length" @endunless>
+            @unless ($criacao)
+                <span class="h-[15px] w-[15px] shrink-0 text-ink-mute"><x-nav-icon name="paperclip" :peso="1.7" /></span>
+            @endunless
+            <h4 class="{{ $criacao ? 'flex-1 font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink' : 'text-[13px] font-semibold text-ink' }}">Anexos</h4>
 
             {{-- A contagem só existe quando há o que contar, como o progresso do
                  checklist: um "0" anunciaria como lacuna uma tarefa que
@@ -117,6 +120,38 @@
                   class="font-sans tabular text-[10.5px] text-ink-mute"></span>
         </div>
 
+        @unless ($criacao)
+        {{-- Na tarefa aberta há largura: figura e arquivo são o mesmo cartão, com
+             o nome embaixo. Figura abre em aba nova, arquivo baixa (`verAnexo`). --}}
+        <div x-show="anexos.length" x-cloak class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <template x-for="anexo in anexos" :key="anexo.id">
+                <div class="group relative overflow-hidden rounded-control border border-line transition hover:border-brand">
+                    <a :href="anexo.url" :target="anexo.eh_imagem ? '_blank' : null" rel="noopener"
+                       :title="anexo.nome_original + ' · ' + anexo.tamanho_formatado + ' · ' + anexo.autor_nome" class="block">
+                        <span class="flex h-[88px] items-center justify-center bg-chip text-ink-mute">
+                            <template x-if="anexo.eh_imagem">
+                                <img :src="anexo.url_miniatura" :alt="anexo.nome_original" loading="lazy" class="h-full w-full object-cover object-top">
+                            </template>
+                            <template x-if="! anexo.eh_imagem">
+                                <span class="h-[26px] w-[26px]"><x-nav-icon name="document" :peso="1.3" /></span>
+                            </template>
+                        </span>
+                        <span class="block truncate px-2 py-1.5 text-[11.5px] text-ink-mute" x-text="anexo.nome_original"></span>
+                    </a>
+
+                    {{-- Só quem anexou apaga, e a mesma regra vale no servidor. --}}
+                    <template x-if="anexo.autor_id === {{ auth()->id() ?? 'null' }}">
+                        <button type="button" @click="remover(anexo)" title="Remover anexo" aria-label="Remover anexo"
+                                class="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-badge
+                                       text-white opacity-0 transition focus:opacity-100 group-hover:opacity-100"
+                                style="background: rgb(0 0 0 / 0.55)">
+                            <span class="block h-[11px] w-[11px]"><x-nav-icon name="trash" :peso="1.9" /></span>
+                        </button>
+                    </template>
+                </div>
+            </template>
+        </div>
+        @else
         <div x-show="imagens.length" x-cloak class="grid grid-cols-4 gap-1.5">
             <template x-for="anexo in imagens" :key="anexo.id">
                 <div class="group relative aspect-[4/3] rounded-[5px] border border-line bg-surface overflow-hidden">
@@ -184,6 +219,7 @@
                 </div>
             </template>
         </div>
+        @endunless
 
         {{-- O vazio é dito na criação, onde importa saber que a prova pode
              entrar agora, sem um segundo gesto depois de salvar. --}}

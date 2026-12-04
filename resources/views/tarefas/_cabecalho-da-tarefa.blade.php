@@ -1,67 +1,69 @@
 {{--
-    O cabeçalho da tarefa aberta: número e etapa, Conversa, Editar e o menu ⋯,
-    com o título embaixo.
+    O cabeçalho da tarefa aberta: de que sistema ela é, o número, a Conversa e o
+    menu ⋯; embaixo, o caminho das etapas com a atual marcada.
 
     O que se faz todo dia fica à vista; bloquear, marcar duplicada, arquivar e
-    excluir moram no menu. Antes eram seis botões espalhados pela tela, e o que
-    se faz uma vez por mês disputava a leitura com a tarefa.
+    excluir moram no menu. Não sai da vista quando a tarefa rola: ação que rola
+    para fora da tela é ação que ninguém acha.
 
-    Aqui e não no rodapé porque o cabeçalho não sai da vista: ação que rola para
-    fora da tela é ação que ninguém acha.
-
-    Espera as variáveis do `_form`.
+    Espera as variáveis do `_detalhe`.
 --}}
 @php
     $itemDoMenu = 'flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] text-ink-dim transition hover:bg-chip hover:text-ink';
-    $etapa = \App\Models\Tarefa::rotuloDaEtapa($tarefa->status);
+
+    // A operacional não passa pelos portões; mostrar as três etapas que ela
+    // nunca vai ter faria a tarefa parecer sempre no começo. A exceção é a que
+    // virou operacional já dentro de um portão.
+    $caminho = array_diff_key(\App\Models\Tarefa::STATUS, ['cancelada' => 1, 'concluida' => 1]);
+    if (! $tarefa->passaPelosPortoes() && ! in_array($tarefa->status, \App\Models\Tarefa::PORTOES, true)) {
+        $caminho = array_diff_key(\App\Models\Tarefa::STATUS, array_flip([...\App\Models\Tarefa::PORTOES, 'cancelada']));
+    }
+    if ($tarefa->status === 'cancelada') {
+        $caminho = [];
+    }
+    $posicao = array_search($tarefa->status, array_keys($caminho), true);
+    $posicao = $posicao === false ? count($caminho) : $posicao;
 @endphp
 
-<header class="sticky top-0 z-10 shrink-0 px-4 py-3.5 border-b border-line bg-panel">
-    <div class="flex items-center gap-2">
-        <span class="h-[7px] w-[7px] shrink-0 rounded-full"
-              style="background: rgb(var(--{{ $corDaEtapa }}))"></span>
+<header class="sticky top-0 z-10 shrink-0 border-b border-rule bg-panel">
+    <div class="flex h-[52px] items-center gap-1 border-b border-rule pl-4 pr-2.5 sm:pl-6">
+        {{-- O número é o que se copia daqui para pedir a tarefa a alguém. --}}
+        <p class="min-w-0 flex-1 truncate text-[12.5px] text-ink-mute">
+            <span class="hidden sm:inline">{{ $tarefa->sistema?->nome ?? 'Sem sistema' }} <span class="px-1">/</span></span>
+            @if ($tarefa->pai)
+                <button type="button" @click="$dispatch('abrir-tarefa', {{ $tarefa->pai->id }})"
+                        title="Subtarefa de {{ $tarefa->pai->codigo() }} · {{ $tarefa->pai->titulo }}"
+                        class="font-mono transition hover:text-ink">{{ $tarefa->pai->codigo() }}</button>
+                <span class="px-1">/</span>
+            @endif
+            <span class="font-mono font-medium text-ink">{{ $tarefa->codigo() }}</span>
+        </p>
 
-        {{-- O número abre a linha porque é o que se copia daqui para pedir a
-             tarefa a alguém. O instante exato em que a etapa começou fica na
-             dica: quem precisa dele é quem está conferindo. --}}
-        <span class="min-w-0 flex-1 truncate font-mono text-[11px] uppercase tracking-[0.08em] text-ink-mute"
-              title="{{ $tarefa->codigo() }} · {{ $etapa }} · há {{ $tempoNaEtapa }} · desde {{ $entrouEm->format('d/m/Y H:i') }}">
-            {{-- No celular só o número cabe inteiro; a etapa está no rodapé. --}}
-            {{ $tarefa->codigo() }}<span class="hidden sm:inline"> · {{ $etapa }}</span>
-        </span>
-
-        <div class="flex shrink-0 items-center gap-2" x-show="! editando">
+        <div class="flex shrink-0 items-center gap-1">
             @if ($podeVerAConversa)
             {{-- Fecha a tarefa antes de abrir o chat: ele é do canto da tela, e
                  com o modal por cima ficaria escondido. --}}
             <button type="button" title="Abrir no chat"
                     x-on:click="$dispatch('close-modal', 'editar-tarefa-{{ $tarefa->id }}'); $dispatch('abrir-chat', {{ $tarefa->id }})"
-                    class="h-[30px] px-3 rounded-control bg-brand text-on-brand inline-flex items-center gap-1.5
-                           text-[12.5px] font-semibold transition hover:bg-brand-bright">
-                <span class="h-3.5 w-3.5"><x-nav-icon name="chat" :peso="1.8" /></span>
+                    class="h-[30px] px-2 rounded-control inline-flex items-center gap-1.5
+                           text-[12.5px] font-medium text-ink-dim transition hover:bg-chip hover:text-ink">
+                <span class="h-4 w-4"><x-nav-icon name="chat" :peso="1.8" /></span>
                 Conversa
                 @if ($novasNoChat)
                     <span class="rounded-full px-1.5 text-[10.5px] tabular" aria-label="{{ $novasNoChat }} mensagens novas"
-                          style="background: rgb(var(--on-brand)); color: rgb(var(--brand))">{{ $novasNoChat }}</span>
+                          style="background: rgb(var(--brand)); color: rgb(var(--on-brand))">{{ $novasNoChat }}</span>
                 @endif
             </button>
             @endif
-
-            <button type="button" @click="editar()" aria-label="Editar" title="Editar"
-                    class="h-[30px] px-2.5 sm:px-3 rounded-control border border-btn-line inline-flex items-center gap-1.5
-                           text-[12.5px] font-semibold text-ink transition hover:bg-chip">
-                <span class="h-3.5 w-3.5"><x-nav-icon name="pencil" :peso="1.8" /></span>
-                <span class="hidden sm:inline">Editar</span>
-            </button>
 
             <div class="relative"
                  @click.outside="menu = false; confirmandoExclusao = false"
                  @keydown.escape="if (menu) { $event.stopPropagation(); menu = false }">
                 <button type="button" @click="menu = ! menu; confirmandoExclusao = false"
                         aria-label="Mais ações" title="Mais ações" :aria-expanded="menu"
-                        class="h-[30px] w-[30px] rounded-control border border-btn-line flex items-center justify-center
-                               text-ink-mute transition hover:text-ink hover:bg-chip">
-                    <span class="h-4 w-4"><x-nav-icon name="ellipsis-horizontal" :peso="2" /></span>
+                        class="h-[30px] w-[30px] rounded-control flex items-center justify-center
+                               text-ink-dim transition hover:text-ink hover:bg-chip">
+                    <span class="h-[18px] w-[18px]"><x-nav-icon name="ellipsis-horizontal" :peso="2" /></span>
                 </button>
 
                 <div x-show="menu" x-cloak role="menu"
@@ -126,14 +128,26 @@
         </div>
 
         <button type="button" @click="$dispatch('close')" aria-label="Fechar"
-                class="shrink-0 h-[26px] w-[26px] rounded-tile flex items-center justify-center
-                       text-ink-mute transition hover:text-ink">
-            <span class="h-[13px] w-[13px]"><x-nav-icon name="x-mark" :peso="2" /></span>
+                class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-control
+                       text-ink-dim transition hover:bg-chip hover:text-ink">
+            <span class="h-[17px] w-[17px]"><x-nav-icon name="x-mark" :peso="1.8" /></span>
         </button>
     </div>
 
-    {{-- Título longo (os do vigia de logs trazem o erro inteiro) diminui em vez de
-         ser cortado: três linhas grandes tomavam o lugar da tarefa. --}}
-    <h3 x-show="! editando" class="mt-1.5 font-display {{ mb_strlen($tarefa->titulo) > 80 ? 'text-[15px]' : 'text-[18px]' }} font-semibold leading-[1.3] text-ink break-words">{{ $tarefa->titulo }}</h3>
-    <h3 x-show="editando" x-cloak class="mt-1.5 font-display text-[18px] font-semibold leading-[1.3] text-ink">Editar tarefa</h3>
+    {{-- No celular só cabe o nome da etapa atual, embaixo das barras. --}}
+    @if ($caminho)
+        <ol class="flex gap-1 px-4 pb-2 pt-2.5 sm:px-6" aria-label="Etapas">
+            @foreach (array_values($caminho) as $i => $etapa)
+                <li class="min-w-0 flex-1 text-[11.5px] {{ $i === $posicao ? 'font-semibold text-ink' : 'text-ink-faint' }}"
+                    @if ($i === $posicao) aria-current="step" title="{{ $etapa }} · há {{ $tempoNaEtapa }} · desde {{ $entrouEm->format('d/m/Y H:i') }}" @endif>
+                    <span class="block h-1 rounded-full"
+                          style="background: {{ $i < $posicao ? 'rgb(var(--brand) / 0.45)' : ($i === $posicao ? 'rgb(var(--brand))' : 'var(--rule)') }}"></span>
+                    <span class="mt-1.5 hidden whitespace-nowrap sm:block">{{ $etapa }}</span>
+                </li>
+            @endforeach
+        </ol>
+        <p class="px-4 pb-2 text-[12px] font-semibold text-ink sm:hidden">{{ \App\Models\Tarefa::rotuloDaEtapa($tarefa->status) }}</p>
+    @else
+        <p class="px-4 py-2.5 text-[12px] font-semibold text-ink sm:px-6">Cancelada</p>
+    @endif
 </header>
