@@ -44,6 +44,8 @@ class UserFactory extends Factory
             // teste queria exercitar. Quem testa a troca usa o state abaixo.
             'primeiro_acesso' => false,
             'ativo' => true,
+            // Já viu o tutorial: ele cobriria a tela que o teste quer ver.
+            'tutorial_visto' => User::TUTORIAL,
         ];
     }
 

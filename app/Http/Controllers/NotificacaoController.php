@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Notificacao;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 /**
@@ -111,6 +112,14 @@ class NotificacaoController extends Controller
         $request->user()->forceFill(['aviso_sonoro' => (bool) $dados['ligado']])->save();
 
         return response()->json(['ligado' => (bool) $request->user()->aviso_sonoro]);
+    }
+
+    /** O tutorial das novidades já apareceu para esta pessoa (T-715). */
+    public function tutorialVisto(Request $request)
+    {
+        $request->user()->forceFill(['tutorial_visto' => User::TUTORIAL])->save();
+
+        return response()->noContent();
     }
 
     /**

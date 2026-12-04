@@ -136,6 +136,10 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
     Route::post('notificacoes/som', [NotificacaoController::class, 'som'])
         ->name('notificacoes.som');
 
+    // O tutorial das novidades (T-715): grava só na própria conta que ela já viu.
+    Route::post('tutorial/visto', [NotificacaoController::class, 'tutorialVisto'])
+        ->name('tutorial.visto');
+
     // O aviso "O que espera você" (#300): a moldura o busca depois de a tela
     // carregar. `ler` também no POST: "Ok, vi" grava na própria conta, não
     // mexe em tarefa nenhuma.

@@ -50,7 +50,7 @@
                         <div>
                         <p x-show="c.encerrada && (i === 0 || ! [...conversas.filter(x => ! x.encerrada), ...conversas.filter(x => x.encerrada)][i - 1].encerrada)"
                            class="px-4 pt-3 pb-1 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Encerradas</p>
-                        <button type="button" @click="abrir(c.tarefa_id)"
+                        <button type="button" data-conversa @click="abrir(c.tarefa_id)"
                                 class="w-full text-left px-4 py-2.5 border-b border-line hover:bg-panel-raised transition flex flex-col gap-0.5">
                             <span class="flex items-center gap-2">
                                 <span class="font-mono text-[10px] uppercase tracking-caps text-ink-mute" x-text="'T-' + c.tarefa_id"></span>
