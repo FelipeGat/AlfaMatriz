@@ -1266,7 +1266,11 @@
                     // A metade do vizinho decide o lado, como no protótipo:
                     // metade de cima, o card cai antes dele; de baixo, depois.
                     const r = alvo.getBoundingClientRect();
-                    const referencia = ondeY < r.top + r.height / 2 ? alvo : alvo.nextElementSibling;
+                    // Quem vem de outra coluna não cai depois do 20º da coluna
+                    // longa: seria o 21º, e sumiria na mão de quem arrasta.
+                    const sumiria = arrastado.parentElement !== lista
+                        && alvo.matches('[data-vinte-primeiras] > :nth-child(20)');
+                    const referencia = sumiria || ondeY < r.top + r.height / 2 ? alvo : alvo.nextElementSibling;
 
                     // Já está no vão: mover de novo só faria a coluna tremer. Só
                     // dentro da MESMA lista — vindo de outra, dois `null` (card
@@ -1514,10 +1518,10 @@
                     }
                 },
 
-                /** Os cards visíveis de uma etapa, na ordem em que estão na tela. */
+                /** Os cards de uma etapa na ordem da tela, sem os que a coluna longa esconde. */
                 cardsDaEtapa(status) {
                     return [...document.querySelectorAll(`section[data-status="${status}"] [data-tarefa]`)]
-                        .filter((card) => card.offsetParent !== null);
+                        .filter((card) => ! card.closest('[data-vinte-primeiras] > :nth-child(n + 21)'));
                 },
 
                 elementoSelecionado() {

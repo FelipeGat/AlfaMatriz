@@ -619,6 +619,25 @@ class QuadroTest extends TestCase
 
         $this->assertSame(['1 travadas'], $chips()->pluck('label')->all());
         $this->assertStringContainsString('situacao=travadas', $chips()->first()['href']);
+
+        // Os outros, na ordem de sempre. O de hoje leva ao Histórico: o que foi
+        // concluído já saiu do quadro.
+        Tarefa::factory()->create(['status' => 'backlog'])->forceFill(['pergunta_para_id' => $usuario->id, 'pergunta_em' => now()])->save();
+        Tarefa::factory()->create(['status' => 'concluida'])->eventos()->create(['para_status' => 'concluida', 'entrou_em' => now()]);
+        $this->travel(-40)->days();
+        Tarefa::factory()->create(['status' => 'backlog']);
+        $this->travelBack();
+
+        $this->assertSame(['1 p/ você', '1 travadas', '1 p/ arquivar', '1 hoje'], $chips()->pluck('label')->all());
+        $recortes = $chips()->pluck('href');
+        $this->assertStringContainsString('situacao=esperando_mim', $recortes[0]);
+        $this->assertStringContainsString('situacao=para_arquivar', $recortes[2]);
+        $this->assertSame(route('tarefas.historico'), $recortes[3]);
+        $this->assertSame('0 p/ subir', $chips(['situacao' => 'prontas'])->pluck('label')->get(2));
+
+        // Quem não faz triagem não arquiva, e não vê a sugestão.
+        $usuario = User::factory()->membro()->create();
+        $this->assertSame(['1 travadas', '1 hoje'], collect($this->actingAs($usuario)->get(route('tarefas.index'))->viewData('chips'))->pluck('label')->all());
     }
 
     /** Coluna longa mostra as 20 primeiras, e o resto a um clique (decisão do dono em 03/12/2026). */

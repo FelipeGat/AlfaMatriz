@@ -474,7 +474,7 @@ class TarefaService
      */
     public function avisarPrazoDepoisDoCombinado(Tarefa $tarefa, User $autor): void
     {
-        if (! $tarefa->wasChanged('prazo') || ! $tarefa->combinado_para || ! $tarefa->prazo?->gt($tarefa->combinado_para)) {
+        if (! $tarefa->wasChanged(['prazo', 'combinado_para']) || ! $tarefa->combinado_para || ! $tarefa->prazo?->gt($tarefa->combinado_para)) {
             return;
         }
 
