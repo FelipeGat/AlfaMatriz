@@ -294,14 +294,12 @@ class CardTarefaTest extends TestCase
 
         $bordas = array_map($bordaDe, $cards);
 
-        // Nenhum par de prioridades divide borda: é o mesmo requisito do selo
-        // (AC-126), agora na moldura do card.
-        $this->assertCount(count($bordas), array_unique($bordas),
-            'Cada prioridade precisa de uma borda própria — repetidas: '.json_encode($bordas, JSON_UNESCAPED_UNICODE));
-
-        // Baixa não tem tom na escala e fica na linha neutra: se todo card
-        // tivesse borda colorida, nenhuma se destacaria.
+        // Só Alta e Crítica têm cor (decisão do dono em 03/12/2026): com toda borda
+        // colorida, nenhuma se destacava.
         $this->assertSame('var(--line)', $bordas['baixa']);
+        $this->assertSame('var(--line)', $bordas['media']);
+        $this->assertSame('var(--btn-line)', $bordas['nao_definida']);
+        $this->assertStringContainsString('--amber', $bordas['alta']);
         $this->assertStringContainsString('--crit', $bordas['critica']);
 
         // E os sinais não tomam a borda de volta: uma crítica travada, com
@@ -553,7 +551,7 @@ class CardTarefaTest extends TestCase
         // o nome trunca quando falta largura, a data aparece sempre inteira.
         $this->assertStringContainsString('title="Criada por Ana Souza Lima em 15/08/2026 14:32"', $html);
         $this->assertMatchesRegularExpression('/>\s*Criada por Ana Lima\s*<\/span>/u', $html);
-        $this->assertMatchesRegularExpression('/>\s*15\/08\/2026 14:32\s*<\/span>/u', $html);
+        $this->assertMatchesRegularExpression('/>\s*15\/08\/2026\s*<\/span>/u', $html);
 
         Carbon::setTestNow();
     }

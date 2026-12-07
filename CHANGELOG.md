@@ -1,5 +1,30 @@
 # Changelog — AlfaMatriz
 
+## AlfaMatriz — 04/12/2026 — Conversas: lidas e não lidas (v2026.12.04.3, T-715)
+
+### Novidades
+
+- **Não lidas:** a lista de conversas agora tem uma aba só com as que você ainda
+  não leu.
+- **Marcar todas como lidas:** limpa os avisos de uma vez. As perguntas para
+  você continuam marcadas até você responder.
+
+## AlfaMatriz — 04/12/2026 — Quadro de tarefas novo, com conversas (v2026.12.04.2, T-715)
+
+### Novidades
+
+- **Conversas das tarefas:** cada tarefa tem a sua conversa, no canto da tela.
+  Para perguntar a alguém, digite @ e escolha a pessoa.
+- **Nova tarefa:** agora pergunta quem pediu e o prazo combinado com o cliente.
+- **Tutorial:** abre sozinho na primeira vez e mostra o que mudou. Para rever,
+  use o "?" do quadro.
+
+### Melhorias
+
+- **Tarefa aberta:** cada dado muda com um clique, sem Editar nem Salvar. A tela
+  também mostra o próximo passo e o histórico.
+- **Quadro mais limpo:** os filtros ficam guardados em um botão.
+
 ## AlfaMatriz — 30/11/2026 — "Renovar licença" mantém a licença em vigor na tela (v2026.11.30.1, T-657)
 
 ### Correção

@@ -1,0 +1,9 @@
+<b>📋 AlfaMatriz — Changelog 04/12/2026</b>
+<i>Conversas: lidas e não lidas</i>
+
+<b>✨ Novidades</b>
+• <b>Não lidas:</b> a lista de conversas agora tem uma aba só com as que você ainda não leu.
+• <b>Marcar todas como lidas:</b> limpa os avisos de uma vez. As perguntas para você continuam marcadas até você responder.
+
+<i>Versão v2026.12.04.3</i>
+<i>Alfa Soluções Tecnológicas</i>

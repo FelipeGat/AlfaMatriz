@@ -190,6 +190,16 @@ class Atendimento
         return $this->chamadoDeAgora($c) === (string) $c->gestor_atendimento;
     }
 
+    /** O Pedro só encerra com uma pessoa da equipe na conversa ou com o chamado desta conversa já fechado. */
+    public function podeEncerrarSemPessoa(SuporteConversa $c): bool
+    {
+        if ($c->humano_id || $c->mensagens()->whereIn('direcao', ['humano_matriz', 'humano_app'])->exists()) {
+            return true;
+        }
+
+        return filled($c->gestor_atendimento) && ! $this->chamadoEmAberto($c);
+    }
+
     /**
      * Cliente do Gestor (Felipe, 21/10/2026: "sempre ir para o Gestor"): o atendimento é
      * gravado NO Gestor pela máquina, pela ponte — novo, vinculado ou reaberto, conforme

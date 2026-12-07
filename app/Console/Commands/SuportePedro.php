@@ -20,6 +20,8 @@ class SuportePedro extends Command
         $cobrados = $cobranca->rodar();
         // A fila de atendentes parada é lembrada (Felipe, 21/10/2026).
         $cobrados += app(\App\Services\Suporte\Transferencia::class)->lembrarFila();
+        // Os avisos ao grupo do Telegram: 1 hora sem resposta, fila acima de 3 e o resumo da abertura (Felipe, 30/11/2026).
+        $cobrados += app(\App\Services\Suporte\AlertasDoSuporte::class)->rodar();
         if ($vencidos || $enfileirados || $cobrados) {
             $this->info("Pedro: {$enfileirados} na fila, {$vencidos} respondido(s) sem IA, {$cobrados} atendimento(s) cobrado(s).");
         }

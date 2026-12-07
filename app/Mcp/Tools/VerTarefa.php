@@ -87,6 +87,11 @@ class VerTarefa extends Ferramenta
             ]);
         }
 
+        if ($tarefa->pedido_por || $tarefa->combinado_para) {
+            $blocos[] = 'Pedido por: '.($tarefa->pedido_por ?: 'não informado').'. Prazo combinado com o cliente: '
+                .($tarefa->combinado_para?->format('d/m/Y') ?? 'nenhum').'.';
+        }
+
         if ($tarefa->pai) {
             $blocos[] = 'Subtarefa de '.$tarefa->pai->codigo().' · '.$tarefa->pai->titulo;
         }

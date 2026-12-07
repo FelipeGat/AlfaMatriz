@@ -416,6 +416,11 @@ class Pedro
         if ($bloco['acao'] === 'encerrar' && $this->atendimento->chamadoEmAberto($c)) {
             $bloco['acao'] = 'responder';
         }
+        // Conversa sem nenhuma pessoa da equipe e sem chamado fechado não se encerra sozinha (dono, 01/12/2026):
+        // fica aberta para alguém ver, em vez de sumir da fila com a pesquisa de nota.
+        if ($bloco['acao'] === 'encerrar' && ! $this->atendimento->podeEncerrarSemPessoa($c)) {
+            $bloco['acao'] = 'responder';
+        }
         $encerrar = $bloco['acao'] === 'encerrar';
         // Para uma pessoa: a conversa vai à fila (ou a quem foi nomeado) e o cliente ouve isso na mesma mensagem.
         $transferencia = null;

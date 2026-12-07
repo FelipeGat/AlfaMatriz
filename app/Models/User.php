@@ -83,6 +83,8 @@ class User extends Authenticatable
             'aviso_sonoro' => 'boolean',
             // Fora do `fillable`: só os dois botões do aviso (#300) gravam aqui.
             'espera_silenciada_ate' => 'datetime',
+            // A última batida do chat (T-715): presença "online" / "visto por último".
+            'visto_em' => 'datetime',
         ];
     }
 
@@ -415,6 +417,15 @@ class User extends Authenticatable
     public function podeMexerNoQuadro(): bool
     {
         return $this->canPermissao('tarefas', 'editar');
+    }
+
+    /** O tutorial em vigor (`resources/js/tutorial-passos.js`). Trocar o nome o mostra de novo a todos. */
+    public const TUTORIAL = 'quadro-2026-12';
+
+    /** Quem trabalha no quadro. O painel de parede não tem quem feche o tutorial. */
+    public function podeVerTutorial(): bool
+    {
+        return $this->podeMexerNoQuadro() && ! $this->temEscopoDeRevenda() && ! $this->ehContaDeExibicao();
     }
 
     public function ehContaDeExibicao(): bool

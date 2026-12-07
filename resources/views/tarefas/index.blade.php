@@ -52,7 +52,7 @@
              não seguia — o que só apareceu quando nasceu o primeiro perfil de
              LEITURA, o painel de parede. --}}
         @if (auth()->user()?->canPermissao('tarefas', 'incluir'))
-        <button type="button" x-data @click="$dispatch('open-modal', 'nova-tarefa')"
+        <button type="button" x-data data-nova-tarefa @click="$dispatch('open-modal', 'nova-tarefa')"
                 class="h-[34px] px-3 rounded-control bg-brand text-on-brand font-semibold text-[12.5px]
                        hover:bg-brand-bright transition whitespace-nowrap">
             + Nova tarefa
@@ -65,10 +65,11 @@
         quadro cresce dentro dela, senão a coluna mais cheia estica a página
         inteira e as outras ficam desalinhadas.
     --}}
-    <div class="flex flex-col gap-4" data-altura-da-janela style="height: calc(100vh - 120px); min-height: 520px">
+    <div class="flex flex-col gap-3" data-altura-da-janela style="height: calc(100vh - 120px); min-height: 520px">
         {{-- O chip "N p/ você" NÃO vive aqui: ele é o primeiro dos chips do
              cabeçalho do quadro, junto das outras duas contagens. Solto acima
              das abas, ele seria a única contagem fora do quadro que conta. --}}
+        <div class="shrink-0 flex flex-col gap-2 md:flex-row md:flex-wrap md:items-start md:gap-3">
         @include('tarefas._abas', ['ativa' => $filtros['situacao'] === 'arquivadas' ? 'arquivadas' : 'quadro'])
 
         {{--
@@ -88,13 +89,14 @@
              uma segunda cópia dos mesmos selects. Ela é o alvo do atributo, e
              não o `<form>`, porque o `_filtros` é a partial que o histórico
              também usa — e lá não há tela cheia nenhuma. --}}
-        <div data-barra-de-filtros class="shrink-0">
+        <div data-barra-de-filtros class="min-w-0 md:flex-1">
             @include('tarefas._filtros', [
                 'filtros' => $filtros,
                 'sistemas' => $sistemas,
                 'usuarios' => $usuarios,
                 'raias' => $raias,
             ])
+        </div>
         </div>
 
         @if (session('status'))
@@ -718,6 +720,15 @@
                 /** Cards compactos: só número, título, selo e responsável. */
                 compacto: false,
 
+                /** As colunas longas que a pessoa abriu por inteiro. */
+                inteiras: [],
+
+                alternarInteira(etapa) {
+                    this.inteiras = this.inteiras.includes(etapa)
+                        ? this.inteiras.filter((e) => e !== etapa)
+                        : [...this.inteiras, etapa];
+                },
+
                 /**
                  * O painel de filtros da tela cheia. Mora AQUI, e não num
                  * `x-data` do botão, porque o Esc é do quadro: fechar o painel
@@ -1255,7 +1266,11 @@
                     // A metade do vizinho decide o lado, como no protótipo:
                     // metade de cima, o card cai antes dele; de baixo, depois.
                     const r = alvo.getBoundingClientRect();
-                    const referencia = ondeY < r.top + r.height / 2 ? alvo : alvo.nextElementSibling;
+                    // Quem vem de outra coluna não cai depois do 20º da coluna
+                    // longa: seria o 21º, e sumiria na mão de quem arrasta.
+                    const sumiria = arrastado.parentElement !== lista
+                        && alvo.matches('[data-vinte-primeiras] > :nth-child(20)');
+                    const referencia = sumiria || ondeY < r.top + r.height / 2 ? alvo : alvo.nextElementSibling;
 
                     // Já está no vão: mover de novo só faria a coluna tremer. Só
                     // dentro da MESMA lista — vindo de outra, dois `null` (card
@@ -1503,9 +1518,10 @@
                     }
                 },
 
-                /** Os cards visíveis de uma etapa, na ordem em que estão na tela. */
+                /** Os cards de uma etapa na ordem da tela, sem os que a coluna longa esconde. */
                 cardsDaEtapa(status) {
-                    return [...document.querySelectorAll(`section[data-status="${status}"] [data-tarefa]`)];
+                    return [...document.querySelectorAll(`section[data-status="${status}"] [data-cards] > [data-tarefa]`)]
+                        .filter((card) => ! card.closest('[data-vinte-primeiras] > :nth-child(n + 21)'));
                 },
 
                 elementoSelecionado() {
@@ -2725,6 +2741,36 @@
                 });
             };
 
+            /**
+             * O texto que está sendo escrito na tarefa aberta.
+             *
+             * Gravar um dado redesenha a tarefa, e quem mudou a prioridade já
+             * pode estar escrevendo a descrição quando a resposta chega.
+             */
+            const guardarTextoAberto = () => {
+                const antes = document.querySelector('form[data-detalhe]');
+                const estado = antes ? Alpine.$data(antes) : null;
+                const nome = estado?.campo;
+
+                if (! nome || estado.mudou.includes(nome)) {
+                    return () => {};
+                }
+
+                const texto = antes.elements[nome].value;
+
+                return () => {
+                    const agora = document.querySelector('form[data-detalhe]');
+
+                    // Outra tarefa, ou a mesma sem ter sido redesenhada.
+                    if (! agora || agora === antes || agora.action !== antes.action) {
+                        return;
+                    }
+
+                    agora.elements[nome].value = texto;
+                    Alpine.$data(agora).editar(nome);
+                };
+            };
+
             const aplicar = (dados) => {
                 // Antes de qualquer troca: o que a resposta trouxe é o retrato
                 // de agora, e é ele que a próxima pergunta compara.
@@ -2735,6 +2781,7 @@
                 const restaurarFoco = guardarFoco();
                 const restaurarRolagem = guardarRolagem();
                 const restaurarRascunhos = guardarRascunhos();
+                const restaurarTexto = guardarTextoAberto();
                 const corpo = quadro();
 
                 if (corpo && dados.quadro) {
@@ -2804,7 +2851,7 @@
                 if (formulario) {
                     const estado = Alpine.$data(formulario);
                     estado.bloqueada = dados.bloqueada;
-                    estado.travando = false;
+                    estado.acao = '';
                 }
 
                 if (dados.aviso) {
@@ -2818,6 +2865,7 @@
                 restaurarRascunhos();
                 restaurarRolagem();
                 restaurarFoco();
+                restaurarTexto();
             };
 
             const enviar = async (form, quemEnviou) => {

@@ -40,6 +40,12 @@ class TarefaService
         'defeito_quando' => 'nullable|date',
     ];
 
+    /** Quem pediu e o prazo combinado com o cliente (T-715): o mesmo formato nas duas portas. */
+    public const REGRAS_DO_COMBINADO = [
+        'pedido_por' => 'nullable|string|max:255',
+        'combinado_para' => 'nullable|date',
+    ];
+
     public function __construct(private readonly FluxoTarefaService $fluxo) {}
 
     /**
@@ -67,6 +73,11 @@ class TarefaService
         $dados['criado_por_id'] = $autor->id;
 
         $dados = $this->comORelatoDoBug($dados);
+
+        // Como data, pela trava de reenvio: ela compara o envio com a linha gravada.
+        if (filled($dados['combinado_para'] ?? null)) {
+            $dados['combinado_para'] = Carbon::parse($dados['combinado_para'])->startOfDay();
+        }
 
         $dados = $this->semTriagemDeQuemNaoTriaga($dados, $autor);
 
@@ -140,6 +151,8 @@ class TarefaService
         $responsavelAntes = $tarefa->responsavel_id;
 
         $tarefa->update($dados);
+
+        $this->avisarPrazoDepoisDoCombinado($tarefa, $autor);
 
         $etapaNova = $this->seguirOResponsavel($tarefa);
 
@@ -360,18 +373,49 @@ class TarefaService
 
         $validadorId = $tarefa->apontadoDestaPassagem()?->id;
 
+        // Quem foi chamado para a conversa (T-715, "Adicionar pessoa") também recebe.
         $envolvidos = collect([$tarefa->responsavel_id, $validadorId, $tarefa->criado_por_id])
+            ->merge(\App\Models\ChatParticipante::where('tarefa_id', $tarefa->id)->pluck('user_id'))
             ->filter()
             ->unique();
 
         foreach ($envolvidos as $destinatarioId) {
+            $meta = Str::limit(preg_replace('/\s+/', ' ', $corpo), 90);
+            $inicio = $autor->name.' escreveu';
+
+            // Mensagens seguidas do mesmo autor na mesma tarefa viram UMA linha
+            // no sino enquanto a anterior não for lida (T-715): "2 mensagens",
+            // com a prévia da última. O som toca só na primeira — a linha
+            // reaproveitada não é um aviso novo para o sino.
+            $aberta = (int) $destinatarioId === $autor->id ? null : Notificacao::query()
+                ->where('destinatario_id', $destinatarioId)
+                ->where('tipo', 'comentario')
+                ->where('tarefa_id', $tarefa->id)
+                ->whereNull('lida_em')
+                ->where('titulo', 'like', $inicio.'%')
+                ->latest('id')
+                ->first();
+
+            if ($aberta) {
+                // A contagem vive no próprio título (sem coluna nova): lê o "N"
+                // que a linha já tem e soma a mensagem de agora.
+                $quantas = preg_match('/ (\d+) mensagens em /', $aberta->titulo, $achou) ? (int) $achou[1] + 1 : 2;
+
+                $aberta->update([
+                    'titulo' => $inicio.' '.$quantas.' mensagens em «'.$tarefa->titulo.'»',
+                    'meta' => $meta,
+                ]);
+
+                continue;
+            }
+
             Notificacao::avisar((int) $destinatarioId, $autor->id, [
                 'tipo' => 'comentario',
                 'nivel' => 'marca',
                 'sonora' => in_array((int) $destinatarioId, [(int) $tarefa->responsavel_id, (int) $validadorId], true),
                 'icone' => 'chat',
-                'titulo' => $autor->name.' comentou em «'.$tarefa->titulo.'»',
-                'meta' => Str::limit(preg_replace('/\s+/', ' ', $corpo), 90),
+                'titulo' => $inicio.' em «'.$tarefa->titulo.'»',
+                'meta' => $meta,
                 'rota' => route('tarefas.index'),
                 'tarefa_id' => $tarefa->id,
             ]);
@@ -418,6 +462,28 @@ class TarefaService
             'icone' => 'user-plus',
             'titulo' => '«'.$tarefa->titulo.'» foi direcionada a você',
             'meta' => 'Em '.Tarefa::rotuloDaEtapa($tarefa->status).' · por '.$autor->name,
+            'rota' => route('tarefas.index'),
+            'tarefa_id' => $tarefa->id,
+        ]);
+    }
+
+    /**
+     * O time deu uma data depois da que foi combinada com o cliente (T-715): quem
+     * abriu precisa saber, porque é quem fala com ele. Sem isto, a diferença só
+     * apareceria na cobrança.
+     */
+    public function avisarPrazoDepoisDoCombinado(Tarefa $tarefa, User $autor): void
+    {
+        if (! $tarefa->wasChanged(['prazo', 'combinado_para']) || ! $tarefa->combinado_para || ! $tarefa->prazo?->gt($tarefa->combinado_para)) {
+            return;
+        }
+
+        Notificacao::avisar($tarefa->criado_por_id, $autor->id, [
+            'tipo' => 'prazo',
+            'nivel' => 'atencao',
+            'icone' => 'calendar',
+            'titulo' => '«'.$tarefa->titulo.'» ficou para '.$tarefa->prazo->format('d/m'),
+            'meta' => 'Com o cliente foi combinado '.$tarefa->combinado_para->format('d/m').'. Avise o cliente.',
             'rota' => route('tarefas.index'),
             'tarefa_id' => $tarefa->id,
         ]);

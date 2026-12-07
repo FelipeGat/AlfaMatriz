@@ -1,0 +1,8 @@
+<b>📋 AlfaMatriz — Changelog 04/12/2026</b>
+<i>Vigia de logs separa os erros de banco</i>
+
+<b>🐛 Correções</b>
+• <b>Erros de banco:</b> o vigia de logs juntava erros diferentes na mesma tarefa. Agora cada tipo de erro tem a sua.
+
+<i>Versão v2026.11.30.4</i>
+<i>Alfa Soluções Tecnológicas</i>

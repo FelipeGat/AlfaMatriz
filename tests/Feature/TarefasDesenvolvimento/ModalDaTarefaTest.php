@@ -68,11 +68,10 @@ class ModalDaTarefaTest extends TestCase
 
         $modal = $this->modalDe($tarefa, $dono);
 
-        $this->assertStringContainsString('Editar tarefa', $modal);
-        $this->assertMatchesRegularExpression('/Em revisão · há \w+/u', $modal);
-
-        // O ponto de 7px na cor da etapa, como no cabeçalho da coluna.
-        $this->assertStringContainsString('h-[7px] w-[7px] shrink-0 rounded-full', $modal);
+        // O caminho das etapas, com a atual marcada e há quanto tempo está nela.
+        $this->assertMatchesRegularExpression('/aria-current="step" title="Em revisão · há \w+/u', $modal);
+        $this->assertSame(1, substr_count($modal, 'aria-current="step"'));
+        $this->assertStringContainsString('Nesta etapa', $modal);
     }
 
     /**
@@ -99,8 +98,9 @@ class ModalDaTarefaTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-08-18 09:00:00'));
         $modal = $this->modalDe($tarefa, $dono);
 
-        // A linha de origem, em prosa e com o nome inteiro — no modal há largura.
-        $this->assertStringContainsString('Criada por Camila Reis em 15/08/2026 14:32', $modal);
+        // A origem é a primeira linha do histórico, com o instante na dica.
+        $historico = preg_replace('/\s+/', ' ', strip_tags(substr($modal, strpos($modal, 'Histórico')), '<time>'));
+        $this->assertMatchesRegularExpression('/Camila Reis criou a tarefa <time [^>]*title="15\/08\/2026 14:32"/u', $historico);
 
         // O cabeçalho ancora o "há Xh" no instante em que a etapa começou.
         $this->assertStringContainsString('desde 17/08/2026 10:00', $modal);
@@ -161,8 +161,8 @@ class ModalDaTarefaTest extends TestCase
     }
 
     /**
-     * @spec:AC-216 A ordem dos campos: Título, Resumo, e então a grade Tipo,
-     * Prioridade, Sistema, Responsável. O resumo faltava — e é ele que o card mostra
+     * @spec:AC-216 A ordem dos campos: Título, Resumo, e então os dados da direita:
+     * Responsável, Prioridade, Sistema e Tipo (desenho aprovado em 03/12/2026). O resumo faltava — e é ele que o card mostra
      * embaixo do título, então a única forma de preenchê-lo era pelo banco.
      */
     public function test_a_ordem_dos_campos_e_o_resumo_que_faltava(): void
@@ -172,7 +172,7 @@ class ModalDaTarefaTest extends TestCase
         $modal = $this->modalDe($tarefa, $dono);
 
         $posicoes = [];
-        foreach (['titulo', 'resumo', 'tipo', 'prioridade', 'sistema_id', 'responsavel_id'] as $campo) {
+        foreach (['titulo', 'resumo', 'responsavel_id', 'prioridade', 'sistema_id', 'tipo'] as $campo) {
             $posicoes[$campo] = strpos($modal, 'name="'.$campo.'"');
             $this->assertNotFalse($posicoes[$campo], "O campo {$campo} precisa existir no modal.");
         }
@@ -180,11 +180,11 @@ class ModalDaTarefaTest extends TestCase
         $this->assertSame(array_keys($posicoes), array_keys($posicoes));
         $this->assertTrue(
             $posicoes['titulo'] < $posicoes['resumo']
-                && $posicoes['resumo'] < $posicoes['tipo']
-                && $posicoes['tipo'] < $posicoes['prioridade']
+                && $posicoes['resumo'] < $posicoes['responsavel_id']
+                && $posicoes['responsavel_id'] < $posicoes['prioridade']
                 && $posicoes['prioridade'] < $posicoes['sistema_id']
-                && $posicoes['sistema_id'] < $posicoes['responsavel_id'],
-            'A ordem é Título, Resumo, Tipo, Prioridade, Sistema, Responsável.'
+                && $posicoes['sistema_id'] < $posicoes['tipo'],
+            'A ordem é Título, Resumo, Responsável, Prioridade, Sistema, Tipo.'
         );
 
         // O resumo é textarea, não input: ele quebra em duas linhas no cadastro
@@ -228,25 +228,28 @@ class ModalDaTarefaTest extends TestCase
 
         $modal = $this->modalDe($tarefa, $dono);
 
-        $this->assertStringContainsString('Conversa', $modal);
-        $this->assertStringNotContainsString('>Comentários<', $modal);
+        // T-715: a seção saiu do modal; sobra o atalho para o chat do canto.
+        $this->assertStringContainsString('Abrir no chat', $modal);
+        $this->assertStringNotContainsString('Comentário meu', $modal);
 
-        $this->assertStringContainsString('Rafael Lima', $modal);
-        $this->assertStringContainsString('Camila Reis', $modal);
-        $this->assertStringContainsString('Comentário meu', $modal);
+        // Quem não é da conversa não vê o atalho: ele só levaria a uma recusa.
+        $this->assertStringNotContainsString('Abrir no chat', $this->modalDe($tarefa, User::factory()->membro()->create()));
 
-        // Corrigir e apagar só nos próprios: o botão some, e a rota também
-        // recusa — a tela e o servidor dizem a mesma coisa.
-        $this->assertSame(1, substr_count($modal, 'Corrigir este comentário'));
-        $this->assertSame(1, substr_count($modal, 'Apagar este comentário'));
+        // No chat, cada mensagem traz autor e de quem é; corrigir e apagar só
+        // aparecem nas próprias (`minha`), e a rota recusa as alheias.
+        $chat = $this->actingAs($dono)->getJson(route('chat.conversa', $tarefa))->assertOk();
+        $this->assertSame(['Rafael Lima', 'Camila Reis'], array_column($chat->json('mensagens'), 'autor'));
+        $this->assertSame([true, false], array_column($chat->json('mensagens'), 'minha'));
+
+        $alheia = $tarefa->comentarios()->where('autor_id', '!=', $dono->id)->firstOrFail();
+        $this->actingAs($dono)->deleteJson(route('chat.apagar', $alheia))->assertForbidden();
     }
 
     /**
-     * @spec:AC-219 O rodapé: bloquear à esquerda, excluir em dois passos, sair à
-     * direita. Travar revela o campo do motivo em vez de enviar — um POST sem texto
+     * @spec:AC-219 O menu ⋯: bloquear, e excluir em dois passos. Travar revela o campo do motivo em vez de enviar — um POST sem texto
      * seria recusado com uma frase que a pessoa não pediu.
      */
-    public function test_o_rodape_bloqueia_e_exclui_em_dois_passos(): void
+    public function test_o_menu_bloqueia_e_exclui_em_dois_passos(): void
     {
         [$tarefa, $dono] = $this->tarefaCompleta();
 
@@ -299,7 +302,70 @@ class ModalDaTarefaTest extends TestCase
 
         $modal = $this->modalDe($tarefa, $dono);
 
-        $this->assertStringContainsString('#'.$tarefa->id.' · Em revisão', $modal);
+        $this->assertMatchesRegularExpression('/<header.*?>#'.$tarefa->id.'<\/span>/su', $modal);
+    }
+
+    /**
+     * A tarefa abre para LER e cada dado se muda onde é lido (desenho aprovado pelo dono
+     * em 03/12/2026): sem modo de edição e sem Salvar.
+     */
+    public function test_a_tarefa_abre_para_leitura_e_cada_dado_se_muda_no_lugar(): void
+    {
+        [$tarefa, $dono] = $this->tarefaCompleta();
+
+        $modal = $this->modalDe($tarefa, $dono);
+
+        $this->assertMatchesRegularExpression('/<h3 x-show="campo !== \'titulo\'"[^>]*>Webhook de pagamento<\/h3>/u', $modal);
+        $this->assertMatchesRegularExpression('/<p class="[^"]*whitespace-pre-wrap[^"]*">Baixa automática ao receber/u', $modal);
+        $this->assertStringNotContainsString('Salvar</button>', $modal);
+        $this->assertStringContainsString('name="no_lugar" value="1"', $modal);
+    }
+
+    /**
+     * Mudar um dado grava SÓ ele e devolve a tarefa ainda aberta: o resto do formulário não
+     * vai junto, para não gravar por cima do que outra pessoa mudou.
+     */
+    public function test_mudar_um_dado_grava_so_ele_e_a_tarefa_continua_aberta(): void
+    {
+        [$tarefa, $dono] = $this->tarefaCompleta();
+
+        $resposta = $this->actingAs($dono)
+            ->putJson(route('tarefas.update', $tarefa), ['no_lugar' => 1, 'prioridade' => 'critica'])
+            ->assertOk()
+            ->assertJsonPath('fecharModal', null)
+            ->assertJsonPath('aviso', null);
+
+        $this->assertStringContainsString('Crítica', $resposta->json("pedacos.formulario-{$tarefa->id}"));
+
+        $depois = $tarefa->fresh();
+        $this->assertSame('critica', $depois->prioridade);
+        $this->assertSame(
+            $tarefa->only(['titulo', 'resumo', 'tipo', 'sistema_id', 'responsavel_id']),
+            $depois->only(['titulo', 'resumo', 'tipo', 'sistema_id', 'responsavel_id']),
+        );
+
+        // Título apagado continua recusado.
+        $this->putJson(route('tarefas.update', $tarefa), ['no_lugar' => 1, 'titulo' => ''])->assertUnprocessable();
+
+        // Quem não triaga não muda a prioridade nem por envio forjado.
+        $this->actingAs(User::factory()->membro()->create())
+            ->putJson(route('tarefas.update', $tarefa), ['no_lugar' => 1, 'prioridade' => 'baixa']);
+        $this->assertSame('critica', $tarefa->fresh()->prioridade);
+    }
+
+    /** O erro do vigia vem com a conexão emendada; na tela ele se lê, e o gravado não muda. */
+    public function test_o_erro_do_vigia_aparece_separado_da_descricao(): void
+    {
+        [$tarefa, $dono] = $this->tarefaCompleta();
+        $erro = "SQLSTATE[42S22]: Column not found: 1054 Unknown column 'key' (Connection: mysql, Host: 127.0.0.1, SQL: delete from x where key = 42)";
+        $tarefa->update(['titulo' => 'Erro no log: '.$erro, 'resumo' => "Erro novo no AlfaMatriz. O que apareceu: «{$erro}». O trecho está na conversa."]);
+
+        $modal = html_entity_decode($this->modalDe($tarefa, $dono), ENT_QUOTES);
+
+        $this->assertStringContainsString(">Erro no log: Column not found: 1054 Unknown column 'key'</h3>", $modal);
+        $this->assertStringContainsString('<p>delete from x where key = 42</p>', $modal);
+        $this->assertStringContainsString('>O trecho está na conversa.</p>', $modal);
+        $this->assertStringContainsString($erro, $modal, 'O campo de editar traz o texto inteiro.');
     }
 
     /**

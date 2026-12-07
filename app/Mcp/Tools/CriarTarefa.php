@@ -48,7 +48,11 @@ class CriarTarefa extends Ferramenta
             'prioridade' => $schema->string()->enum(array_keys(Tarefa::PRIORIDADES))
                 ->description('baixa, media (padrão), alta ou critica.'),
             'prazo' => $schema->string()
-                ->description('Data combinada de entrega, AAAA-MM-DD.'),
+                ->description('Data de entrega dada pelo time, AAAA-MM-DD.'),
+            'pedido_por' => $schema->string()->max(255)
+                ->description('Quem pediu: cliente e pessoa, ou "ideia nossa". Sem combinado_para, a tarefa mostra "Sem prazo combinado": só informe se souber.'),
+            'combinado_para' => $schema->string()
+                ->description('Prazo combinado com o cliente, AAAA-MM-DD. Só se alguém de fato combinou.'),
             'itens' => $schema->array()->items($schema->string())
                 ->description('Checklist: um passo por item.'),
             'tarefa_pai' => $schema->string()
@@ -67,6 +71,7 @@ class CriarTarefa extends Ferramenta
             'responsavel' => 'nullable|string|max:255',
             'prioridade' => 'nullable|in:'.implode(',', array_keys(Tarefa::PRIORIDADES)),
             'prazo' => 'nullable|date',
+            ...TarefaService::REGRAS_DO_COMBINADO,
             'itens' => 'nullable|array',
             'itens.*' => 'nullable|string|max:255',
             'tarefa_pai' => 'nullable|string|max:20',
@@ -112,7 +117,7 @@ class CriarTarefa extends Ferramenta
         }
 
         $tarefa = app(TarefaService::class)->criar(
-            Arr::only($dados, ['titulo', 'resumo', 'tipo', 'sistema_id', 'responsavel_id', 'prioridade', 'prazo'])
+            Arr::only($dados, ['titulo', 'resumo', 'tipo', 'sistema_id', 'responsavel_id', 'prioridade', 'prazo', 'pedido_por', 'combinado_para'])
                 + self::relatoDoEnvio($dados),
             $usuario,
             $dados['itens'] ?? [],

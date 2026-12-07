@@ -917,6 +917,21 @@
  * modais (50): os campos empilham na largura toda, como numa folha do iPhone,
  * e o botão vira o "Fechar" no alto.
  */
+/* No quadro, a mesma economia no computador: busca e raias à vista, o resto no
+   botão "Filtros". Na tela cheia a barra já só aparece quando pedida, e vem inteira. */
+@media (min-width: 768px) {
+    html:not([data-tela-cheia]) [data-barra-de-filtros] form:not([data-folha-aberta]) > :not(label:has(input[type=search])):not([data-folha-botao]):not([data-sempre]) {
+        display: none;
+    }
+    [data-tela-cheia] [data-barra-de-filtros] [data-folha-botao] {
+        display: none;
+    }
+}
+
+[data-cards][data-vinte-primeiras] > [data-tarefa]:nth-child(n + 21) {
+    display: none;
+}
+
 @media (max-width: 767px) {
     form[data-folha-filtros]:not([data-folha-aberta]) > :not(label:has(input[type=search])):not([data-folha-botao]) {
         display: none !important;

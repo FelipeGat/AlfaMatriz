@@ -13,11 +13,15 @@
     O formulário é o MESMO nos dois tamanhos — a folha é ele em outra
     posição (`[data-folha-aberta]`, no `app.css`), e não uma segunda cópia dos
     campos, que ficaria para trás no primeiro filtro novo.
+
+    `computador`: no quadro de tarefas o botão vale também no computador, para os
+    filtros não empurrarem as colunas para baixo (regra no `app.css`).
 --}}
+@props(['computador' => false])
 <button type="button" data-folha-botao x-data="folhaDeFiltros"
         @click="alternar()" @keydown.escape.window="fechar()"
         :aria-expanded="aberta.toString()"
-        class="md:hidden h-[34px] shrink-0 px-3 rounded-control border border-btn-line text-ink-dim
+        class="{{ $computador ? '' : 'md:hidden' }} h-[34px] shrink-0 px-3 rounded-control border border-btn-line text-ink-dim
                flex items-center gap-1.5 text-[13px] font-semibold">
     <span class="h-3.5 w-3.5"><x-nav-icon name="funil" :peso="1.8" /></span>
     <span x-text="aberta ? 'Fechar' : 'Filtros'">Filtros</span>
