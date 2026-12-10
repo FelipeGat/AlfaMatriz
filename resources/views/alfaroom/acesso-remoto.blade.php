@@ -37,7 +37,7 @@
 
         <div class="flex flex-wrap items-start gap-4">
             <div class="min-w-0 flex-[3_1_560px] space-y-2">
-                <x-tabela min="620px" titulo="Computadores dos clientes">
+                <x-tabela min="560px" titulo="Computadores dos clientes">
                     <x-slot name="cabecalho">
                         <form method="GET" action="{{ route('alfaroom.acesso-remoto') }}" class="flex items-center gap-1.5">
                             <label class="sr-only" for="busca-acesso">Buscar cliente ou número</label>
@@ -49,8 +49,8 @@
                         <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
                             <th class="px-4 py-2.5 font-semibold">Cliente</th>
                             <th class="px-2 py-2.5 font-semibold">Sistema</th>
-                            <th class="px-2 py-2.5 font-semibold">Nº RustDesk</th>
-                            <th class="px-2 py-2.5 font-semibold">Último acesso</th>
+                            <th class="whitespace-nowrap px-2 py-2.5 font-semibold">Nº RustDesk</th>
+                            <th class="whitespace-nowrap px-2 py-2.5 font-semibold">Último acesso</th>
                             <th class="px-4 py-2.5 font-semibold text-right">Ações</th>
                         </tr>
                     </thead>
@@ -62,8 +62,8 @@
                                         <div class="text-[12px] text-ink-mute">{{ $pc->apelido }}@if ($pc->cliente->cidade) · {{ $pc->cliente->cidade }}@endif</div>
                                     </td>
                                     <td class="px-2 py-2.5 text-ink-dim">{{ $sistemas($pc->cliente) ?: '—' }}</td>
-                                    <td class="px-2 py-2.5 font-mono text-ink">{{ $pc->numero_legivel }}</td>
-                                    <td class="px-2 py-2.5 text-ink-dim">
+                                    <td class="whitespace-nowrap px-2 py-2.5 font-mono text-ink">{{ $pc->numero_legivel }}</td>
+                                    <td class="whitespace-nowrap px-2 py-2.5 text-ink-dim">
                                         @if ($u = $pc->ultimoAcesso)
                                             {{ $u->iniciado_em->isToday() ? 'hoje, '.$u->iniciado_em->format('H:i') : $u->iniciado_em->format('d/m/Y') }}
                                             <div class="text-[11.5px] text-ink-faint">{{ $u->usuario?->name }}</div>
@@ -78,7 +78,13 @@
                                                     @csrf
                                                     <button class="{{ $principal }}">Acessar</button>
                                                 </form>
-                                                <button type="button" class="{{ $botao }}" @click="editando = !editando" :aria-expanded="editando">Editar</button>
+                                                {{-- Ícone, como o de remover ao lado: com "Editar" por extenso, a coluna
+                                                     de ações empurrava a tabela para fora do painel. --}}
+                                                <button type="button" @click="editando = !editando" :aria-expanded="editando"
+                                                        class="inline-flex h-7 w-7 items-center justify-center rounded-tile text-ink-mute transition hover:bg-chip hover:text-brand"
+                                                        title="Editar {{ $pc->apelido }}" aria-label="Editar {{ $pc->apelido }}">
+                                                    <span class="h-[15px] w-[15px]"><x-nav-icon name="pencil" /></span>
+                                                </button>
                                             @endif
                                             @if ($podeExcluir)
                                                 <x-confirmar :action="route('alfaroom.computadores.destroy', $pc)" method="DELETE"
