@@ -103,14 +103,21 @@
                     --}}
                     @if ($podeTriar)
                         <button type="button" role="menuitem"
-                                @click="confirmandoExclusao ? $refs.excluir.click() : confirmandoExclusao = true"
+                                {{-- Trancado depois do envio: a resposta demora (volta
+                                     o bloco de modais inteiro), e o segundo clique
+                                     de quem achou que nada aconteceu chegava depois
+                                     da exclusão — e, por ser o envio mais recente,
+                                     era o único que a tela aplicava: o modal ficava
+                                     aberto com "tarefa não encontrada". --}}
+                                :disabled="excluindo"
+                                @click="if (excluindo) return; confirmandoExclusao ? (excluindo = true, $refs.excluir.click()) : confirmandoExclusao = true"
                                 title="Excluir apaga o registro. Para encerrar com rastro, use Cancelar no menu Mover."
                                 class="flex w-full items-center gap-2.5 border-t border-rule px-3 py-2.5 text-left text-[13px] font-medium transition"
                                 :style="confirmandoExclusao
                                     ? 'background: rgb(var(--crit)); color: rgb(var(--on-brand))'
                                     : 'color: rgb(var(--crit))'">
                             <span class="h-4 w-4 shrink-0"><x-nav-icon name="trash" :peso="1.7" /></span>
-                            <span x-text="confirmandoExclusao ? 'Confirmar exclusão' : 'Excluir'"></span>
+                            <span x-text="excluindo ? 'Excluindo…' : (confirmandoExclusao ? 'Confirmar exclusão' : 'Excluir')"></span>
                         </button>
 
                         {{-- O envio de verdade mora fora do formulário da tarefa:

@@ -38,8 +38,11 @@
         @csrf
     </form>
 
+    {{-- O `envio-terminou` não borbulha, e o botão que se trancou mora no
+         formulário da tarefa: o aviso segue pela janela, com o id. --}}
     <form id="excluir-tarefa-{{ $tarefa->id }}" method="POST" data-parcial
-          action="{{ route('tarefas.destroy', $tarefa) }}" class="hidden">
+          action="{{ route('tarefas.destroy', $tarefa) }}" class="hidden"
+          x-data @envio-terminou="window.dispatchEvent(new CustomEvent('exclusao-terminou', { detail: {{ $tarefa->id }} }))">
         @csrf
         @method('DELETE')
     </form>

@@ -47,6 +47,8 @@
            tarefa aberta: quem o atualiza é o `aplicar` do quadro. --}}
       x-data="{
           confirmandoExclusao: false,
+          {{-- Volta a false só na recusa: no sucesso o modal inteiro é trocado. --}}
+          excluindo: false,
           menu: false,
           {{-- O painel que o menu ⋯ abriu: 'bloquear', 'duplicada' ou 'arquivar'. --}}
           acao: '',
@@ -116,7 +118,8 @@
       @formdata="[...$event.formData.keys()].forEach((nome) => {
           if (! ['_token', '_method', 'no_lugar', ...mudou].includes(nome)) $event.formData.delete(nome)
       })"
-      @envio-terminou="terminou()">
+      @envio-terminou="terminou()"
+      @exclusao-terminou.window="if ($event.detail === {{ $tarefa->id }}) excluindo = false">
     @csrf
     @method('PUT')
     <input type="hidden" name="no_lugar" value="1">
