@@ -15,7 +15,9 @@
     'use strict';
 
     function iniciais(nome) {
-        return (nome || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p[0]; }).join('').toUpperCase();
+        // Só palavras que começam com letra: "Maria (teste)" vira "M", e não "M(".
+        var palavras = (nome || '').trim().split(/\s+/).filter(function (p) { return /^\p{L}/u.test(p); });
+        return (palavras.slice(0, 2).map(function (p) { return p[0]; }).join('') || '?').toUpperCase();
     }
 
     function ehConvidado(p) {
@@ -203,7 +205,7 @@
                 } else {
                     var ini = document.createElement('div');
                     ini.className = 'alfaroom-iniciais';
-                    ini.textContent = iniciais(eu ? (o.nome || 'Você') : nome);
+                    ini.textContent = iniciais(eu ? (this.nome || 'Você') : nome);
                     caixa.appendChild(ini);
                 }
 
@@ -252,7 +254,8 @@
                 this.$refs.miniaturas.replaceChildren.apply(this.$refs.miniaturas, mini);
 
                 this.pessoas = todos.map(function (p) {
-                    return { id: p.identity, nome: p === local ? (o.nome || 'Você') + ' (você)' : (p.name || p.identity), convidado: ehConvidado(p) };
+                    // O nome de quem está nesta tela: o do Matriz, ou o que o cliente digitou.
+                    return { id: p.identity, nome: p === local ? (self.nome.trim() || 'Você') + ' (você)' : (p.name || p.identity), convidado: ehConvidado(p) };
                 });
             },
         };
