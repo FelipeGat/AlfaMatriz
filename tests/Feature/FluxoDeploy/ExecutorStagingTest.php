@@ -38,7 +38,7 @@ class ExecutorStagingTest extends TestCase
     }
 
     /**
-     * @spec:AC-065 Havendo novidade na main e com a suíte passando, o executor
+     * @spec:AC-065 Havendo novidade na Rossini e com a suíte passando, o executor
      * traz o código, instala dependências, compila o front-end, migra e
      * recarrega os caches.
      */
@@ -113,15 +113,15 @@ class ExecutorStagingTest extends TestCase
         }
     }
 
-    /** @spec:AC-065 Sem novidade na main, o executor não faz nada. */
+    /** @spec:AC-065 Sem novidade na Rossini, o executor não faz nada. */
     public function test_sem_novidade_nao_faz_nada(): void
     {
         $this->criarFerramentas(testesPassam: true);
 
-        // Deixa o staging já na ponta da main. O fetch é necessário: a
-        // referência local de origin/main ainda aponta para a versão antiga.
-        $this->git('fetch --quiet origin main');
-        $this->git('merge --ff-only origin/main');
+        // Deixa o staging já na ponta da Rossini. O fetch é necessário: a
+        // referência local de origin/Rossini ainda aponta para a versão antiga.
+        $this->git('fetch --quiet origin Rossini');
+        $this->git('merge --ff-only origin/Rossini');
         $this->assertSame($this->shaDaMain(), $this->shaAtual(), 'O cenário exige o staging já atualizado.');
 
         $processo = $this->rodar();
@@ -224,7 +224,7 @@ class ExecutorStagingTest extends TestCase
         foreach (['php artisan test', 'composer install', 'npm run build'] as $proibida) {
             $this->assertStringNotContainsString($proibida, $chamadas, "Não pode rodar \"{$proibida}\" com outro deploy em curso.");
         }
-        // Comparado com o SHA de ANTES, não com origin/main: sem o fetch —
+        // Comparado com o SHA de ANTES, não com origin/Rossini: sem o fetch —
         // que ele não chegou a fazer — a referência local ainda aponta para a
         // versão velha, e a comparação passaria por acidente.
         $this->assertSame($shaAnterior, $this->shaAtual(), 'O código novo não pode ter sido aplicado.');
@@ -329,7 +329,11 @@ class ExecutorStagingTest extends TestCase
     }
 
     /**
-     * Repositório com uma "origin/main" adiantada em um commit: é a novidade
+     * O staging segue a branch Rossini desde 10/12/2026 (pedido do dono: a main
+     * só recebe o que já passou no staging), e é ela que este repositório falso
+     * publica — sem `BRANCH` no ambiente, o teste confere o padrão do script.
+     *
+     * Repositório com uma "origin/Rossini" adiantada em um commit: é a novidade
      * que o executor precisa enxergar.
      */
     private function montarRepositorio(): void
@@ -346,15 +350,15 @@ class ExecutorStagingTest extends TestCase
         file_put_contents($trabalho.'/versao.txt', 'v1');
         $this->executar(['git', 'add', '-A'], $trabalho);
         $this->executar(['git', 'commit', '--quiet', '-m', 'v1'], $trabalho);
-        $this->executar(['git', 'branch', '-M', 'main'], $trabalho);
-        $this->executar(['git', 'push', '--quiet', 'origin', 'main'], $trabalho);
+        $this->executar(['git', 'branch', '-M', 'Rossini'], $trabalho);
+        $this->executar(['git', 'push', '--quiet', 'origin', 'Rossini'], $trabalho);
 
         // `git init --bare` deixa HEAD em master; sem isso o clone abaixo vem
         // sem commit nenhum e o executor não teria o que comparar.
-        $this->executar(['git', 'symbolic-ref', 'HEAD', 'refs/heads/main'], $origem);
+        $this->executar(['git', 'symbolic-ref', 'HEAD', 'refs/heads/Rossini'], $origem);
 
         // O "staging" é um clone parado no v1...
-        $this->executar(['git', 'clone', '--quiet', '--branch', 'main', $origem, $this->repo]);
+        $this->executar(['git', 'clone', '--quiet', '--branch', 'Rossini', $origem, $this->repo]);
 
         // ...com o motor da publicação dentro dele. O executor roda no host
         // Proxmox e o publicar.sh roda DENTRO do container: o caminho tem de
@@ -367,7 +371,7 @@ class ExecutorStagingTest extends TestCase
         // ...enquanto a origem recebe o v2.
         file_put_contents($trabalho.'/versao.txt', 'v2');
         $this->executar(['git', 'commit', '--quiet', '-am', 'v2'], $trabalho);
-        $this->executar(['git', 'push', '--quiet', 'origin', 'main'], $trabalho);
+        $this->executar(['git', 'push', '--quiet', 'origin', 'Rossini'], $trabalho);
 
         $this->apagar($trabalho);
     }
@@ -411,7 +415,7 @@ class ExecutorStagingTest extends TestCase
 
     private function shaDaMain(): string
     {
-        return trim($this->git('rev-parse origin/main'));
+        return trim($this->git('rev-parse origin/Rossini'));
     }
 
     private function git(string $args): string

@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 #
-# Atualiza o STAGING do AlfaMatriz a partir da main.
+# Atualiza o STAGING do AlfaMatriz a partir da branch Rossini.
+#
+# Da Rossini, e não da main, desde 10/12/2026 (pedido do dono): o staging é
+# onde ELE testa, e o que vai para a main pode subir para a produção junto com
+# o trabalho de outra pessoa. O que está em teste fica na Rossini; a main só
+# recebe o que passou no staging. `BRANCH=main` volta ao jeito antigo.
 #
 # Uso (no host Proxmox, chamado pelo deploy-staging ou pelo painel):
 #
@@ -38,6 +43,7 @@ export PATH="$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 LXC=116
 DIR=/var/www/alfamatriz
 LOCAL=0
+BRANCH=${BRANCH:-Rossini}
 LOG=${LOG:-/var/log/deploy-staging-alfamatriz.log}
 
 # O quadro de tarefas que o time usa mora na PRODUÇÃO — bloquear tarefa no
@@ -127,13 +133,13 @@ if no_container "test -f .deploy-paused" 2>/dev/null; then
     exit 0
 fi
 
-no_container "git fetch --quiet origin main" || { log "pull FALHOU (fetch)"; exit 1; }
+no_container "git fetch --quiet origin $BRANCH" || { log "pull FALHOU (fetch)"; exit 1; }
 
 LOCAL_SHA=$(no_container "git rev-parse HEAD" 2>/dev/null | tr -d '\r\n')
-REMOTO_SHA=$(no_container "git rev-parse origin/main" 2>/dev/null | tr -d '\r\n')
+REMOTO_SHA=$(no_container "git rev-parse origin/$BRANCH" 2>/dev/null | tr -d '\r\n')
 
 if [[ -z "$REMOTO_SHA" ]]; then
-    log "pull FALHOU (não consegui ler origin/main)"
+    log "pull FALHOU (não consegui ler origin/$BRANCH)"
     exit 1
 fi
 
@@ -142,7 +148,7 @@ if [[ "$LOCAL_SHA" == "$REMOTO_SHA" ]]; then
     exit 0
 fi
 
-log "novidade na main: ${LOCAL_SHA:0:7} -> ${REMOTO_SHA:0:7}"
+log "novidade na $BRANCH: ${LOCAL_SHA:0:7} -> ${REMOTO_SHA:0:7}"
 
 # Registra o veredito do portão DENTRO do container, onde o painel enxerga.
 # Sem isto, "por que o staging não anda?" só se responde lendo este log no
@@ -171,7 +177,7 @@ FIM" 2>/dev/null || true
 
 log "portão: rodando a suíte na cópia em preparo e publicando se ela passar"
 
-if ! no_container "deploy/publicar.sh --dir $DIR --ref origin/main --portao 'php artisan test'"; then
+if ! no_container "deploy/publicar.sh --dir $DIR --ref origin/$BRANCH --portao 'php artisan test'"; then
     log "portão REPROVOU ou a publicação falhou — staging fica em ${LOCAL_SHA:0:7}"
     veredito reprovado "$REMOTO_SHA" "suite de testes reprovou ou a publicacao falhou"
     # O quadro conta a verdade sozinho: cada tarefa em Em staging "pensa que

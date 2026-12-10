@@ -47,9 +47,12 @@ sistemas, para acompanhar versão e saúde dele sem precisar entrar no servidor.
 Como quem desenvolve, quero que toda alteração na `main` apareça no staging sem
 ninguém fazer nada, para conferir o resultado antes de pensar em produção.
 
-#### AC-065 — O staging acompanha a main automaticamente
+#### AC-065 — O staging acompanha a branch de teste automaticamente
 
-- **Dado** uma alteração nova na `main`
+> Desde 10/12/2026 a branch é a `Rossini`, e não mais a `main` (pedido do dono: o
+> staging é onde ele testa, e a `main` só recebe o que já passou nele).
+
+- **Dado** uma alteração nova na `Rossini`
 - **Quando** o executor de staging roda
 - **Então** ele traz o código, instala dependências, compila o front-end,
   aplica migrações e recarrega os caches do ambiente de staging
