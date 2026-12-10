@@ -157,7 +157,15 @@ class AcessoRemotoTest extends TestCase
             ->assertOk()
             ->assertSee('Acesso remoto (RustDesk)')
             ->assertSee('418 220 913')
-            ->assertSee(route('alfaroom.computadores.acessar', $pc));
+            ->assertSee(route('alfaroom.computadores.acessar', $pc))
+            // Corrigir e remover moram na ficha; a tela do Acesso remoto tem só o Acessar.
+            ->assertSee('Remover Recepção?')
+            ->assertSee('aria-label="Editar Recepção"', false);
+
+        $this->actingAs(User::factory()->create())->get(route('alfaroom.acesso-remoto'))
+            ->assertSee(route('alfaroom.computadores.acessar', $pc))
+            ->assertDontSee('Remover Recepção?')
+            ->assertDontSee('aria-label="Editar Recepção"', false);
     }
 
     public function test_sem_a_permissao_nao_ve_a_tela_nem_registra_acesso(): void

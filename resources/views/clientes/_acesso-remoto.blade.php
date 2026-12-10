@@ -13,14 +13,41 @@
         <span class="flex-1"></span>
         <a href="{{ route('alfaroom.acesso-remoto') }}" class="text-[12px] text-ink-mute hover:text-brand">Registro de acessos</a>
     </div>
+    {{-- Editar e remover moram aqui, e não na tela do Acesso remoto: lá a linha
+         tem só o "Acessar", como no desenho; corrigir o número é coisa da ficha. --}}
     @forelse ($cliente->computadores as $pc)
-        <div class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 text-[13px]">
-            <span class="min-w-0 flex-1 font-semibold text-ink">{{ $pc->apelido }}</span>
-            <span class="font-mono text-ink">{{ $pc->numero_legivel }}</span>
+        <div x-data="{ editando: false }" class="border-b border-line px-4 py-2.5 text-[13px]">
+            <div class="flex flex-wrap items-center gap-3">
+                <span class="min-w-0 flex-1 font-semibold text-ink">{{ $pc->apelido }}</span>
+                <span class="font-mono text-ink">{{ $pc->numero_legivel }}</span>
+                @if ($podeEditar)
+                    <form method="POST" action="{{ route('alfaroom.computadores.acessar', $pc) }}">
+                        @csrf
+                        <button class="{{ $principal }}">Acessar</button>
+                    </form>
+                    <button type="button" @click="editando = !editando" :aria-expanded="editando"
+                            class="inline-flex h-7 w-7 items-center justify-center rounded-tile text-ink-mute transition hover:bg-chip hover:text-brand"
+                            title="Editar {{ $pc->apelido }}" aria-label="Editar {{ $pc->apelido }}">
+                        <span class="h-[15px] w-[15px]"><x-nav-icon name="pencil" /></span>
+                    </button>
+                @endif
+                @if (auth()->user()->canPermissao('acesso_remoto', 'excluir'))
+                    <x-confirmar :action="route('alfaroom.computadores.destroy', $pc)" method="DELETE"
+                                 icone="trash" destrutivo confirmar="Remover"
+                                 :titulo="'Remover '.$pc->apelido.'?'"
+                                 mensagem="O número sai do cadastro. Os acessos já feitos continuam no registro." />
+                @endif
+            </div>
             @if ($podeEditar)
-                <form method="POST" action="{{ route('alfaroom.computadores.acessar', $pc) }}">
-                    @csrf
-                    <button class="{{ $principal }}">Acessar</button>
+                <form x-show="editando" x-cloak method="POST" action="{{ route('alfaroom.computadores.update', $pc) }}" class="mt-2 flex flex-wrap items-end gap-2">
+                    @csrf @method('PUT')
+                    <label class="flex flex-col gap-1 text-[12px] text-ink-mute">Computador
+                        <input name="apelido" value="{{ $pc->apelido }}" maxlength="60" required class="{{ $campo }} w-44">
+                    </label>
+                    <label class="flex flex-col gap-1 text-[12px] text-ink-mute">Número do RustDesk
+                        <input name="rustdesk_id" value="{{ $pc->numero_legivel }}" inputmode="numeric" required class="{{ $campo }} w-40 font-mono">
+                    </label>
+                    <button class="{{ $botao }}">Salvar</button>
                 </form>
             @endif
         </div>
