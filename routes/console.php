@@ -182,3 +182,10 @@ Schedule::command('sanctum:prune-expired', ['--hours' => 24])
     ->dailyAt('03:50')
     ->withoutOverlapping()
     ->onOneServer();
+
+// AlfaRoom (10/12/2026): o acesso remoto que ficou aberto porque ninguém clicou
+// em "Encerrar" fecha sozinho, para o "em andamento" da tela continuar valendo.
+Schedule::command('alfaroom:fechar-acessos-esquecidos')
+    ->hourlyAt(25)
+    ->withoutOverlapping()
+    ->onOneServer();

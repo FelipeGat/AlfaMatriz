@@ -13,6 +13,10 @@
             @include('clientes._form', ['modo' => 'editar'])
         </form>
 
+        @if (! auth()->user()->temEscopoDeRevenda() && auth()->user()->canPermissao('acesso_remoto', 'ler'))
+            @include('clientes._acesso-remoto')
+        @endif
+
         {{-- Depois do formulário, e não ao lado: o histórico é consulta, e
              disputar a largura com os campos empurraria o formulário para
              metade da tela em nome de algo que se abre uma vez por mês. --}}

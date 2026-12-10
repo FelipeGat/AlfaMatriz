@@ -100,6 +100,12 @@ class Cliente extends Model
         return $this->hasMany(ClienteTelefone::class);
     }
 
+    /** Os computadores dele com o RustDesk da Alfa (AlfaRoom, acesso remoto). */
+    public function computadores(): HasMany
+    {
+        return $this->hasMany(ClienteComputador::class)->orderBy('apelido');
+    }
+
     public function isDireto(): bool
     {
         return is_null($this->revenda_id);

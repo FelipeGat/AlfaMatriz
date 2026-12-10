@@ -45,6 +45,13 @@
             ['route' => 'documentos.index', 'pattern' => 'documentos.*', 'label' => 'Documentos', 'icon' => 'document', 'matriz' => true,
                 'so_se' => fn () => \App\Models\DocumentoPasta::alguma(Auth::user())],
         ],
+        // AlfaRoom (decisão do dono, 10/12/2026): suporte e treinamento dentro
+        // do Matriz, no lugar de WhatsApp + AnyDesk. Logo abaixo do Secretário,
+        // onde mora o Suporte WhatsApp, como no desenho. Começa pelo acesso
+        // remoto; a chamada e o treinamento entram depois.
+        'AlfaRoom' => [
+            ['route' => 'alfaroom.acesso-remoto', 'recurso' => 'acesso_remoto', 'pattern' => 'alfaroom.*', 'label' => 'Acesso remoto', 'icon' => 'computer-desktop', 'matriz' => true],
+        ],
         'Painéis' => [
             ['route' => 'centro-controle', 'recurso' => 'dashboard', 'pattern' => 'centro-controle', 'label' => 'Centro de Controle', 'icon' => 'bolt', 'matriz' => true],
             ['route' => 'dashboard', 'recurso' => 'dashboard', 'pattern' => 'dashboard', 'label' => 'Financeiro', 'icon' => 'trending-up', 'matriz' => true],

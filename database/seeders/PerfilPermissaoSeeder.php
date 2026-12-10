@@ -114,6 +114,11 @@ class PerfilPermissaoSeeder extends Seeder
             // isto a produção; aqui é só o estado inicial de quem semeia.
             'monitor' => 'Monitor (servidores, sistemas e aparelhos de acesso do AlfaMonitor)',
             'monitor_hostinger' => 'Monitor — assinaturas e domínios da Hostinger',
+
+            // AlfaRoom, acesso remoto (10/12/2026). Espelha
+            // `2026_12_10_120100_permissao_do_acesso_remoto.php`, que é quem
+            // leva isto a produção; aqui é só o estado inicial de quem semeia.
+            'acesso_remoto' => 'AlfaRoom — acesso remoto aos computadores dos clientes (RustDesk)',
         ];
 
         foreach ($recursos as $slug => $descricao) {
@@ -320,6 +325,8 @@ class PerfilPermissaoSeeder extends Seeder
         $suporteWhatsapp = Perfil::updateOrCreate(['slug' => 'suporte_whatsapp'], ['nome' => 'Suporte WhatsApp']);
         $suporteWhatsapp->permissoes()->syncWithoutDetaching([
             $todasPermissoes['suporte'] => ['ler' => true, 'incluir' => false, 'editar' => true, 'imprimir' => false, 'excluir' => false],
+            // Quem atende é quem acessa o computador do cliente (AlfaRoom).
+            $todasPermissoes['acesso_remoto'] => ['ler' => true, 'incluir' => true, 'editar' => true, 'imprimir' => false, 'excluir' => true],
         ]);
 
         // O Secretário é de cada pessoa (dado sempre da própria conta): os

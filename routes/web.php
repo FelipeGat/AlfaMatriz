@@ -848,6 +848,17 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
         Route::get('relatorios/exportar', [PainelDoMonitorController::class, 'exportar'])->name('relatorio.exportar')
             ->middleware('permissao:monitor,imprimir');
     });
+    // AlfaRoom, acesso remoto pelo RustDesk (decisão do dono, 10/12/2026).
+    // Recurso próprio (`acesso_remoto`): entrar no computador do cliente não
+    // vem junto com ler as conversas do Suporte WhatsApp.
+    Route::prefix('alfaroom')->name('alfaroom.')->controller(\App\Http\Controllers\AcessoRemotoController::class)->group(function () {
+        Route::get('acesso-remoto', 'index')->name('acesso-remoto')->middleware('permissao:acesso_remoto,ler');
+        Route::post('computadores', 'store')->name('computadores.store')->middleware('permissao:acesso_remoto,incluir');
+        Route::put('computadores/{computador}', 'update')->whereNumber('computador')->name('computadores.update')->middleware('permissao:acesso_remoto,editar');
+        Route::delete('computadores/{computador}', 'destroy')->whereNumber('computador')->name('computadores.destroy')->middleware('permissao:acesso_remoto,excluir');
+        Route::post('computadores/{computador}/acessar', 'acessar')->whereNumber('computador')->name('computadores.acessar')->middleware('permissao:acesso_remoto,editar');
+        Route::post('acessos/{acesso}/encerrar', 'encerrar')->whereNumber('acesso')->name('acessos.encerrar')->middleware('permissao:acesso_remoto,editar');
+    });
     Route::resource('centros-custo', CentroCustoController::class)->only(['store', 'destroy'])
         ->parameters(['centros-custo' => 'centro_custo'])
         ->middleware('permissao:financeiro');
