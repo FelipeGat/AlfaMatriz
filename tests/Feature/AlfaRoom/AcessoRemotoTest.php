@@ -89,6 +89,8 @@ class AcessoRemotoTest extends TestCase
         $this->actingAs($quem)->get(route('alfaroom.acesso-remoto'))
             ->assertOk()
             ->assertSee('rustdesk:\/\/connection\/new\/418220913', false)
+            // Só depois do carregamento: no meio dele, o pedido corta a página.
+            ->assertSee("window.addEventListener('load'", false)
             ->assertSeeInOrder(['Registro de acessos', 'Academia Força', 'Em andamento', 'Alexandre', 'desde 14:00', 'Encerrar']);
     }
 

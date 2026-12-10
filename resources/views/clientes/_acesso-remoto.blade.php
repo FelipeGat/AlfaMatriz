@@ -50,5 +50,7 @@
     @endif
 </section>
 @if (session('abrir_rustdesk'))
-    <script>window.location.href = @js(session('abrir_rustdesk'));</script>
+    {{-- Só depois de a página carregar: pedir o RustDesk no meio da leitura
+             interrompe a página e deixa a tela em branco (visto no staging). --}}
+            <script>window.addEventListener('load', () => { window.location.href = @js(session('abrir_rustdesk')); });</script>
 @endif
