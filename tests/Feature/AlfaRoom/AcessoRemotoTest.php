@@ -59,6 +59,13 @@ class AcessoRemotoTest extends TestCase
         $this->assertSame($admin->id, ClienteComputador::first()->criado_por_id);
     }
 
+    public function test_o_numero_agrupa_de_tras_para_a_frente_como_o_rustdesk(): void
+    {
+        $this->assertSame('1 897 227 645', AcessoRemoto::legivel('1897227645'));
+        $this->assertSame('418 220 913', AcessoRemoto::legivel('418220913'));
+        $this->assertSame('12 345 678', AcessoRemoto::legivel('12345678'));
+    }
+
     public function test_o_mesmo_numero_nao_entra_duas_vezes_nem_com_espacos(): void
     {
         $this->computador();

@@ -63,7 +63,9 @@ class AcessoRemoto extends Model
 
     public static function legivel(?string $numero): string
     {
-        return trim(chunk_split((string) $numero, 3, ' '));
+        // Agrupa de trás para a frente, como o próprio RustDesk mostra: o ID de
+        // 10 dígitos é "1 897 227 645", e não "189 722 764 5".
+        return strrev(trim(chunk_split(strrev((string) $numero), 3, ' ')));
     }
 
     /**
