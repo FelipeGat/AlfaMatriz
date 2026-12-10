@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AcessoRemoto;
 use App\Models\Cliente;
 use App\Models\ClienteComputador;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -115,25 +116,40 @@ class AcessoRemotoController extends Controller
      * (o `abrir_rustdesk` da sessão), e não por JavaScript antes do envio: assim
      * não existe acesso aberto sem registro, e a lista já volta atualizada.
      */
-    public function acessar(Request $request, ClienteComputador $computador): RedirectResponse
+    public function acessar(Request $request, ClienteComputador $computador): RedirectResponse|JsonResponse
     {
         $this->soDaAlfa();
 
         abort_unless($computador->cliente()->exists(), 404);
 
-        AcessoRemoto::iniciar($computador, $request->user());
+        $acesso = AcessoRemoto::iniciar($computador, $request->user());
+        $mensagem = "Abrindo o RustDesk em {$computador->cliente->nome_exibicao} ({$computador->apelido}, {$computador->numero_legivel}). Ao terminar, clique em Encerrar.";
+
+        // De dentro da chamada: recarregar a página derrubaria a chamada, então
+        // a sala pede por fetch e abre o RustDesk ela mesma.
+        if ($request->expectsJson()) {
+            return response()->json([
+                'url' => $computador->enderecoRustdesk(),
+                'mensagem' => $mensagem,
+                'encerrar' => route('alfaroom.acessos.encerrar', $acesso),
+            ]);
+        }
 
         return back()
             ->with('abrir_rustdesk', $computador->enderecoRustdesk())
-            ->with('status', "Abrindo o RustDesk em {$computador->cliente->nome_exibicao} ({$computador->apelido}, {$computador->numero_legivel}). Ao terminar, clique em Encerrar.");
+            ->with('status', $mensagem);
     }
 
-    public function encerrar(AcessoRemoto $acesso): RedirectResponse
+    public function encerrar(Request $request, AcessoRemoto $acesso): RedirectResponse|JsonResponse
     {
         $this->soDaAlfa();
 
         if ($acesso->estaAberto()) {
             $acesso->update(['encerrado_em' => now()]);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['mensagem' => 'Acesso encerrado.']);
         }
 
         return back()->with('status', 'Acesso encerrado.');

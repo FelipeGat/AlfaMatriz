@@ -66,6 +66,13 @@ Route::get('/csrf-token', fn () => response()->json(['token' => csrf_token()]))
     ->middleware('guest')
     ->name('csrf-token');
 
+// AlfaRoom, chamada: a porta do CLIENTE, sem login. O código do link é a
+// chave e vale enquanto a chamada está aberta (ChamadaConvidadoController).
+Route::get('sala/{codigo}', [\App\Http\Controllers\ChamadaConvidadoController::class, 'show'])
+    ->where('codigo', '[a-z0-9-]{8,20}')->middleware('throttle:60,1,alfaroom-sala')->name('alfaroom.convidado');
+Route::post('sala/{codigo}/entrada', [\App\Http\Controllers\ChamadaConvidadoController::class, 'entrada'])
+    ->where('codigo', '[a-z0-9-]{8,20}')->middleware('throttle:20,1,alfaroom-sala-entrada')->name('alfaroom.convidado.entrada');
+
 // A sessão vista de dentro do painel. Fora do grupo grande de propósito: as
 // duas valem mesmo para quem o `conta-ativa` ou o `senha-em-dia` desviaria da
 // tela que pediu — saber que o prazo está acabando, e sair, não dependem de a
@@ -858,6 +865,13 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
         Route::delete('computadores/{computador}', 'destroy')->whereNumber('computador')->name('computadores.destroy')->middleware('permissao:acesso_remoto,excluir');
         Route::post('computadores/{computador}/acessar', 'acessar')->whereNumber('computador')->name('computadores.acessar')->middleware('permissao:acesso_remoto,editar');
         Route::post('acessos/{acesso}/encerrar', 'encerrar')->whereNumber('acesso')->name('acessos.encerrar')->middleware('permissao:acesso_remoto,editar');
+    });
+    Route::prefix('alfaroom')->name('alfaroom.')->controller(\App\Http\Controllers\ChamadaController::class)->group(function () {
+        Route::get('chamadas', 'index')->name('chamadas')->middleware('permissao:chamadas,ler');
+        Route::post('chamadas', 'store')->name('chamadas.store')->middleware('permissao:chamadas,incluir');
+        Route::get('chamadas/{chamada}', 'sala')->name('chamadas.sala')->middleware('permissao:chamadas,ler');
+        Route::post('chamadas/{chamada}/entrada', 'entrada')->name('chamadas.entrada')->middleware('permissao:chamadas,ler');
+        Route::post('chamadas/{chamada}/encerrar', 'encerrar')->name('chamadas.encerrar')->middleware('permissao:chamadas,editar');
     });
     Route::resource('centros-custo', CentroCustoController::class)->only(['store', 'destroy'])
         ->parameters(['centros-custo' => 'centro_custo'])

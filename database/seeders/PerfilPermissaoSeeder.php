@@ -119,6 +119,8 @@ class PerfilPermissaoSeeder extends Seeder
             // `2026_12_10_120100_permissao_do_acesso_remoto.php`, que é quem
             // leva isto a produção; aqui é só o estado inicial de quem semeia.
             'acesso_remoto' => 'AlfaRoom — acesso remoto aos computadores dos clientes (RustDesk)',
+            // E a chamada (10/12/2026), espelho de `2026_12_10_150100_permissao_das_chamadas.php`.
+            'chamadas' => 'AlfaRoom — chamadas de voz, vídeo e tela com clientes',
         ];
 
         foreach ($recursos as $slug => $descricao) {
@@ -327,6 +329,7 @@ class PerfilPermissaoSeeder extends Seeder
             $todasPermissoes['suporte'] => ['ler' => true, 'incluir' => false, 'editar' => true, 'imprimir' => false, 'excluir' => false],
             // Quem atende é quem acessa o computador do cliente (AlfaRoom).
             $todasPermissoes['acesso_remoto'] => ['ler' => true, 'incluir' => true, 'editar' => true, 'imprimir' => false, 'excluir' => true],
+            $todasPermissoes['chamadas'] => ['ler' => true, 'incluir' => true, 'editar' => true, 'imprimir' => false, 'excluir' => false],
         ]);
 
         // O Secretário é de cada pessoa (dado sempre da própria conta): os
