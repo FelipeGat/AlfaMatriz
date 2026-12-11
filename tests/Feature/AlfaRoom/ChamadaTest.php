@@ -337,6 +337,20 @@ class ChamadaTest extends TestCase
             ->assertSee('Avisar que já vou');
     }
 
+    public function test_quem_volta_por_outra_aba_conta_uma_vez_na_lista(): void
+    {
+        $chamada = $this->chamada();
+
+        // A entrada velha fica viva até o sinal vencer (fechar o navegador nem sempre avisa).
+        $this->postJson(route('alfaroom.convidado.entrada', $chamada->codigo), ['nome' => 'Maria Souza'])->assertOk();
+        $this->postJson(route('alfaroom.convidado.entrada', $chamada->codigo), ['nome' => 'maria souza '])->assertOk();
+
+        $this->actingAs($chamada->criadaPor)->get(route('alfaroom.chamadas.agora'))
+            ->assertOk()
+            ->assertSee('Maria está esperando')
+            ->assertDontSee('Maria e Maria');
+    }
+
     public function test_com_alguem_da_alfa_na_sala_o_cliente_ve_e_ninguem_e_avisado(): void
     {
         $chamada = $this->chamada();

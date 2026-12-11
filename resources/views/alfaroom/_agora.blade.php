@@ -2,8 +2,11 @@
     $rotulo = 'font-mono text-[10.5px] uppercase tracking-caps text-ink-faint';
     $botao = 'inline-flex h-[32px] items-center whitespace-nowrap rounded-control border border-btn-line px-3 text-[13px] text-ink hover:border-brand hover:text-brand';
     $principal = 'inline-flex h-[32px] items-center whitespace-nowrap rounded-control bg-brand px-3 text-[13px] font-semibold text-on-brand hover:bg-brand-bright';
-    $nomes = function ($presentes) {
-        $nomes = $presentes->unique(fn ($p) => $p->user_id ? 'u'.$p->user_id : $p->identidade)->map(fn ($p) => strtok(trim($p->nome), ' ') ?: $p->nome)->values();
+    // Uma pessoa, uma vez: quem recarrega a página ou troca de aparelho deixa a entrada velha
+    // viva até o sinal vencer, e a linha diria "Maria e Maria".
+    $unicos = fn ($presentes) => $presentes->unique(fn ($p) => $p->user_id ? 'u'.$p->user_id : 'n'.mb_strtolower(trim($p->nome)));
+    $nomes = function ($presentes) use ($unicos) {
+        $nomes = $unicos($presentes)->map(fn ($p) => strtok(trim($p->nome), ' ') ?: $p->nome)->values();
         if ($nomes->isEmpty()) return null;
         if ($nomes->count() <= 3) return $nomes->count() === 1 ? $nomes[0] : $nomes->slice(0, -1)->join(', ').' e '.$nomes->last();
         return $nomes->slice(0, 2)->join(', ').' e mais '.($nomes->count() - 2);
@@ -62,7 +65,7 @@
                         <span class="truncate">
                             {{ $c->rotuloTipo() }} ·
                             @if ($esperando)
-                                {{ $quem }} {{ $c->presentes->count() === 1 ? 'está' : 'estão' }} esperando há {{ max(1, (int) $c->esperandoDesde()?->diffInMinutes(now())) }} min · ninguém da Alfa na sala
+                                {{ $quem }} {{ $unicos($c->presentes)->count() === 1 ? 'está' : 'estão' }} esperando há {{ max(1, (int) $c->esperandoDesde()?->diffInMinutes(now())) }} min · ninguém da Alfa na sala
                             @elseif ($c->estaAberta() && $quem)
                                 desde {{ $c->iniciada_em->format('H:i') }} · {{ $quem }}
                             @elseif ($c->estaAberta())

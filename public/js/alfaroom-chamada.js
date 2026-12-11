@@ -117,13 +117,20 @@
 
             /* ---------- antes de entrar ---------- */
 
+            /*
+             * Antes de entrar, e também dentro enquanto o cliente espera sozinho: o "já vou" tem de
+             * chegar em segundos, e o sinal de presença só passa a cada 20. Com a equipe dentro,
+             * para: numa turma atrás do mesmo IP, a conta do limite de pedidos é de todos.
+             */
             verEstado: async function () {
-                if (this.fase === 'dentro') return;
+                var dentro = this.fase === 'dentro';
+                if (this.fase === 'fim' || (dentro && this.equipeDentro !== false)) return;
                 try {
                     var r = await fetch(o.estado, { headers: { 'Accept': 'application/json' } });
                     var d = await r.json();
-                    if (d.aberta === false) { this.erro = 'Esta chamada já terminou. Peça um link novo a quem te atende.'; return; }
-                    this.equipeDentro = !!d.equipe_dentro;
+                    if (d.aberta === false) { if (!dentro) this.erro = 'Esta chamada já terminou. Peça um link novo a quem te atende.'; return; }
+                    // Dentro, quem diz se a equipe está é a própria chamada, não o servidor.
+                    if (!dentro) this.equipeDentro = !!d.equipe_dentro;
                     this.recado = d.recado || '';
                 } catch (e) { /* a próxima tentativa resolve */ }
             },
@@ -294,7 +301,6 @@
                 }
 
                 this.fase = 'dentro';
-                if (estadoTimer) { clearInterval(estadoTimer); estadoTimer = null; }
                 this.precisaSom = !sala.canPlaybackAudio;
                 this.mensagens = [];
                 this.sistema('Você entrou');
