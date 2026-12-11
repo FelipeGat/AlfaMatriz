@@ -79,7 +79,7 @@
         {{-- A porta de criar, que era da topbar. Preenchida na cor da marca
              porque aqui ela é a única ação primária da tela. --}}
         @if (auth()->user()?->canPermissao('tarefas', 'incluir'))
-        <button type="button" @click="$dispatch('open-modal', 'nova-tarefa')"
+        <button type="button" data-nova-tarefa @click="$dispatch('open-modal', 'nova-tarefa')"
                 class="shrink-0 h-[26px] px-2.5 rounded-control bg-brand text-on-brand
                        font-semibold text-[12px] whitespace-nowrap hover:bg-brand-bright transition">
             + Nova tarefa
@@ -558,6 +558,13 @@
                     Cancelar encerra de qualquer etapa, sempre com o motivo. As encerradas vivem na aba Histórico.
                 </p>
             </div>
+
+            @if (auth()->user()?->podeVerTutorial())
+                <button type="button" @click="fluxoAberto = false; $dispatch('abrir-tutorial')"
+                        class="!mt-3 h-[34px] w-full rounded-control border border-btn-line text-[12.5px] font-semibold text-ink-dim transition hover:border-brand hover:text-brand">
+                    Ver o tutorial das novidades
+                </button>
+            @endif
         </div>
     </div>
 </div>

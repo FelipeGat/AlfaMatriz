@@ -33,6 +33,8 @@ export const chatDoCanto = () => ({
     aberto: false,
     total: 0,
     conversas: [],
+    /** A aba "Não lidas" da lista. */
+    soNaoLidas: false,
     atual: null, // { tarefa, mensagens, pessoas, presenca, pode_perguntar }
     atualId: null,
     texto: '',
@@ -50,6 +52,8 @@ export const chatDoCanto = () => ({
     /** Id da mensagem própria que está sendo corrigida no campo (null = mensagem nova). */
     editando: null,
     erro: '',
+    /** A conversa inventada que o tutorial mostra; com ela, nada vai ao servidor. */
+    exemplo: null,
     vistas: null, // novas por conversa na batida anterior, para o som
     timer: null,
 
@@ -57,6 +61,20 @@ export const chatDoCanto = () => ({
         this.bater();
         this.agendar();
         document.addEventListener('visibilitychange', () => this.agendar());
+    },
+
+    get naoLidas() {
+        return this.conversas.filter((c) => c.novas > 0);
+    },
+
+    /** A lista na tela: as encerradas vão para o fim. */
+    get listadas() {
+        return (this.soNaoLidas ? this.naoLidas : this.conversas).toSorted((a, b) => Boolean(a.encerrada) - Boolean(b.encerrada));
+    },
+
+    async marcarLidas() {
+        await pedir('/chat/lidas', { method: 'POST' }).catch(() => {});
+        this.bater();
     },
 
     /** Mais rápido com a conversa aberta; quase parado com a aba escondida. */
@@ -71,7 +89,10 @@ export const chatDoCanto = () => ({
 
     async bater() {
         try {
-            const d = await pedir('/chat/resumo');
+            const d = this.exemplo ? null : await pedir('/chat/resumo');
+            // O exemplo pode ter começado enquanto a resposta vinha.
+            if (this.exemplo) return;
+
             this.tocarSeNovo(d.conversas);
             this.total = d.total_novas;
             this.conversas = d.conversas;
@@ -140,6 +161,11 @@ export const chatDoCanto = () => ({
     },
 
     async carregar(id, silencioso) {
+        if (this.exemplo) {
+            this.atual = this.exemplo;
+            return;
+        }
+
         try {
             const d = await pedir(`/chat/${id}`);
 

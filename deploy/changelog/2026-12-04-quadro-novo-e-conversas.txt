@@ -1,0 +1,14 @@
+<b>📋 AlfaMatriz — Changelog 04/12/2026</b>
+<i>Quadro de tarefas novo, com conversas</i>
+
+<b>✨ Novidades</b>
+• <b>Conversas das tarefas:</b> cada tarefa tem a sua conversa, no canto da tela. Para perguntar a alguém, digite @ e escolha a pessoa.
+• <b>Nova tarefa:</b> agora pergunta quem pediu e o prazo combinado com o cliente.
+• <b>Tutorial:</b> abre sozinho na primeira vez e mostra o que mudou. Para rever, use o "?" do quadro.
+
+<b>🔧 Melhorias</b>
+• <b>Tarefa aberta:</b> cada dado muda com um clique, sem Editar nem Salvar. A tela também mostra o próximo passo e o histórico.
+• <b>Quadro mais limpo:</b> os filtros ficam guardados em um botão.
+
+<i>Versão v2026.12.04.2</i>
+<i>Alfa Soluções Tecnológicas</i>

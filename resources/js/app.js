@@ -5,6 +5,8 @@ import { centralIa } from './central-ia';
 Alpine.data('centralIa', centralIa);
 import { chatDoCanto } from './chat';
 Alpine.data('chatDoCanto', chatDoCanto);
+import { tutorial } from './tutorial';
+Alpine.data('tutorial', tutorial);
 
 /**
  * Estado da moldura: menu recolhido e tema.

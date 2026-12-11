@@ -211,15 +211,23 @@
              e o login já tem o próprio renovador de token. --}}
         @include('layouts.sessao')
 
+        @php
+            $abrirTutorial = auth()->user()->podeVerTutorial() && auth()->user()->tutorial_visto !== \App\Models\User::TUTORIAL;
+        @endphp
+        @if ($abrirTutorial || (request()->routeIs('tarefas.index') && auth()->user()->podeVerTutorial()))
+            @include('layouts.tutorial')
+        @endif
+
         {{--
-            O aviso "O que espera você" (#300), buscado depois da página.
+            O aviso "O que espera você" (#300), buscado depois da página. Um por
+            vez: com o tutorial por abrir ou em curso, ele fica para a próxima tela.
 
             A pergunta de entrada é só a coluna da própria conta — silenciou?
             —, que não custa consulta. As listas são calculadas no servidor só
             quando o aviso pode aparecer, e ele responde 204 quando não há nada.
             O Alpine inicializa sozinho o modal que entra no DOM.
         --}}
-        @if (app(\App\Services\OQueEsperaVoce::class)->avisaAoEntrar(auth()->user()))
+        @if (! $abrirTutorial && ! request()->has('tutorial') && app(\App\Services\OQueEsperaVoce::class)->avisaAoEntrar(auth()->user()))
             <div data-aviso-espera></div>
             <script>
                 document.addEventListener('DOMContentLoaded', async () => {

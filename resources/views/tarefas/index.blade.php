@@ -52,7 +52,7 @@
              não seguia — o que só apareceu quando nasceu o primeiro perfil de
              LEITURA, o painel de parede. --}}
         @if (auth()->user()?->canPermissao('tarefas', 'incluir'))
-        <button type="button" x-data @click="$dispatch('open-modal', 'nova-tarefa')"
+        <button type="button" x-data data-nova-tarefa @click="$dispatch('open-modal', 'nova-tarefa')"
                 class="h-[34px] px-3 rounded-control bg-brand text-on-brand font-semibold text-[12.5px]
                        hover:bg-brand-bright transition whitespace-nowrap">
             + Nova tarefa

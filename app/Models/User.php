@@ -419,6 +419,15 @@ class User extends Authenticatable
         return $this->canPermissao('tarefas', 'editar');
     }
 
+    /** O tutorial em vigor (`resources/js/tutorial-passos.js`). Trocar o nome o mostra de novo a todos. */
+    public const TUTORIAL = 'quadro-2026-12';
+
+    /** Quem trabalha no quadro. O painel de parede não tem quem feche o tutorial. */
+    public function podeVerTutorial(): bool
+    {
+        return $this->podeMexerNoQuadro() && ! $this->temEscopoDeRevenda() && ! $this->ehContaDeExibicao();
+    }
+
     public function ehContaDeExibicao(): bool
     {
         return $this->perfis->contains(fn ($perfil) => (bool) $perfil->nao_expira_por_ociosidade);

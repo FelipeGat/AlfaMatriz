@@ -362,6 +362,23 @@ class AcoesSemRecarregarTest extends TestCase
     }
 
     /**
+     * O segundo "Confirmar exclusão" chega com a tarefa já apagada. A tela
+     * mostra o `message` da resposta, e o do Laravel era "No query results for
+     * model [App\Models\Tarefa] 48".
+     */
+    public function test_excluir_tarefa_ja_excluida_responde_em_portugues(): void
+    {
+        $usuario = User::factory()->create();
+        $tarefa = $this->criarTarefa();
+
+        $this->actingAs($usuario)->deleteJson(route('tarefas.destroy', $tarefa))->assertOk();
+
+        $this->actingAs($usuario)->deleteJson(route('tarefas.destroy', $tarefa))
+            ->assertNotFound()
+            ->assertExactJson(['message' => 'Esta tarefa não existe mais: já foi excluída. Atualize a página.']);
+    }
+
+    /**
      * @spec:AC-230 As ações do modal NÃO trocam os modais: fazer isso fecharia a tarefa que
      * a pessoa está lendo a cada item marcado, que é o defeito que esta mudança removeu.
      */

@@ -105,6 +105,8 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
     // (comentar: `tarefas` incluir; perguntar e responder: editar, no controller).
     Route::get('chat/resumo', [ChatController::class, 'resumo'])
         ->name('chat.resumo')->middleware('permissao:tarefas,ler');
+    Route::post('chat/lidas', [ChatController::class, 'lidas'])
+        ->name('chat.lidas')->middleware('permissao:tarefas,ler');
     Route::get('chat/{tarefa}', [ChatController::class, 'conversa'])
         ->name('chat.conversa')->whereNumber('tarefa')->middleware('permissao:tarefas,ler');
     Route::post('chat/{tarefa}', [ChatController::class, 'enviar'])
@@ -135,6 +137,10 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
         ->name('notificacoes.nao-lida');
     Route::post('notificacoes/som', [NotificacaoController::class, 'som'])
         ->name('notificacoes.som');
+
+    // O tutorial das novidades (T-715): grava só na própria conta que ela já viu.
+    Route::post('tutorial/visto', [NotificacaoController::class, 'tutorialVisto'])
+        ->name('tutorial.visto');
 
     // O aviso "O que espera você" (#300): a moldura o busca depois de a tela
     // carregar. `ler` também no POST: "Ok, vi" grava na própria conta, não
@@ -220,11 +226,6 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
      */
     Route::get('agenda', [AgendaController::class, 'index'])->name('agenda.index')
         ->middleware('permissao:agenda');
-
-    // Protótipo do chat interno (T-602): só no staging, por `alfa.conversas_prototipo`.
-    // Régua da Agenda: conversa do time não é para o monitor da parede.
-    Route::get('conversas', [\App\Http\Controllers\ConversasPrototipoController::class, 'index'])
-        ->name('conversas.prototipo')->middleware('permissao:agenda');
 
     // Secretário (docs/specs/secretario-executivo): itens PESSOAIS, sem id de
     // usuário na rota — é sempre a conta logada; o de outra conta dá 404.

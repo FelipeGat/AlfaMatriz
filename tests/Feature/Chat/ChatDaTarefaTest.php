@@ -76,17 +76,71 @@ class ChatDaTarefaTest extends TestCase
         $ana = User::factory()->create();
         $bia = User::factory()->create();
         $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $bia, 'minha');
         $this->escrever($t, $ana, 'oi');
         $this->escrever($t, $ana, 'e aí?');
-        $this->escrever($t, $bia, 'minha');
 
         $resumo = $this->actingAs($bia)->getJson(route('chat.resumo'))->assertOk();
         $this->assertSame(2, $resumo->json('total_novas'));
 
         $this->actingAs($bia)->getJson(route('chat.conversa', $t))->assertOk();
         $this->assertSame(0, $this->actingAs($bia)->getJson(route('chat.resumo'))->json('total_novas'));
-        // Para a Ana só a mensagem da Bia é nova; as dela nunca contam.
-        $this->assertSame(1, $this->actingAs($ana)->getJson(route('chat.resumo'))->json('total_novas'));
+        // As da Ana nunca contam para ela, e a da Bia veio antes do que ela escreveu.
+        $this->assertSame(0, $this->actingAs($ana)->getJson(route('chat.resumo'))->json('total_novas'));
+    }
+
+    public function test_responder_por_fora_do_chat_conta_como_ler_o_que_veio_antes(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'pergunta da Ana');
+        $this->actingAs($bia)->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 1);
+
+        // A Bia responde pela tela ou pelo MCP, sem abrir o chat (o caso da T-556).
+        app(\App\Services\TarefaService::class)->comentar($t, 'resposta da Bia', $bia);
+        $this->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 0);
+
+        // O que chega depois da resposta volta a contar.
+        $this->escrever($t, $ana, 'mais uma');
+        $this->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 1);
+    }
+
+    public function test_marcar_todas_como_lidas_so_ate_o_que_a_lista_mostrou(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $t = $this->tarefa($ana, $bia);
+        $outra = $this->tarefa($ana, $bia);
+        $this->escrever($t, $ana, 'oi');
+        $this->escrever($outra, $ana, 'olá');
+        $this->actingAs($bia)->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 2);
+
+        // Chegou depois da lista: a Bia ainda não viu.
+        $this->escrever($t, $ana, 'mais uma');
+        $this->postJson(route('chat.lidas'))->assertOk();
+        $this->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 1);
+
+        // Só as dela: a leitura dos outros não muda.
+        $this->escrever($outra, $bia, 'resposta');
+        $this->actingAs($ana)->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 1);
+        $this->actingAs($bia)->postJson(route('chat.lidas'));
+        $this->actingAs($ana)->getJson(route('chat.resumo'))->assertJsonPath('total_novas', 1);
+    }
+
+    public function test_nao_lida_antiga_aparece_mesmo_alem_do_limite(): void
+    {
+        $ana = User::factory()->create();
+        $bia = User::factory()->create();
+        $antiga = $this->tarefa($ana, $bia);
+        $this->escrever($antiga, $ana, 'ninguém leu');
+        $this->escrever($this->tarefa($ana, $bia), $bia, 'minha');
+        $this->escrever($this->tarefa($ana, $bia), $bia, 'minha');
+
+        $lista = app(\App\Services\ChatDaTarefa::class)->lista($bia, 1);
+
+        $this->assertCount(2, $lista);
+        $this->assertSame($antiga->id, $lista[1]['tarefa_id']);
     }
 
     public function test_historico_antigo_nao_vira_novo(): void

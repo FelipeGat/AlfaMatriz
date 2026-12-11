@@ -61,7 +61,27 @@ class TarefaComentario extends Model
     {
         static::created(function (TarefaComentario $comentario): void {
             app(ArquivoDeTarefas::class)->reabrirSeQuemAbriuRespondeu($comentario);
+            self::quemEscreveuJaLeuOQueVeioAntes($comentario);
         });
+    }
+
+    /**
+     * Responder é ter lido (T-715): quem escreve na conversa leu o que veio antes,
+     * como em qualquer chat. No evento do modelo pelo mesmo motivo do arquivo:
+     * a resposta sai pela tela, pelo chat ou pelo MCP (as centrais escrevem em
+     * nome do dono), e só abrir o chat zerava o contador — a mensagem do outro
+     * ficava "nova" embaixo da resposta já dada.
+     */
+    private static function quemEscreveuJaLeuOQueVeioAntes(TarefaComentario $comentario): void
+    {
+        if (! $comentario->autor_id) {
+            return;
+        }
+
+        $leitura = ChatLeitura::firstOrNew(['user_id' => $comentario->autor_id, 'tarefa_id' => $comentario->tarefa_id]);
+        $leitura->lido_ate_id = max((int) $leitura->lido_ate_id, $comentario->id);
+        $leitura->entregue_ate_id = max((int) $leitura->entregue_ate_id, $comentario->id);
+        $leitura->save();
     }
 
     public function tarefa(): BelongsTo
