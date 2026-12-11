@@ -48,10 +48,12 @@
         // AlfaRoom (decisão do dono, 10/12/2026): suporte e treinamento dentro
         // do Matriz, no lugar de WhatsApp + AnyDesk. Logo abaixo do Secretário,
         // onde mora o Suporte WhatsApp, como no desenho. Acesso remoto e
-        // chamada; o treinamento na agenda entra depois.
-        'AlfaRoom' => [
+        // chamada; o treinamento na agenda entra depois. Chama-se Room desde a
+        // segunda rodada (dono, 10/12/2026), e a chamada virou Salas: as da
+        // equipe e as com cliente.
+        'Room' => [
+            ['route' => 'alfaroom.chamadas', 'recurso' => 'chamadas', 'pattern' => 'alfaroom.chamadas*', 'label' => 'Salas', 'icon' => 'video-camera', 'matriz' => true],
             ['route' => 'alfaroom.acesso-remoto', 'recurso' => 'acesso_remoto', 'pattern' => 'alfaroom.acesso-remoto', 'label' => 'Acesso remoto', 'icon' => 'computer-desktop', 'matriz' => true],
-            ['route' => 'alfaroom.chamadas', 'recurso' => 'chamadas', 'pattern' => 'alfaroom.chamadas*', 'label' => 'Chamadas', 'icon' => 'video-camera', 'matriz' => true],
         ],
         'Painéis' => [
             ['route' => 'centro-controle', 'recurso' => 'dashboard', 'pattern' => 'centro-controle', 'label' => 'Centro de Controle', 'icon' => 'bolt', 'matriz' => true],

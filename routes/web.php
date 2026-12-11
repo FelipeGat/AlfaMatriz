@@ -72,6 +72,13 @@ Route::get('sala/{codigo}', [\App\Http\Controllers\ChamadaConvidadoController::c
     ->where('codigo', '[a-z0-9-]{8,20}')->middleware('throttle:60,1,alfaroom-sala')->name('alfaroom.convidado');
 Route::post('sala/{codigo}/entrada', [\App\Http\Controllers\ChamadaConvidadoController::class, 'entrada'])
     ->where('codigo', '[a-z0-9-]{8,20}')->middleware('throttle:20,1,alfaroom-sala-entrada')->name('alfaroom.convidado.entrada');
+// Antes de entrar (quem atende já está lá?) e, dentro, o sinal de presença a
+// cada 20 s, que devolve o recado de quem atende. Limite folgado: num
+// treinamento, a turma inteira pode sair pelo mesmo IP da empresa.
+Route::get('sala/{codigo}/estado', [\App\Http\Controllers\ChamadaConvidadoController::class, 'estado'])
+    ->where('codigo', '[a-z0-9-]{8,20}')->middleware('throttle:120,1,alfaroom-sala-estado')->name('alfaroom.convidado.estado');
+Route::post('sala/{codigo}/presenca', [\App\Http\Controllers\ChamadaConvidadoController::class, 'presenca'])
+    ->where('codigo', '[a-z0-9-]{8,20}')->middleware('throttle:120,1,alfaroom-sala-presenca')->name('alfaroom.convidado.presenca');
 
 // A sessão vista de dentro do painel. Fora do grupo grande de propósito: as
 // duas valem mesmo para quem o `conta-ativa` ou o `senha-em-dia` desviaria da
@@ -858,7 +865,7 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
     // AlfaRoom, acesso remoto pelo RustDesk (decisão do dono, 10/12/2026).
     // Recurso próprio (`acesso_remoto`): entrar no computador do cliente não
     // vem junto com ler as conversas do Suporte WhatsApp.
-    Route::prefix('alfaroom')->name('alfaroom.')->controller(\App\Http\Controllers\AcessoRemotoController::class)->group(function () {
+    Route::prefix('room')->name('alfaroom.')->controller(\App\Http\Controllers\AcessoRemotoController::class)->group(function () {
         Route::get('acesso-remoto', 'index')->name('acesso-remoto')->middleware('permissao:acesso_remoto,ler');
         Route::post('computadores', 'store')->name('computadores.store')->middleware('permissao:acesso_remoto,incluir');
         Route::put('computadores/{computador}', 'update')->whereNumber('computador')->name('computadores.update')->middleware('permissao:acesso_remoto,editar');
@@ -866,12 +873,20 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
         Route::post('computadores/{computador}/acessar', 'acessar')->whereNumber('computador')->name('computadores.acessar')->middleware('permissao:acesso_remoto,editar');
         Route::post('acessos/{acesso}/encerrar', 'encerrar')->whereNumber('acesso')->name('acessos.encerrar')->middleware('permissao:acesso_remoto,editar');
     });
-    Route::prefix('alfaroom')->name('alfaroom.')->controller(\App\Http\Controllers\ChamadaController::class)->group(function () {
-        Route::get('chamadas', 'index')->name('chamadas')->middleware('permissao:chamadas,ler');
-        Route::post('chamadas', 'store')->name('chamadas.store')->middleware('permissao:chamadas,incluir');
-        Route::get('chamadas/{chamada}', 'sala')->name('chamadas.sala')->middleware('permissao:chamadas,ler');
-        Route::post('chamadas/{chamada}/entrada', 'entrada')->name('chamadas.entrada')->middleware('permissao:chamadas,ler');
-        Route::post('chamadas/{chamada}/encerrar', 'encerrar')->name('chamadas.encerrar')->middleware('permissao:chamadas,editar');
+    // As salas (Room, 10/12/2026). O endereço é /room; os nomes das rotas
+    // seguem `alfaroom.*` de propósito: são internos, e trocá-los não muda
+    // nada para quem usa.
+    Route::prefix('room')->name('alfaroom.')->controller(\App\Http\Controllers\ChamadaController::class)->group(function () {
+        Route::get('salas', 'index')->name('chamadas')->middleware('permissao:chamadas,ler');
+        Route::get('salas/agora', 'agora')->name('chamadas.agora')->middleware('permissao:chamadas,ler');
+        Route::post('salas', 'store')->name('chamadas.store')->middleware('permissao:chamadas,incluir');
+        Route::get('salas/equipe/{fixa}', 'fixa')->name('chamadas.fixa')->middleware('permissao:chamadas,ler');
+        Route::get('salas/{chamada}', 'sala')->name('chamadas.sala')->middleware('permissao:chamadas,ler');
+        Route::post('salas/{chamada}/entrada', 'entrada')->name('chamadas.entrada')->middleware('permissao:chamadas,ler');
+        Route::post('salas/{chamada}/presenca', 'presenca')->name('chamadas.presenca')->middleware('permissao:chamadas,ler');
+        Route::post('salas/{chamada}/recado', 'recado')->name('chamadas.recado')->middleware('permissao:chamadas,ler');
+        Route::post('salas/{chamada}/whatsapp', 'convidarPeloSuporte')->name('chamadas.whatsapp')->middleware('permissao:chamadas,incluir');
+        Route::post('salas/{chamada}/encerrar', 'encerrar')->name('chamadas.encerrar')->middleware('permissao:chamadas,editar');
     });
     Route::resource('centros-custo', CentroCustoController::class)->only(['store', 'destroy'])
         ->parameters(['centros-custo' => 'centro_custo'])

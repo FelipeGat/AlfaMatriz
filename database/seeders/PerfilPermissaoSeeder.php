@@ -115,12 +115,12 @@ class PerfilPermissaoSeeder extends Seeder
             'monitor' => 'Monitor (servidores, sistemas e aparelhos de acesso do AlfaMonitor)',
             'monitor_hostinger' => 'Monitor — assinaturas e domínios da Hostinger',
 
-            // AlfaRoom, acesso remoto (10/12/2026). Espelha
+            // Room (ex-AlfaRoom), acesso remoto (10/12/2026). Espelha
             // `2026_12_10_120100_permissao_do_acesso_remoto.php`, que é quem
             // leva isto a produção; aqui é só o estado inicial de quem semeia.
-            'acesso_remoto' => 'AlfaRoom — acesso remoto aos computadores dos clientes (RustDesk)',
+            'acesso_remoto' => 'Room — acesso remoto aos computadores dos clientes (RustDesk)',
             // E a chamada (10/12/2026), espelho de `2026_12_10_150100_permissao_das_chamadas.php`.
-            'chamadas' => 'AlfaRoom — chamadas de voz, vídeo e tela com clientes',
+            'chamadas' => 'Room — salas de voz, vídeo e tela, com clientes e da equipe',
         ];
 
         foreach ($recursos as $slug => $descricao) {

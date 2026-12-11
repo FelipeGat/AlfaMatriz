@@ -48,8 +48,13 @@ class LiveKit
 
     /**
      * Passe de entrada. Todos falam, aparecem e mostram a tela, cliente e
-     * atendente: no treinamento quem mostra a tela é ora um, ora outro.
-     * Ninguém manda dado pela sala (`canPublishData`): não há chat aqui.
+     * atendente: no treinamento quem mostra a tela é ora um, ora outro. Na
+     * sala de áudio, só a voz — o servidor recusa câmera mesmo que alguém a
+     * ligue por fora da tela.
+     *
+     * `canPublishData` é o chat: as mensagens passam pela sala, de navegador a
+     * navegador, e não ficam guardadas em lugar nenhum (dono, 10/12/2026: "some
+     * ao fim").
      */
     public static function passe(Chamada $chamada, string $identidade, string $nome, bool $convidado): string
     {
@@ -62,8 +67,10 @@ class LiveKit
                 'roomJoin' => true,
                 'canPublish' => true,
                 'canSubscribe' => true,
-                'canPublishData' => false,
-                'canPublishSources' => ['camera', 'microphone', 'screen_share', 'screen_share_audio'],
+                'canPublishData' => true,
+                'canPublishSources' => $chamada->temVideo()
+                    ? ['camera', 'microphone', 'screen_share', 'screen_share_audio']
+                    : ['microphone'],
             ],
         ]);
     }

@@ -195,10 +195,10 @@ class AcessoRemotoTest extends TestCase
         $this->actingAs($usuario)->post(route('alfaroom.computadores.acessar', $pc))->assertForbidden();
     }
 
-    public function test_o_menu_mostra_o_alfaroom_para_quem_tem_a_permissao(): void
+    public function test_o_menu_mostra_o_room_para_quem_tem_a_permissao(): void
     {
         $this->actingAs(User::factory()->create())->get(route('alfaroom.acesso-remoto'))
-            ->assertSeeInOrder(['AlfaRoom', 'Acesso remoto']);
+            ->assertSeeInOrder(['Room', 'Acesso remoto']);
     }
 
     public function test_a_migracao_da_a_porta_ao_admin_e_a_quem_edita_o_suporte_e_so(): void
