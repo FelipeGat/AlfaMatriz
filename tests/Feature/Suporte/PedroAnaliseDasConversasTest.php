@@ -338,6 +338,26 @@ class PedroAnaliseDasConversasTest extends TestCase
         $this->assertSame('humano', SuporteConversa::sole()->situacao);
     }
 
+    public function test_passar_a_uma_pessoa_registra_o_atendimento_de_quem_ja_se_identificou(): void
+    {
+        $this->identificada();
+        $this->repasse('Preciso falar com alguém, o portão da garagem parou', 'wamid.1', $this->estado());
+        $this->responde(['resposta' => 'Vou chamar um colega.', 'acao' => 'transferir', 'resumo' => 'Portão da garagem parou', 'assunto_id' => 3]);
+
+        $a = SuporteGestorAbertura::sole();
+        $this->assertSame(['pendente', 'vincular', '837'], [$a->situacao, $a->modo, $a->atendimento_numero], 'o chamado aberto do mesmo problema recebe a informação, sem abrir outro');
+        $this->assertSame('humano', SuporteConversa::sole()->situacao);
+    }
+
+    public function test_passar_a_uma_pessoa_sem_identificacao_nao_registra(): void
+    {
+        SuporteConversa::create(['telefone' => self::TELEFONE, 'gestor_conversa_id' => 55, 'gestor_setor' => 'aguardando_menu', 'ultima_entrada_em' => now()]);
+        $this->repasse('Quero falar com alguém', 'wamid.1', $this->estado());
+        $this->responde(['resposta' => 'Claro.', 'acao' => 'transferir', 'resumo' => 'Pediu uma pessoa', 'assunto_id' => 3]);
+
+        $this->assertSame(0, SuporteGestorAbertura::count());
+    }
+
     /** O de 06/11: alguém respondeu pela tela às 08:27, o cliente às 08:41, e às 08:47 saiu o menu. */
     public function test_quem_responde_pela_tela_nao_deixa_o_gestor_mandar_o_menu(): void
     {

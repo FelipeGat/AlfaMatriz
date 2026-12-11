@@ -227,3 +227,19 @@ Visto na mesma conversa e **não corrigido**, porque não causou a falha: o pró
 sem o nome do cliente) trouxe dois cadastros com esse nome e pôs "PEÇA O CNPJ" no pedido. Naquele
 momento, a IA pediu o nome do condomínio, e não o CNPJ. Separar o nome da pessoa do nome do cliente, sem perder o
 cliente pessoa física que diz o próprio nome, fica para uma decisão do Felipe.
+
+## Registro obrigatório no Gestor (11/12/2026)
+
+Pedido do Felipe: todo atendimento, do Pedro ou do Alexandre, tem registro no Gestor. Como todos entram pelo Pedro, o
+registro acontece em dois pontos:
+
+- **Ao identificar o cliente e ouvir o problema**, o atendimento nasce na mesma resposta (`abrir_atendimento`). A frase
+  "REGISTRO OBRIGATÓRIO" do `Contexto` vem antes de "ANTES DE ABRIR".
+- **Ao passar para uma pessoa** (`transferir`), `Pedro::concluir` chama `pedirNoGestor` antes de passar a conversa, se ela
+  não é interna, está identificada, tem `gestor_cliente_id` e `gestor_gravar` está ligado. A IA devolve `assunto_id` e, se
+  já existe chamado do mesmo problema, o número dele.
+
+A conferência de duplicata é a de `modoNoGestor`: aberto do mesmo problema recebe a informação (vincular), concluído há
+pouco é reaberto, e só então abre um novo. Sem identificação ou sem cadastro no Gestor, nada é registrado (não há onde).
+Se a IA não devolver o assunto, vale o mais frequente do cliente — pode estar errado; quem atende corrige na tela.
+Efeito: sobe o volume de atendimentos do Alexandre, porque a passagem também gera registro.

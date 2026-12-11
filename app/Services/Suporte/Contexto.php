@@ -307,6 +307,9 @@ class Contexto
             ."Nesse caso, diga que vai encaminhar para a equipe técnica, que retorna por aqui; o número do atendimento é acrescentado automaticamente. "
             ."Se ele perguntar de um atendimento, responda com a etapa que aparece em ATENDIMENTOS.\n"
             // Felipe, 21/10/2026: não abrir outro chamado do que já está aberto ou foi feito há pouco (garantia).
+            // Felipe, 11/12/2026: todo atendimento tem de estar no Gestor, inclusive o que passa ao Alexandre.
+            ."REGISTRO OBRIGATÓRIO: identificado o cliente e dito o problema, o atendimento nasce JÁ NESTA resposta (acao \"abrir_atendimento\"), sem esperar a equipe. "
+            ."Se for passar a conversa a uma pessoa (acao \"transferir\") e o cliente já está identificado, devolva também \"assunto_id\" e, se já houver chamado do mesmo problema, \"atendimento\": o sistema registra no Gestor antes de passar.\n"
             ."ANTES DE ABRIR, confira ATENDIMENTOS: se já existe um aberto sobre o mesmo problema, ou um concluído recente do mesmo problema (garantia), devolva o nº dele em \"atendimento\": a informação nova vai para ele (ou ele é reaberto) em vez de abrir outro. Mesmo problema, e não só a mesma categoria: pedir tags não é o portão que parou. Não prometa número: ele é informado automaticamente.\n"
             .(app(CanalWhatsApp::class)->viaGestor()
                 ? "SETORES: assunto COMERCIAL (quem quer conhecer, contratar ou pedir orçamento) ou FINANCEIRO (boleto, pagamento, nota, cobrança) é atendido pela equipe desse setor. Faça a sua parte conforme o roteiro (apresentar, orientar) e, quando o cliente precisar de uma pessoa, use acao \"encaminhar_setor\" com \"setor\": \"comercial\" ou \"financeiro\", dizendo que um atendente do setor continua por aqui. Suporte técnico continua com você.\n"

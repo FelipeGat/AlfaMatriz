@@ -256,6 +256,20 @@ abre chamado.
 6. Peça uma pessoa pelo nome de alguém da equipe (o Rossini). **Esperado:** a conversa vai para ele, o lembrete sai no sino
    e no Telegram dele, e nada vai ao WhatsApp do Alexandre.
 
+## L. Todo atendimento tem registro no Gestor (11/12/2026, T-478)
+
+Pré-requisito: a publicação e `gestor_gravar` ligado. De um número de teste fora da lista da casa, no horário de
+atendimento, cadastrado como contato de um cliente de teste do Gestor. **Atenção: este teste cria atendimento real no
+Gestor. Encerre-o (ou apague-o) depois e avise quem acompanha a fila.**
+
+1. Identifique-se e diga o problema numa mensagem ("o portão da garagem não abre"). **Esperado:** na mesma resposta o
+   Pedro informa o número do atendimento; no Gestor, o atendimento existe com o texto do problema.
+2. Repita o mesmo problema pelo mesmo número. **Esperado:** o Pedro diz que o atendimento já está aberto e cita o número;
+   nenhum atendimento novo.
+3. Peça "quero falar com uma pessoa" sobre um assunto novo, já identificado. **Esperado:** o atendimento é registrado
+   antes de a conversa passar à fila, com o assunto certo.
+4. Peça uma pessoa sem se identificar. **Esperado:** a conversa passa à fila e nada é registrado no Gestor.
+
 ## Fora do alcance desta semana
 
 - Consultar boleto ou NF individual: o Pedro não tem essa fonte hoje. Exige uma leitura autorizada no

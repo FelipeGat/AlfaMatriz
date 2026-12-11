@@ -425,6 +425,13 @@ class Pedro
         // Para uma pessoa: a conversa vai à fila (ou a quem foi nomeado) e o cliente ouve isso na mesma mensagem.
         $transferencia = null;
         if ($bloco['acao'] === 'transferir') {
+            // Felipe, 11/12/2026: todo atendimento entra por aqui, então passar a conversa a uma pessoa não dispensa o
+            // registro. Quem já está identificado e é cliente do Gestor ganha o atendimento antes de a conversa ir ao
+            // Alexandre; pedirNoGestor vincula ao que já existe do mesmo problema em vez de abrir outro. Sem
+            // identificação ou sem cadastro, não há onde registrar: segue só a passagem.
+            if (! $interno && $c->identificada() && $c->gestor_cliente_id && config('services.suporte_pedro.gestor_gravar')) {
+                $this->atendimento->pedirNoGestor($c, $bloco['resumo'] ?: 'Cliente pediu para falar com a equipe.', $bloco['assunto_id'], $bloco['atendimento']);
+            }
             $transferencia = app(Transferencia::class)->transferir($c, $bloco['atendente'], $bloco['resumo'] ?: 'cliente pediu um atendente');
             $resposta .= "\n\n".$transferencia['texto'];
         }
