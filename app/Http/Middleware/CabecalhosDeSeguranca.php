@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Services\AlfaRoom\LiveKit;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,15 +38,9 @@ class CabecalhosDeSeguranca
             return $response;
         }
 
-        // A sala de chamada do AlfaRoom (dentro e a do cliente, sem login) é a
-        // única página que fala com outro servidor — o LiveKit — e que usa
-        // câmera e microfone. Só ela abre as duas portas; o resto continua preso.
-        $chamada = $request->routeIs('alfaroom.chamadas.sala', 'alfaroom.convidado');
-        $conexoes = $chamada ? implode(' ', ["'self'", ...LiveKit::origens()]) : "'self'";
-
         $response->headers->set('Content-Security-Policy', implode('; ', [
             "default-src 'self'",
-            "connect-src {$conexoes}",
+            "connect-src 'self'",
             "form-action 'self'",
             "base-uri 'self'",
             "object-src 'none'",
@@ -57,9 +50,7 @@ class CabecalhosDeSeguranca
             "img-src 'self' data: blob:",
         ]));
 
-        $response->headers->set('Permissions-Policy', $chamada
-            ? 'camera=(self), microphone=(self), geolocation=()'
-            : 'camera=(), microphone=(), geolocation=()');
+        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'same-origin');

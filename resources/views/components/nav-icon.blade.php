@@ -157,11 +157,6 @@
         // A aba "Mais" da barra do celular: os três pontos deitados do
         // Heroicons, o mesmo sinal que o iPhone usa para "o resto está aqui".
         'ellipsis-horizontal' => 'M6.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM12.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM18.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0z',
-        // AlfaRoom, acesso remoto: o `computer-desktop` do Heroicons — a tela
-        // do computador do cliente.
-        'computer-desktop' => 'M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25',
-        // AlfaRoom, chamada: o `video-camera` do Heroicons — menu e botão da câmera.
-        'video-camera' => 'M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z',
     ];
 @endphp
 

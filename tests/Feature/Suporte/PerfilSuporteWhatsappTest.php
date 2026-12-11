@@ -62,11 +62,7 @@ class PerfilSuporteWhatsappTest extends TestCase
         $this->assertSame(['membro', 'suporte_whatsapp'], $this->perfis($this->alexandre));
     }
 
-    /**
-     * O perfil é a porta do Suporte, e mais nenhuma: nem o caixa, nem os usuários, nem a auditoria, nem a Central.
-     * Desde 10/12/2026 leva também o acesso remoto do AlfaRoom (decisão do dono: quem atende é quem acessa o
-     * computador do cliente), e as chamadas do AlfaRoom pelo mesmo motivo — e só esses dois a mais.
-     */
+    /** O perfil é a porta do Suporte, e mais nenhuma: nem o caixa, nem os usuários, nem a auditoria, nem a Central. */
     public function test_o_perfil_nao_abre_o_resto_do_sistema(): void
     {
         $this->migracao->up();
@@ -76,11 +72,10 @@ class PerfilSuporteWhatsappTest extends TestCase
 
         $linhas = DB::table('perfil_permissao')->join('permissoes', 'permissoes.id', '=', 'perfil_permissao.permissao_id')
             ->where('perfil_id', Perfil::where('slug', 'suporte_whatsapp')->value('id'))
-            ->orderBy('recurso')
             ->get(['recurso', 'ler', 'incluir', 'editar', 'imprimir', 'excluir']);
 
-        $this->assertSame(['acesso_remoto', 'chamadas', 'suporte'], $linhas->pluck('recurso')->all());
-        $linhas = $linhas->where('recurso', 'suporte')->values();
+        $this->assertCount(1, $linhas);
+        $this->assertSame('suporte', $linhas[0]->recurso);
         $this->assertSame([1, 0, 1, 0, 0], array_map('intval', [$linhas[0]->ler, $linhas[0]->incluir, $linhas[0]->editar, $linhas[0]->imprimir, $linhas[0]->excluir]));
     }
 
@@ -112,8 +107,7 @@ class PerfilSuporteWhatsappTest extends TestCase
 
         $perfil = Perfil::where('slug', 'suporte_whatsapp')->sole();
         $this->assertSame(1, DB::table('perfil_user')->where('perfil_id', $perfil->id)->count());
-        // Suporte, acesso remoto e chamadas do AlfaRoom (10/12/2026), cada um uma vez.
-        $this->assertSame(3, DB::table('perfil_permissao')->where('perfil_id', $perfil->id)->count());
+        $this->assertSame(1, DB::table('perfil_permissao')->where('perfil_id', $perfil->id)->count());
 
         $this->migracao->down();
 

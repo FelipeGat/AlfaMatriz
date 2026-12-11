@@ -27,8 +27,7 @@
         fundo não bastaria: num painel de doze linhas, um cinza levemente mais
         claro sem a barra se lê como zebra de tabela, e não como "isto é novo".
     --}}
-    {{-- O cliente esperando na sala (Room) não é coisa de tratar depois: vai direto à sala. --}}
-    <a href="{{ $emAcompanhamentos && $aviso->tipo !== 'room' ? route('secretario.acompanhamentos', ['notificacao' => $aviso->id]).'#notificacoes' : route('notificacoes.abrir', $aviso->id) }}"
+    <a href="{{ $emAcompanhamentos ? route('secretario.acompanhamentos', ['notificacao' => $aviso->id]).'#notificacoes' : route('notificacoes.abrir', $aviso->id) }}"
        @class([
            'flex items-start gap-2.5 px-4 py-2.5 border-b border-rule last:border-b-0 border-l-2 transition hover:bg-chip',
            'bg-chip' => $aviso->naoLida(),

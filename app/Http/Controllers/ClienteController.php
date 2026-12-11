@@ -286,7 +286,7 @@ class ClienteController extends Controller
             ->orderBy('nome')
             ->get();
         $sistemas = Sistema::produtos()->where('ativo', true)->orderBy('nome')->get();
-        $cliente->load('sistemas', 'emails', 'telefones', 'computadores');
+        $cliente->load('sistemas', 'emails', 'telefones');
 
         return view('clientes.edit', compact('cliente', 'revendas', 'sistemas'));
     }
