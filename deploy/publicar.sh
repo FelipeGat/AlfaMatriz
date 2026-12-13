@@ -237,6 +237,28 @@ if [[ -f "$COMPARTILHADO/.env" ]]; then
     fi
 fi
 
+# O disco `local` (mídias do WhatsApp do suporte) também sai das versões, para
+# compartilhado/privado. Antes, cada cópia guardava a sua metade e a troca
+# escondia a outra. A junção roda em TODA publicação, e não só na primeira: a
+# versão que ainda está no ar segue gravando na própria pasta até a troca, e o
+# que ela gravar nesse meio entra na publicação seguinte. `-n` não sobrescreve:
+# mesmo caminho é a mesma mensagem (suporte/<conversa>/<mensagem>.<ext>).
+if [[ -f "$COMPARTILHADO/.env" ]]; then
+    mkdir -p "$COMPARTILHADO/privado" || falhar "criar compartilhado/privado"
+    for COPIA in "$VERSOES"/*/; do
+        [[ -d "${COPIA}storage/app/private" ]] || continue
+        cp -an "${COPIA}storage/app/private/." "$COMPARTILHADO/privado/" \
+            || falhar "juntar os arquivos de ${COPIA}storage/app/private em compartilhado/privado"
+    done
+    if [[ "${EUID:-$(id -u)}" -eq 0 ]] && id -u www-data >/dev/null 2>&1; then
+        chown -R www-data:www-data "$COMPARTILHADO/privado" || falhar "dar compartilhado/privado ao www-data"
+    fi
+    if ! grep -q '^LOCAL_ARQUIVOS_ROOT=' "$COMPARTILHADO/.env"; then
+        printf '\n# Arquivos do disco local (mídias do suporte), fora das versões azul/verde.\nLOCAL_ARQUIVOS_ROOT=%s\n' \
+            "$COMPARTILHADO/privado" >> "$COMPARTILHADO/.env" || falhar "apontar o disco local para compartilhado/"
+    fi
+fi
+
 # ------------------------------------------------------- dependências PHP
 #
 # Havendo portão, a instalação acontece DUAS vezes, e não é desperdício: o

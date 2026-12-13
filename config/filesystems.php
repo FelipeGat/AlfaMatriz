@@ -42,9 +42,14 @@ return [
             'report' => false,
         ],
 
+        // Mídias do WhatsApp do suporte (Suporte\Midias) e tudo o que for
+        // gravado sem nome de disco. Em produção o .env aponta para
+        // compartilhado/privado (deploy/publicar.sh): dentro da versão, cada
+        // cópia azul/verde guardava a sua metade, e a cada troca metade sumia
+        // da vista e dependia de o Gestor ainda ter o arquivo.
         'local' => [
             'driver' => 'local',
-            'root' => storage_path('app/private'),
+            'root' => env('LOCAL_ARQUIVOS_ROOT', storage_path('app/private')),
             'serve' => true,
             'throw' => false,
             'report' => false,

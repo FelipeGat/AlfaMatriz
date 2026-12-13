@@ -254,6 +254,43 @@ class ScriptPublicarTest extends TestCase
     }
 
     /**
+     * O disco `local` (mídias do WhatsApp do suporte) mora em
+     * compartilhado/privado. Cada cópia azul/verde guardava a sua metade, e a
+     * troca escondia a outra: a publicação junta as duas, sem sobrescrever o
+     * que já está lá, e aponta o .env uma vez só.
+     */
+    public function test_disco_local_vai_para_compartilhado_juntando_as_duas_copias(): void
+    {
+        $compartilhado = $this->instalacao.'/compartilhado';
+        mkdir($compartilhado, 0755, true);
+        file_put_contents($compartilhado.'/.env', "APP_ENV=production\n");
+
+        $this->publicar();
+        $outra = $this->paraOndeAponta('atual') === $this->instalacao.'/versoes/azul' ? 'verde' : 'azul';
+        $this->assertDirectoryExists($this->instalacao.'/versoes/'.$outra, 'O teste precisa das duas cópias.');
+
+        foreach (['azul' => 'suporte/33/1081.ogg', 'verde' => 'suporte/33/1100.ogg'] as $copia => $arquivo) {
+            $caminho = $this->instalacao."/versoes/{$copia}/storage/app/private/{$arquivo}";
+            @mkdir(dirname($caminho), 0755, true);
+            file_put_contents($caminho, "mídia da {$copia}");
+        }
+        // Já juntado antes: a versão de dentro da cópia não pode passar por cima.
+        mkdir($compartilhado.'/privado/suporte/33', 0755, true);
+        file_put_contents($compartilhado.'/privado/suporte/33/1081.ogg', 'já no compartilhado');
+
+        $processo = $this->publicar();
+        $this->assertSame(0, $processo->getExitCode(), $processo->getErrorOutput().$processo->getOutput());
+        $this->publicar();
+
+        $this->assertSame('já no compartilhado', file_get_contents($compartilhado.'/privado/suporte/33/1081.ogg'));
+        $this->assertSame('mídia da verde', file_get_contents($compartilhado.'/privado/suporte/33/1100.ogg'));
+
+        $env = file_get_contents($compartilhado.'/.env');
+        $this->assertSame(1, substr_count($env, 'LOCAL_ARQUIVOS_ROOT='), 'A linha entra uma vez só, por mais publicações que haja.');
+        $this->assertStringContainsString('LOCAL_ARQUIVOS_ROOT='.$compartilhado.'/privado', $env);
+    }
+
+    /**
      * @spec:AC-174 Publicar num servidor ainda no formato antigo recusa e
      * manda converter.
      *
