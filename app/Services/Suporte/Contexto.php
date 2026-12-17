@@ -765,7 +765,7 @@ class Contexto
                     ! empty($x['unidade']) => self::descricaoDoGestor($g).self::UNIDADE,
                     ! $x['inteiro'] => self::descricaoDoGestor($g, false).self::NOME_PARECIDO,
                     default => self::descricaoDoGestor($g),
-                };
+                }.self::doApelido($diretorio, (int) $g['id'], $recentes);
             }
         }
         // O CNPJ que a pessoa disse achou o cliente num dos dois: o outro não pede mais nada.
@@ -868,6 +868,16 @@ class Contexto
         }
 
         return true;
+    }
+
+    /** Apelido de cliente (docs/specs/apelido-de-cliente): quem diz "Ipês" fala da torre Ipês deste cadastro. */
+    public const DO_APELIDO = ' — a pessoa chamou o cliente de "%s", que é %s deste cadastro: registre isso no atendimento';
+
+    private static function doApelido(DiretorioGestor $diretorio, int $clienteId, string $texto): string
+    {
+        $a = $diretorio->apelidoCitado($clienteId, $texto);
+
+        return $a && $a['complemento'] ? sprintf(self::DO_APELIDO, $a['apelido'], $a['complemento']) : '';
     }
 
     /** Com a cidade quando o nome foi dito por inteiro ou o número é do cadastro; o nome só parecido vai sem nada além do nome. */

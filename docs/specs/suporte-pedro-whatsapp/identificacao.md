@@ -243,3 +243,17 @@ A conferência de duplicata é a de `modoNoGestor`: aberto do mesmo problema rec
 pouco é reaberto, e só então abre um novo. Sem identificação ou sem cadastro no Gestor, nada é registrado (não há onde).
 Se a IA não devolver o assunto, vale o mais frequente do cliente — pode estar errado; quem atende corrige na tela.
 Efeito: sobe o volume de atendimentos do Alexandre, porque a passagem também gera registro.
+
+## Apelido de cliente (17/12/2026)
+
+O cliente é chamado por um nome que o cadastro não tem ("Solar dos Ipês" é o Condomínio Parque das Castanheiras,
+torre Ipês). O apelido vive em `suporte_cliente_apelidos`, por cliente do Gestor, com complemento opcional
+("torre Ipês"); a tela é Suporte › Apelidos (só quem administra o Pedro muda) e o comando é `suporte:apelido`.
+Spec: `docs/specs/apelido-de-cliente/`.
+
+- O apelido dito por inteiro e igual acha o cliente, como nome inteiro. A tolerância de grafia dos nomes não vale
+  para ele, para "Ipês" não trazer cadastro de nome parecido.
+- **Não dá acesso a dado sensível:** quem diz só o nome continua no nível de identificação de sempre.
+- O complemento vai ao pedido do Pedro e ao texto do atendimento aberto ("Local: torre Ipês"). A regra de
+  duplicata (T-478) não muda.
+

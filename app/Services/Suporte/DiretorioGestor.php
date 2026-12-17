@@ -2,7 +2,9 @@
 
 namespace App\Services\Suporte;
 
+use App\Models\SuporteClienteApelido;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -271,7 +273,7 @@ class DiretorioGestor
     public function candidatosPorNome(string $texto): array
     {
         $palavras = self::palavrasDe($texto);
-        $casados = $this->casados($texto)->map(fn ($x) => $x + ['inteiro' => collect([$x['cliente']['fantasia'] ?? null, $x['cliente']['nome'] ?? null, $x['cliente']['razao'] ?? null])
+        $casados = $this->casados($texto)->map(fn ($x) => $x + ['inteiro' => $x['apelido'] || collect([$x['cliente']['fantasia'] ?? null, $x['cliente']['nome'] ?? null, $x['cliente']['razao'] ?? null])
             ->contains(fn ($n) => self::citado((string) $n, $palavras))]);
         // Quem a pessoa citou: o nome dito por inteiro, ou, sem nenhum, o parecido com MAIS da metade do nome.
         // Citado um, é nome parecido o cadastro que casou com as mesmas palavras e tem nelas ao menos METADE do
@@ -343,17 +345,59 @@ class DiretorioGestor
     private function indice(): array
     {
         if ($this->indice === null) {
-            $this->indice = $this->atendidos()->map(function ($c) {
+            $apelidos = $this->apelidos();
+            $this->indice = $this->atendidos()->map(function ($c) use ($apelidos) {
                 $nomes = collect([$c['fantasia'] ?? null, $c['nome'] ?? null, $c['razao'] ?? null])->filter()->map(fn ($n) => self::palavras((string) $n))->values()->all();
                 $quatro = fn (array $ws) => array_values(array_unique(array_filter($ws, fn ($w) => mb_strlen($w) >= 4)));
 
                 return ['cliente' => $c, 'nomes' => $nomes, 'palavras' => $quatro(array_merge(...$nomes)),
-                    'juntas' => $quatro(array_merge(...array_map(fn ($p) => array_column(self::juntas($p), 0), $nomes)))];
+                    'juntas' => $quatro(array_merge(...array_map(fn ($p) => array_column(self::juntas($p), 0), $nomes))),
+                    'apelidos' => $apelidos[(int) ($c['id'] ?? 0)] ?? []];
             })->all();
             $this->frequencia = collect($this->indice)->flatMap(fn ($i) => array_unique(array_merge(...array_map(fn ($p) => self::chaveDoNome($p), $i['nomes']))))->countBy()->all();
         }
 
         return $this->indice;
+    }
+
+    /**
+     * Os apelidos por cliente, com as palavras que os identificam. Vale só o apelido cujas palavras (fora
+     * "condomínio", "solar"…) todas aparecem no texto, e escritas iguais: "Ipês" não pode trazer um
+     * cadastro de nome parecido, que é o que a tolerância de grafia dos nomes faria.
+     *
+     * @return array<int, list<array{apelido: string, complemento: ?string, chave: list<string>}>>
+     */
+    private function apelidos(): array
+    {
+        if (! Schema::hasTable('suporte_cliente_apelidos')) {
+            return [];
+        }
+
+        return SuporteClienteApelido::query()->get()->groupBy('gestor_cliente_id')->map(fn ($grupo) => $grupo->map(fn ($a) => [
+            'apelido' => (string) $a->apelido, 'complemento' => $a->complemento ?: null,
+            'chave' => array_values(array_filter(self::palavras((string) $a->apelido), fn ($w) => ! in_array($w, self::VAZIAS, true) && mb_strlen($w) >= 4)),
+        ])->filter(fn ($a) => $a['chave'] !== [])->values()->all())->mapWithKeys(fn ($v, $k) => [(int) $k => $v])->all();
+    }
+
+    /**
+     * O apelido do cliente que o texto cita, com o complemento ("torre Ipês"), para o Pedro e o atendimento.
+     *
+     * @return array{apelido: string, complemento: ?string}|null
+     */
+    public function apelidoCitado(int $clienteId, string $texto): ?array
+    {
+        $palavras = self::palavrasDe($texto);
+        foreach ($this->indice() as $i) {
+            if ((int) ($i['cliente']['id'] ?? 0) === $clienteId) {
+                foreach ($i['apelidos'] as $a) {
+                    if (! array_diff($a['chave'], array_keys($palavras))) {
+                        return ['apelido' => $a['apelido'], 'complemento' => $a['complemento']];
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /** @param list<string> $p @return list<string> as palavras que identificam o nome (4+ letras, fora "condomínio", "residencial"…) */
@@ -413,6 +457,11 @@ class DiretorioGestor
         $casados = [];
         foreach ($this->indice() as $i) {
             $termos = array_values(array_unique(array_merge(...array_map(fn ($w) => $termosDe($w), $i['palavras']), ...array_map(fn ($w) => $termosDe($w, true), $i['juntas']))));
+            // O apelido dito por inteiro e igual: é o cliente, sem depender do peso das palavras do cadastro.
+            $porApelido = collect($i['apelidos'])->first(fn ($a) => ! array_diff($a['chave'], $palavras));
+            if ($porApelido) {
+                $termos = array_values(array_unique([...$termos, ...$porApelido['chave']]));
+            }
             if ($termos === []) {
                 continue;
             }
@@ -437,12 +486,12 @@ class DiretorioGestor
                 $peso = fn (array $ws) => array_sum(array_map(fn ($w) => 1 / max(1, $this->frequencia[$w] ?? 1), $ws));
                 $cobertura = max($cobertura, $peso(array_intersect($chave, $ditas)) / $peso($chave));
             }
-            $casados[] = ['cliente' => $i['cliente'], 'termos' => $termos, 'cobertura' => $cobertura];
+            $casados[] = ['cliente' => $i['cliente'], 'termos' => $termos, 'cobertura' => $porApelido ? 1.0 : $cobertura, 'apelido' => (bool) $porApelido];
         }
         $casados = collect($casados);
         $quantos = $casados->flatMap(fn ($x) => $x['termos'])->countBy();
 
-        return $casados->map(fn ($x) => ['cliente' => $x['cliente'], 'termos' => $x['termos'], 'pontos' => (float) collect($x['termos'])->sum(fn ($t) => 1 / $quantos[$t]), 'cobertura' => $x['cobertura']]);
+        return $casados->map(fn ($x) => ['cliente' => $x['cliente'], 'termos' => $x['termos'], 'pontos' => (float) collect($x['termos'])->sum(fn ($t) => 1 / $quantos[$t]), 'cobertura' => $x['cobertura'], 'apelido' => $x['apelido']]);
     }
 
     /**

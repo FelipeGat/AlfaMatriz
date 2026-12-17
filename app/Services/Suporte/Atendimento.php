@@ -220,6 +220,12 @@ class Atendimento
         }
         // Quem pediu é a pessoa que se identificou (T-478), e não o nome do perfil do WhatsApp.
         $solicitante = $c->solicitante();
+        // "Ipês" é a torre Ipês do Parque das Castanheiras (apelido-de-cliente): o técnico precisa saber aonde ir.
+        $dito = $c->mensagens()->reorder()->where('direcao', 'entrada')->orderByDesc('id')->limit(6)->get()->map(fn ($m) => $m->transcricao ?: $m->texto)->implode(' ');
+        $apelido = app(DiretorioGestor::class)->apelidoCitado((int) $c->gestor_cliente_id, $dito);
+        if ($apelido && $apelido['complemento'] && ! Str::contains(Str::lower(Str::ascii($resumo)), Str::lower(Str::ascii($apelido['complemento'])))) {
+            $resumo = rtrim($resumo)." (Local: {$apelido['complemento']}, o cliente chamou de \"{$apelido['apelido']}\".)";
+        }
         $modo = $this->modoNoGestor((int) $c->gestor_cliente_id, (int) $assunto['id'], $numeroCitado, $resumo, $this->chamadoDeAgora($c));
 
         return SuporteGestorAbertura::create(['conversa_id' => $c->id, 'gestor_cliente_id' => $c->gestor_cliente_id, 'assunto_id' => $assunto['id'], 'empresa_id' => $g['empresa_id'] ?? null,

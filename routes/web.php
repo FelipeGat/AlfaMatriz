@@ -451,6 +451,12 @@ Route::middleware(['auth', 'verified', 'conta-ativa', 'senha-em-dia'])->group(fu
     Route::post('suporte/agenda-automatica/destinatarios/{destinatario}', [$agendaAuto, 'mudar'])->whereNumber('destinatario')->name('suporte.agenda-automatica.mudar')->middleware('permissao:suporte,editar');
     Route::post('suporte/agenda-automatica/configuracao', [$agendaAuto, 'configurar'])->name('suporte.agenda-automatica.configurar')->middleware('permissao:suporte,editar');
     Route::post('suporte/agenda-automatica/previa', [$agendaAuto, 'previa'])->name('suporte.agenda-automatica.previa')->middleware('permissao:suporte,editar');
+    // Apelidos de cliente (docs/specs/apelido-de-cliente): todos com `suporte` veem; só quem administra o Pedro muda (checado no controller).
+    $apel = \App\Http\Controllers\SuporteApelidoController::class;
+    Route::get('suporte/apelidos', [$apel, 'index'])->name('suporte.apelidos')->middleware('permissao:suporte,ler');
+    Route::post('suporte/apelidos', [$apel, 'criar'])->name('suporte.apelidos.criar')->middleware('permissao:suporte,editar');
+    Route::post('suporte/apelidos/{apelido}', [$apel, 'salvar'])->whereNumber('apelido')->name('suporte.apelidos.salvar')->middleware('permissao:suporte,editar');
+    Route::post('suporte/apelidos/{apelido}/apagar', [$apel, 'apagar'])->whereNumber('apelido')->name('suporte.apelidos.apagar')->middleware('permissao:suporte,editar');
     // A base do suporte que o Pedro consulta e os atendimentos alimentam (T-476; base-do-suporte.md).
     $base = \App\Http\Controllers\SuporteBaseController::class;
     Route::get('suporte/base', [$base, 'index'])->name('suporte.base')->middleware('permissao:suporte,ler');

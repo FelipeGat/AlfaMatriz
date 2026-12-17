@@ -270,6 +270,12 @@ Gestor. Encerre-o (ou apague-o) depois e avise quem acompanha a fila.**
    antes de a conversa passar à fila, com o assunto certo.
 4. Peça uma pessoa sem se identificar. **Esperado:** a conversa passa à fila e nada é registrado no Gestor.
 
+## Passo M — apelido de cliente (17/12/2026)
+
+Cadastre o apelido em Suporte › Apelidos (ou `suporte:apelido`). De um número de teste, escreva "Sérgio, solar dos ipês,
+tem ruído no portão". **Esperado:** o Pedro reconhece o Parque das Castanheiras sem pedir CNPJ, e o atendimento no Gestor
+traz "Local: torre Ipês". Atenção: o teste cria atendimento real no Gestor; encerre-o depois.
+
 ## Fora do alcance desta semana
 
 - Consultar boleto ou NF individual: o Pedro não tem essa fonte hoje. Exige uma leitura autorizada no
