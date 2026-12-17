@@ -422,6 +422,20 @@ no_container "test -f /usr/local/bin/alfamatriz-backup.sh && \
       echo '0 11 * * * /usr/local/bin/alfamatriz-backup.sh --conferir-drive >> /var/log/alfamatriz-backup.log 2>&1') | crontab -) || \
     echo 'AVISO: /usr/local/bin/alfamatriz-backup.sh ainda não foi enviado — o cron será criado quando ele existir.'"
 
+# A segunda cópia externa (restic no R2) é só da produção: o staging não guarda
+# nada que não esteja lá. O cron só nasce quando a chave e a senha já estão no
+# container — elas não vêm do git, e sem elas o script só acusaria falha.
+if [[ "$AMBIENTE" != "staging" ]]; then
+    instalar_script backup-r2.sh alfamatriz-backup-r2.sh
+    info "agendando o backup no R2 (restic)"
+    no_container "if test -f /root/.alfamatriz-r2.env && test -f /root/.alfamatriz-restic-pass && command -v restic >/dev/null; then \
+            crontab -l 2>/dev/null | grep -q alfamatriz-backup-r2.sh || \
+            (crontab -l 2>/dev/null; echo '45 3 * * * /usr/local/bin/alfamatriz-backup-r2.sh >> /var/log/alfamatriz-backup-r2.log 2>&1') | crontab -; \
+        else \
+            echo 'AVISO: sem restic, /root/.alfamatriz-r2.env ou /root/.alfamatriz-restic-pass — backup no R2 não agendado (ver deploy/backup-r2.sh).'; \
+        fi"
+fi
+
 # ------------------------------------------------------- agendador do Laravel
 
 # Sem esta linha o `Schedule::` de routes/console.php é decoração: nem o retrato
