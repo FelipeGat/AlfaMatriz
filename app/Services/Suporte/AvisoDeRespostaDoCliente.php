@@ -10,8 +10,9 @@ use App\Services\AvisoNoTelegram;
  * para ver se chegou mensagem era o problema). Só a PRIMEIRA mensagem depois de uma resposta do Pedro ou de
  * uma pessoa avisa: a rajada seguinte entra na mesma conversa sem novo aviso, que viraria spam no grupo.
  * Sai a qualquer hora, também fora do horário da equipe — é de propósito, o pedido é não precisar olhar —,
- * ao contrário dos outros alertas (AlertasDoSuporte), que seguem o horário. A conversa da casa (quem
- * consulta o Pedro) e a do Gestor não são atendimento e ficam de fora.
+ * ao contrário dos outros alertas (AlertasDoSuporte), que seguem o horário. Número da lista de acesso
+ * interno também avisa (Felipe, 20/12/2026: o teste dele com o 8445 não avisava, e ele quer testar
+ * com o próprio número). Só a conversa do Gestor fica de fora.
  */
 class AvisoDeRespostaDoCliente
 {
@@ -32,8 +33,7 @@ class AvisoDeRespostaDoCliente
 
     public function avisar(?SuporteConversa $c): bool
     {
-        if (! $c || $c->situacao === 'gestor'
-            || in_array(CanalWhatsApp::chave((string) $c->telefone), app(AcessoInterno::class)->chaves(), true)) {
+        if (! $c || $c->situacao === 'gestor') {
             return false;
         }
         $texto = (string) $c->mensagens()->where('direcao', 'entrada')->reorder('id', 'desc')->value('texto');

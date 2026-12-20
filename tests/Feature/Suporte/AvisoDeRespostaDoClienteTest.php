@@ -3,7 +3,9 @@
 namespace Tests\Feature\Suporte;
 
 use App\Models\SuporteConversa;
+use App\Services\Suporte\AcessoInterno;
 use App\Services\Suporte\CanalWhatsApp;
+use App\Services\Suporte\Conhecimento;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as Pedido;
 use Illuminate\Support\Carbon;
@@ -53,6 +55,15 @@ class AvisoDeRespostaDoClienteTest extends TestCase
         $this->assertCount(1, $this->noTelegram);
         $this->assertStringContainsString('Cliente Teste', $this->noTelegram[0]);
         $this->assertStringContainsString('Oi, preciso de ajuda', $this->noTelegram[0]);
+    }
+
+    public function test_numero_da_lista_interna_tambem_avisa(): void
+    {
+        app(Conhecimento::class)->gravarAjuste(AcessoInterno::AJUSTE, '+55 27 91111-2222 | Teste | suporte');
+
+        $this->chegou('5527911112222', 'w1');
+
+        $this->assertCount(1, $this->noTelegram);
     }
 
     public function test_rajada_do_cliente_avisa_uma_vez_so(): void
