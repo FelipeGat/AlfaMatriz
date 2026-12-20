@@ -62,7 +62,10 @@ class PedroCobraOResponsavelTest extends TestCase
             'services.telegram' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100']]);
         Http::fake(function (Pedido $r) {
             if (str_contains($r->url(), 'api.telegram.org')) {
-                $this->noTelegram[] = (string) $r['text'];
+                // O aviso de "cliente respondeu" tem teste próprio; aqui só conta o que a passagem manda.
+                if (! str_starts_with((string) $r['text'], '💬')) {
+                    $this->noTelegram[] = (string) $r['text'];
+                }
 
                 return Http::response(['ok' => true]);
             }

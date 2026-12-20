@@ -322,12 +322,15 @@ class CanalWhatsApp
             return null;
         }
 
-        return DB::transaction(function () use ($m, $nome, $telefone) {
+        $avisar = false;
+        $id = DB::transaction(function () use ($m, $nome, $telefone, &$avisar) {
             if (SuporteMensagem::where('wamid', $m['id'])->exists()) {
                 return null;
             }
             $c = self::conversaDoTelefone($telefone);
             $quando = $this->quando($m['timestamp'] ?? null);
+            // A "primeira depois de uma resposta" se lê ANTES do update abaixo, que empata as duas datas.
+            $avisar = AvisoDeRespostaDoCliente::ehPrimeiraDepoisDeResposta($c);
             $c->mensagens()->create(['wamid' => $m['id'], 'direcao' => 'entrada', 'tipo' => mb_substr((string) ($m['type'] ?? 'text'), 0, 20),
                 'texto' => $this->texto($m), 'enviada_em' => $quando]);
             $c->update(['nome_perfil' => $nome ? mb_substr($nome, 0, 120) : $c->nome_perfil, 'ultima_entrada_em' => $quando,
@@ -335,6 +338,12 @@ class CanalWhatsApp
 
             return $c->id;
         });
+        // Fora da transação: o Telegram pode levar até 10 s e não pode segurar o webhook nem a trava da linha.
+        if ($id && $avisar) {
+            app(AvisoDeRespostaDoCliente::class)->avisar(SuporteConversa::find($id));
+        }
+
+        return $id;
     }
 
     /** Respondido pelo app do celular (coexistência): entra na conversa e o Pedro sai dela. */
