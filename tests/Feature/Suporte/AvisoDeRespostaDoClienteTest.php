@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
- * Aviso no Telegram quando o cliente responde (Felipe, 20/12/2026): só a primeira mensagem depois de uma
- * resposta, a qualquer hora. Nomes e números fictícios.
+ * Aviso no Telegram quando o cliente responde (Felipe, 20/12/2026): com o Pedro, cada mensagem e cada resposta;
+ * a qualquer hora. Nomes e números fictícios.
  */
 class AvisoDeRespostaDoClienteTest extends TestCase
 {
@@ -23,6 +23,8 @@ class AvisoDeRespostaDoClienteTest extends TestCase
 
     /** @var list<string> */
     private array $noTelegram = [];
+
+    private int $saidas = 0;
 
     protected function setUp(): void
     {
@@ -33,9 +35,11 @@ class AvisoDeRespostaDoClienteTest extends TestCase
         config(['services.telegram' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100'],
             'services.whatsapp_suporte.phone_number_id' => 'pn1']);
         Http::fake(function (Pedido $r) {
-            $this->noTelegram[] = (string) $r['text'];
+            if (str_contains($r->url(), 'api.telegram.org')) {
+                $this->noTelegram[] = (string) $r['text'];
+            }
 
-            return Http::response(['ok' => true]);
+            return Http::response(['ok' => true, 'messages' => [['id' => 'saida-'.++$this->saidas]]]);
         });
     }
 
@@ -66,22 +70,52 @@ class AvisoDeRespostaDoClienteTest extends TestCase
         $this->assertCount(1, $this->noTelegram);
     }
 
-    public function test_rajada_do_cliente_avisa_uma_vez_so(): void
+    public function test_com_o_pedro_cada_mensagem_do_cliente_avisa(): void
     {
         $this->chegou('5527911112222', 'w1');
         $this->chegou('5527911112222', 'w2', 'Alô?');
 
-        $this->assertCount(1, $this->noTelegram);
+        $this->assertCount(2, $this->noTelegram);
+        $this->assertStringContainsString('Nova mensagem do cliente', $this->noTelegram[1]);
+        $this->assertStringContainsString('Alô?', $this->noTelegram[1]);
     }
 
-    public function test_nova_mensagem_depois_de_resposta_avisa_de_novo(): void
+    public function test_com_uma_pessoa_a_rajada_avisa_uma_vez_so(): void
     {
         $this->chegou('5527911112222', 'w1');
-        SuporteConversa::first()->update(['ultima_mensagem_em' => now()->addMinute()]);
+        SuporteConversa::first()->update(['situacao' => 'humano', 'ultima_mensagem_em' => now()->addMinute()]);
         $this->chegou('5527911112222', 'w2', 'Obrigado, mas ainda não funciona');
+        $this->chegou('5527911112222', 'w3', 'Alô?');
 
         $this->assertCount(2, $this->noTelegram);
         $this->assertStringContainsString('ainda não funciona', $this->noTelegram[1]);
+    }
+
+    public function test_resposta_do_pedro_avisa_e_a_da_pessoa_nao(): void
+    {
+        config(['services.whatsapp_suporte.token' => 't']);
+        $this->chegou('5527911112222', 'w1');
+        $canal = app(CanalWhatsApp::class);
+
+        $canal->enviar(SuporteConversa::first(), 'Já estou olhando', 'pedro');
+        $canal->enviar(SuporteConversa::first(), 'Aqui é a equipe', 'humano_matriz');
+
+        $this->assertCount(2, $this->noTelegram);
+        $this->assertStringContainsString('Nova resposta do Pedro', $this->noTelegram[1]);
+        $this->assertStringContainsString('Já estou olhando', $this->noTelegram[1]);
+    }
+
+    public function test_volta_do_menu_do_gestor_avisa(): void
+    {
+        $c = CanalWhatsApp::conversaDoTelefone('5527911112222');
+        $c->update(['situacao' => 'gestor']);
+        $this->chegou('5527911112222', 'w1', 'Voltei');
+        $this->assertCount(0, $this->noTelegram);
+
+        app(CanalWhatsApp::class)->aplicarEstadoDoGestor($c->id, [$c->telefone => ['conversa_id' => 7, 'com_pedro' => true]]);
+
+        $this->assertCount(1, $this->noTelegram);
+        $this->assertStringContainsString('Voltei', $this->noTelegram[0]);
     }
 
     public function test_telegram_fora_do_ar_nao_derruba_o_recebimento(): void

@@ -289,7 +289,7 @@ class Transferencia
             return;
         }
         try {
-            app(CanalWhatsApp::class)->enviar($c, implode("\n\n", $linhas), 'pedro');
+            app(CanalWhatsApp::class)->enviar($c, implode("\n\n", $linhas), 'pedro', avisar: false);
         } catch (ValidationException|ConnectionException $e) {
             // Recusado pelo Gestor ou pela Meta: a mensagem ficou na conversa dele, marcada como falha.
             Log::info('[Pedro] o lembrete não saiu pelo WhatsApp do responsável', ['conversa' => $c->id, 'erro' => $e::class]);

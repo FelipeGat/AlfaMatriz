@@ -4,11 +4,12 @@ namespace App\Services\Suporte;
 
 use App\Models\SuporteConversa;
 use App\Services\AvisoNoTelegram;
+use Illuminate\Support\Facades\Log;
 
 /**
- * Avisa o grupo de alertas do Telegram quando o cliente responde (Felipe, 20/12/2026: ficar abrindo o Matriz
- * para ver se chegou mensagem era o problema). Só a PRIMEIRA mensagem depois de uma resposta do Pedro ou de
- * uma pessoa avisa: a rajada seguinte entra na mesma conversa sem novo aviso, que viraria spam no grupo.
+ * Acompanhamento das conversas pelo grupo de alertas do Telegram (Felipe, 20/12/2026: ficar abrindo o Matriz
+ * para ver se chegou mensagem era o problema). Com o Pedro, cada mensagem do cliente e cada resposta dele
+ * avisam. Com uma pessoa, só a PRIMEIRA mensagem depois de uma resposta: quem atende já está na conversa.
  * Sai a qualquer hora, também fora do horário da equipe — é de propósito, o pedido é não precisar olhar —,
  * ao contrário dos outros alertas (AlertasDoSuporte), que seguem o horário. Número da lista de acesso
  * interno também avisa (Felipe, 20/12/2026: o teste dele com o 8445 não avisava, e ele quer testar
@@ -37,13 +38,26 @@ class AvisoDeRespostaDoCliente
             return false;
         }
         $texto = (string) $c->mensagens()->where('direcao', 'entrada')->reorder('id', 'desc')->value('texto');
+
+        return $this->postar($c, '💬 Nova mensagem do cliente <b>%s</b> ('.($c->situacao === 'humano' ? 'com uma pessoa' : 'com o Pedro').')', $texto);
+    }
+
+    public function avisarRespostaDoPedro(SuporteConversa $c, string $texto): bool
+    {
+        return $this->postar($c, '🤖 Nova resposta do Pedro para <b>%s</b>', $texto);
+    }
+
+    private function postar(SuporteConversa $c, string $titulo, string $texto): bool
+    {
         $previa = mb_strlen($texto) > self::PREVIA ? mb_substr($texto, 0, self::PREVIA).'…' : $texto;
-        $quem = $c->nome_perfil ?: $c->telefoneLegivel();
 
         try {
-            return $this->telegram->enviar('💬 <b>'.e($quem).'</b> respondeu ('.($c->situacao === 'humano' ? 'com uma pessoa' : 'com o Pedro').")\n"
+            return $this->telegram->enviar(sprintf($titulo, e($c->nome_perfil ?: $c->telefoneLegivel()))."\n"
                 .($previa !== '' ? '<i>'.e($previa)."</i>\n" : '').e(route('suporte.conversas', $c->id)));
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            // Só o tipo, como em AvisoNoTelegram: a mensagem do erro pode carregar o texto do cliente.
+            Log::warning('Aviso de conversa no Telegram falhou.', ['conversa' => $c->id, 'tipo' => $e::class]);
+
             return false;
         }
     }

@@ -237,7 +237,7 @@ class PedroCobraOResponsavelTest extends TestCase
         $this->assertSame(1, $this->lembrar());
         $this->assertSame([], $this->aoResponsavel(), 'ele não escreveu ao Pedro nas últimas 24 h');
         $this->assertSame(1, Notificacao::where('destinatario_id', $this->alexandre->id)->where('titulo', 'like', 'Ainda sem resposta%')->count());
-        $this->assertCount(2, $this->noTelegram);
+        $this->assertCount(3, $this->noTelegram, 'a mensagem do cliente, a resposta do Pedro e o lembrete');
 
         // Com o número dele ligado a outro usuário do Gestor, também não: quem decide é o e-mail, e não o número.
         $responsavel->update(['ultima_entrada_em' => now()->subMinutes(5)]);
