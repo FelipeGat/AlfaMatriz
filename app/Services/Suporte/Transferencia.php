@@ -5,7 +5,6 @@ namespace App\Services\Suporte;
 use App\Models\Notificacao;
 use App\Models\SuporteConversa;
 use App\Models\User;
-use App\Services\AvisoNoTelegram;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -50,7 +49,7 @@ class Transferencia
         return ' Como já passou do nosso horário ('.Horario::faixa().', de segunda a sexta), o retorno é no próximo horário de atendimento.';
     }
 
-    public function __construct(private AvisoNoTelegram $telegram) {}
+    public function __construct(private AvisoNoTelegramDoSuporte $telegram) {}
 
     /** Quem atende o suporte: contas ativas com a permissão de responder conversas. @return Collection<int, User> */
     public function atendentes(): Collection

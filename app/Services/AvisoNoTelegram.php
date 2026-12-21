@@ -23,9 +23,12 @@ class AvisoNoTelegram
     /** O Telegram recusa mensagem acima disto — ver `deploy/publicar-changelog.sh`. */
     public const LIMITE = 4096;
 
+    /** De onde saem o bot e o grupo; o suporte tem os seus (`AvisoNoTelegramDoSuporte`). */
+    protected const CONFIG = 'services.telegram';
+
     public function configurado(): bool
     {
-        return filled(config('services.telegram.bot_token')) && filled(config('services.telegram.chat_id_alertas'));
+        return filled(config(static::CONFIG.'.bot_token')) && filled(config(static::CONFIG.'.chat_id_alertas'));
     }
 
     /** @param  string  $html  HTML do Telegram (`<b>`, `<i>`, `<code>`, `<a>`), já escapado */
@@ -51,9 +54,9 @@ class AvisoNoTelegram
 
         try {
             $resposta = Http::timeout(10)->asForm()->post(
-                'https://api.telegram.org/bot'.config('services.telegram.bot_token').'/sendMessage',
+                'https://api.telegram.org/bot'.config(static::CONFIG.'.bot_token').'/sendMessage',
                 [
-                    'chat_id' => config('services.telegram.chat_id_alertas'),
+                    'chat_id' => config(static::CONFIG.'.chat_id_alertas'),
                     'text' => $html,
                     'parse_mode' => 'HTML',
                     'disable_web_page_preview' => 'true',

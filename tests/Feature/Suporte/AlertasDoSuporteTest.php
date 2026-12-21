@@ -28,7 +28,7 @@ class AlertasDoSuporteTest extends TestCase
         Cache::flush();
         // Uma segunda-feira, 10:00, dentro do horário.
         $this->agora('2026-11-09 10:00');
-        config(['services.telegram' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100']]);
+        config(['services.telegram_suporte' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100']]);
         Http::fake(function (Pedido $r) {
             $this->noTelegram[] = (string) $r['text'];
 
@@ -183,7 +183,7 @@ class AlertasDoSuporteTest extends TestCase
 
     public function test_sem_telegram_configurado_nao_quebra(): void
     {
-        config(['services.telegram' => ['bot_token' => null, 'chat_id_alertas' => null]]);
+        config(['services.telegram_suporte' => ['bot_token' => null, 'chat_id_alertas' => null]]);
         $this->conversa('Colégio Teste', '2026-11-09 08:50');
 
         $this->assertSame(1, $this->rodar());

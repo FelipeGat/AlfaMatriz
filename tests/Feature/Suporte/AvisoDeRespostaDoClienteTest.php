@@ -32,7 +32,7 @@ class AvisoDeRespostaDoClienteTest extends TestCase
         Cache::flush();
         // Domingo 22:00, fora do horário da equipe: o aviso sai mesmo assim.
         Carbon::setTestNow(Carbon::parse('2026-12-20 22:00', 'America/Sao_Paulo'));
-        config(['services.telegram' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100'],
+        config(['services.telegram_suporte' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100'],
             'services.whatsapp_suporte.phone_number_id' => 'pn1']);
         Http::fake(function (Pedido $r) {
             if (str_contains($r->url(), 'api.telegram.org')) {

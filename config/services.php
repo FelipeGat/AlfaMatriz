@@ -151,6 +151,14 @@ return [
         'chat_id_alertas' => env('TELEGRAM_CHAT_ID_ALERTAS'),
     ],
 
+    // Bot e grupo PRÓPRIOS dos avisos do suporte (T-822): as chaves acima são do
+    // vigia, que o dono quer fora do Telegram. A chave interna repete
+    // `chat_id_alertas` para o AvisoNoTelegram ler as duas do mesmo jeito.
+    'telegram_suporte' => [
+        'bot_token' => env('TELEGRAM_SUPORTE_BOT_TOKEN'),
+        'chat_id_alertas' => env('TELEGRAM_SUPORTE_CHAT_ID'),
+    ],
+
     // Google Agenda do Secretário (docs/specs/secretario-agenda): cliente OAuth
     // "Aplicativo da Web" da PRÓPRIA conta do dono. Sem os dois, a tela diz
     // que a integração não está configurada e nada mais muda.

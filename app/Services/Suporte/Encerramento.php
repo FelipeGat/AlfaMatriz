@@ -6,7 +6,6 @@ use App\Models\Notificacao;
 use App\Models\SuporteAvaliacao;
 use App\Models\SuporteConversa;
 use App\Models\User;
-use App\Services\AvisoNoTelegram;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -28,7 +27,7 @@ class Encerramento
 
     public const OBRIGADO = 'Obrigado pela avaliação! Se precisar de algo mais, estou à disposição por aqui.';
 
-    public function __construct(private CanalWhatsApp $canal, private AvisoNoTelegram $telegram) {}
+    public function __construct(private CanalWhatsApp $canal, private AvisoNoTelegramDoSuporte $telegram) {}
 
     /** Encerra e pede a nota. @param  User|null  $quem  quem encerrou (null: o Pedro) */
     public function encerrar(SuporteConversa $c, ?User $quem): ?SuporteAvaliacao

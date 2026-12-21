@@ -59,7 +59,7 @@ class PedroCobraOResponsavelTest extends TestCase
         config(['services.whatsapp_suporte' => ['phone_number_id' => '1179318548601637', 'token' => null, 'app_secret' => 'segredo-app', 'verify_token' => 'v', 'graph_version' => 'v20.0'],
             'services.suporte_gestor' => ['url' => 'https://gestor.teste', 'token' => 'segredo-integracao'],
             'services.suporte_pedro.conta' => 'felipe@teste.local', 'services.suporte_pedro.responsavel_chamados' => 'alexandre@teste.local',
-            'services.telegram' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100']]);
+            'services.telegram_suporte' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100']]);
         Http::fake(function (Pedido $r) {
             if (str_contains($r->url(), 'api.telegram.org')) {
                 // O aviso de "cliente respondeu" tem teste próprio; aqui só conta o que a passagem manda.

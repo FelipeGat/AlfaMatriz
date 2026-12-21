@@ -4,7 +4,6 @@ namespace App\Services\Suporte;
 
 use App\Http\Controllers\SuporteConversasController;
 use App\Models\SuporteConversa;
-use App\Services\AvisoNoTelegram;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -24,7 +23,7 @@ class AlertasDoSuporte
     /** Fila acima disto avisa: a 4ª conversa é a que cruza. */
     public const FILA_LIMITE = 3;
 
-    public function __construct(private AvisoNoTelegram $telegram) {}
+    public function __construct(private AvisoNoTelegramDoSuporte $telegram) {}
 
     /** @return int quantos avisos saíram */
     public function rodar(): int

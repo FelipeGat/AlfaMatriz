@@ -3,7 +3,6 @@
 namespace App\Services\Suporte;
 
 use App\Models\SuporteConversa;
-use App\Services\AvisoNoTelegram;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -20,7 +19,7 @@ class AvisoDeRespostaDoCliente
     /** Quanto do texto do cliente vai no aviso: o suficiente para decidir se abre o Matriz. */
     public const PREVIA = 140;
 
-    public function __construct(private AvisoNoTelegram $telegram) {}
+    public function __construct(private AvisoNoTelegramDoSuporte $telegram) {}
 
     /** Chamar ANTES de gravar a mensagem nova: depois, as duas datas empatam. */
     public static function ehPrimeiraDepoisDeResposta(SuporteConversa $c): bool
