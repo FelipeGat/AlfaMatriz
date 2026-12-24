@@ -46,3 +46,9 @@ Os dois últimos fazem cada ação no PHP e no Rust e comparam os bancos linha p
 (o do staging e da produção). Regra nova no PHP: acrescente o passo em `comparativo/regras.php`.
 
 `banco/estrutura.sql` sai das migrações do Laravel, por `banco/exportar-estrutura.sh`. Migração nova em tarefas: gere de novo.
+
+## No servidor
+
+`deploy/quadro/instalar.sh <115|116> <binário>` instala em `/quadro/`, dentro do endereço do sistema
+(115 é a produção; 116, o staging), e volta sozinho se o serviço não responder; `--voltar` põe o
+binário anterior. Com o serviço fora do ar, `/quadro/` leva ao quadro em PHP. Não mexe no menu.

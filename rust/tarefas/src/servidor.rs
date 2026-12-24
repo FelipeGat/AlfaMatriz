@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -122,12 +122,18 @@ impl Ligado {
 fn origem(partes: &Parts) -> Option<String> {
     let ponta = partes.extensions.get::<ConnectInfo<SocketAddr>>()?.0.ip();
     let encaminhado = partes.headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
-    if ponta.is_loopback()
-        && let Some(ip) = encaminhado.and_then(|v| v.rsplit(',').next()?.trim().parse::<std::net::IpAddr>().ok())
-    {
-        return Some(ip.to_string());
+    Some(de_fora(ponta, encaminhado).to_string())
+}
+
+/// O mais à direita que não é a própria máquina: o túnel fala com o nginx por dentro, e o nginx se
+/// acrescenta à lista. O que vem à esquerda dele quem escreve é a pessoa, e não vale.
+fn de_fora(ponta: IpAddr, encaminhado: Option<&str>) -> IpAddr {
+    if !ponta.is_loopback() {
+        return ponta;
     }
-    Some(ponta.to_string())
+    encaminhado
+        .and_then(|v| v.rsplit(',').map_while(|p| p.trim().parse::<IpAddr>().ok()).find(|ip| !ip.is_loopback()))
+        .unwrap_or(ponta)
 }
 
 fn texto_do(cabecalhos: &HeaderMap, nome: header::HeaderName) -> String {
@@ -973,4 +979,18 @@ async fn tela(uri: Uri) -> Response {
         arquivo.data,
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn o_endereco_de_quem_pede_atravessa_o_nginx() {
+        let de = |ponta: &str, lista| de_fora(ponta.parse().unwrap(), lista).to_string();
+        assert_eq!(de("127.0.0.1", Some("6.6.6.6, 200.1.2.3, 127.0.0.1")), "200.1.2.3");
+        assert_eq!(de("127.0.0.1", Some("200.1.2.3")), "200.1.2.3");
+        assert_eq!(de("127.0.0.1", Some("6.6.6.6, lixo")), "127.0.0.1");
+        assert_eq!(de("10.0.0.9", Some("6.6.6.6")), "10.0.0.9");
+    }
 }

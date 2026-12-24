@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import mysql from 'mysql2/promise';
 import { chromium } from 'playwright';
 
@@ -60,7 +60,15 @@ async function login(pessoa) {
 }
 
 // O AlfaMatriz de mentira: só para ver para onde a tela manda quem precisa entrar ou sair.
-const matriz = createServer((p, r) => r.setHeader('content-type', 'text/html').end(`<h1>matriz ${p.method} ${p.url}</h1>`)).listen(8190 + parte, '127.0.0.1');
+// Em `/quadro/` ele repassa ao programa, como o nginx faz no servidor.
+const matriz = createServer((p, r) => {
+    if (!p.url.startsWith('/quadro/')) return r.setHeader('content-type', 'text/html').end(`<h1>matriz ${p.method} ${p.url}</h1>`);
+    const ida = request({ port: 8150 + parte, host: '127.0.0.1', path: p.url.slice(7), method: p.method, headers: p.headers }, (v) => { r.writeHead(v.statusCode, v.headers); v.pipe(r); });
+    r.on('close', () => ida.destroy());
+    ida.on('error', () => r.destroy());
+    p.pipe(ida);
+}).listen(8190 + parte);
+const DENTRO = `http://localhost:${8190 + parte}/quadro/`;
 const URL_ = `http://127.0.0.1:${8150 + parte}/`;
 const servidor = spawn(programa, {
     stdio: 'inherit',
@@ -82,13 +90,13 @@ const igual = (achou, esperado, o_que) => {
 const certo = (v, o_que) => { if (!v) throw new Error(o_que); };
 const erros = [];
 const abertos = [];
-async function como(pessoa, { onde = '', viewport = COMPUTADOR, claro = false, aviso = false, relogio = false, quem = navegador } = {}) {
+async function como(pessoa, { onde = '', viewport = COMPUTADOR, claro = false, aviso = false, relogio = false, quem = navegador, base = URL_ } = {}) {
     // O aviso de entrada fica para o teste dele: nos outros, taparia o quadro.
     if (!aviso) await sql("UPDATE users SET espera_silenciada_ate=NOW()+INTERVAL 1 DAY WHERE id=?", [pessoa]);
     const s = await login(pessoa);
     const contexto = await quem.newContext({ viewport, hasTouch: viewport === CELULAR, permissions: ['clipboard-read', 'clipboard-write'] });
     abertos.push(contexto);
-    await contexto.addCookies([{ name: COOKIE, value: s.cookie, url: URL_ }]);
+    await contexto.addCookies([{ name: COOKIE, value: s.cookie, url: new URL('/', base).href }]);
     await contexto.addInitScript((c) => localStorage.setItem('alfamatriz:tema', c ? 'claro' : 'escuro'), claro);
     contexto.setDefaultTimeout(8_000);
     const p = await contexto.newPage();
@@ -98,7 +106,7 @@ async function como(pessoa, { onde = '', viewport = COMPUTADOR, claro = false, a
     // Recusa do servidor é resposta esperada; o resto do que cai no console é defeito.
     p.on('console', (m) => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && erros.push(m.text()));
     p.on('response', async (r) => (r.status() >= 500 || (r.status() >= 400 && r.status() !== 401 && r.request().method() === 'GET')) && erros.push(`${r.status()} ${r.url()} ${(await r.text().catch(() => '')).slice(0, 200)}`));
-    await p.goto(URL_ + onde);
+    await p.goto(base + onde);
     await p.getByRole('navigation', { name: 'Tarefas' }).waitFor();
     p.foto = (nome) => p.screenshot({ path: `${prints}/p-${nome}.png` });
     p.card = (id) => p.locator(`[data-quadro] article[data-tarefa="${id}"]`);
@@ -598,6 +606,26 @@ const testes = {
         // Sair em outra aba derruba esta também.
         await sql('DELETE FROM sessions WHERE id=?', [b.sessao]);
         await b.getByText('matriz GET /login').waitFor({ timeout: 90_000 });
+    },
+    async 'dentro do sistema, em /quadro/, tudo fica no mesmo endereço'() {
+        const id = await nasceu('Dentro do sistema', { status: 'em_desenvolvimento', responsavel_id: 1 });
+        const p = await como(1, { base: DENTRO });
+        await p.card(id).waitFor();
+        await sql('UPDATE tarefas SET titulo=?, updated_at=NOW() WHERE id=?', ['Mudou ao vivo', id]);
+        await p.card(id).getByText('Mudou ao vivo').waitFor();
+        await p.abrir(id);
+        await p.painel.getByLabel('Anexar arquivo').setInputFiles(`${prints}/print.png`);
+        await chega('o anexo gravou', () => um('SELECT COUNT(*) FROM tarefa_anexos WHERE tarefa_id=?', [id]), 1);
+        await p.keyboard.press('Escape');
+        await p.getByPlaceholder(/^Buscar/).fill('ao vivo');
+        await p.waitForURL(/\/quadro\/\?busca=/);
+        await p.reload(); await p.card(id).waitFor();
+        const de = (l) => l.map((a) => new URL(a.href).origin);
+        igual([...new Set(await p.locator('aside a').evaluateAll(de))], [new URL(DENTRO).origin], 'o menu não troca de endereço');
+        await sql('DELETE FROM sessions WHERE id=?', [p.sessao]);
+        await p.reload();
+        await p.getByText('matriz GET /login').waitFor();
+        igual(p.url(), new URL('/login', DENTRO).href, 'o login é o do endereço de entrada');
     },
     async 'parado demais: avisa e sai'() {
         const p = await como(3, { relogio: true });

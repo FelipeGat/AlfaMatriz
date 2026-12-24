@@ -1,5 +1,5 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { irParaOLogin, ligacao, pedir } from './api';
+import { daCasa, irParaOLogin, ligacao, pedir } from './api';
 import type { Completo, Etapa, EtapaNaTela, Eu, Menu, Mudanca, Ordem, Pessoa, Sino, Sistema, Tarefa, Tipo } from './tipos';
 
 const NINGUEM: Eu = { id: 0, nome: '', email: '', incluir: false, editar: false, excluir: false, triar: false, admin: false, exibicao: false };
@@ -132,7 +132,7 @@ class Quadro {
         this.ordem = q.ordem;
         this.hoje = q.hoje;
         this.eu = q.eu;
-        this.casa = ligacao.casa = q.casa;
+        this.casa = ligacao.casa = daCasa(q.casa);
         this.menu = q.menu;
         this.minutos = q.minutos;
         ligacao.token = q.token;

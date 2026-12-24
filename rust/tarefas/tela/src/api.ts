@@ -12,8 +12,14 @@ export class Recusa extends Error {}
 
 const nunca = new Promise<never>(() => {});
 
+/**
+ * Dentro do sistema (`/quadro/`) os links ficam no endereço por onde a pessoa entrou: ele atende
+ * pela internet e pela rede interna, e o login de um não vale no outro.
+ */
+export const daCasa = (url: string) => (location.pathname === '/' ? url : url.replace(/^https?:\/\/[^/]+/, ''));
+
 export function irParaOLogin(endereco?: string) {
-    location.assign(endereco || `${ligacao.casa}/login`);
+    location.assign(daCasa(endereco || `${ligacao.casa}/login`));
 }
 
 /** Sair é do AlfaMatriz: o login é o dele. */

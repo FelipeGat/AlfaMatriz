@@ -1,0 +1,25 @@
+# O quadro de tarefas em Rust. Instalado por deploy/quadro/instalar.sh.
+[Unit]
+Description=Quadro de tarefas do AlfaMatriz (Rust)
+After=network.target mariadb.service
+# Banco lento na subida do servidor não pode deixar o quadro parado: tenta até conseguir.
+StartLimitIntervalSec=0
+
+[Service]
+# O mesmo .env do sistema: senha trocada lá vale aqui.
+EnvironmentFile=/var/www/alfamatriz/compartilhado/.env
+Environment=QUADRO_PORTA=8140 QUADRO_ENDERECO=127.0.0.1
+ExecStart=/opt/tarefas-rust/tarefas
+User=www-data
+Group=www-data
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/www/alfamatriz/compartilhado/anexos
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
