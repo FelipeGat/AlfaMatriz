@@ -7,8 +7,9 @@
     import { movimento } from './movimento.svelte';
     import PainelDoMotivo from './PainelDoMotivo.svelte';
     import { quadro } from './quadro.svelte';
+    import { conversas } from './salas.svelte';
     import { concluirCabe, destinos, motivoParaNaoMover, pedeVeredito, podeValidar } from './regras';
-    import { data, dataEHora, diaEMes, diaIso, duracao, nomeCurto, PRIORIDADES } from './texto';
+    import { data, dataEHora, diaEMes, diaIso, duracao, nomeCurto, primeiroNome, PRIORIDADES } from './texto';
     import { ui } from './ui.svelte';
     import type { EtapaNaTela, Tarefa } from './tipos';
 
@@ -54,6 +55,8 @@
     let escrevendo = $state<'resposta' | 'reprovacao' | null>(null);
     let texto = $state('');
     let enviando = $state(false);
+    let previa = $derived(conversas.previas[t.id]);
+    let novas = $derived(conversas.novas.get(t.id) ?? 0);
 
     function escrever(o: 'resposta' | 'reprovacao' | null) {
         escrevendo = o;
@@ -68,10 +71,11 @@
     const focar = (el: HTMLElement) => el.focus();
 
     let inicio = { x: 0, y: 0 };
-    function clicar(e: MouseEvent) {
+    function clicar(e: MouseEvent, parte: 'tarefa' | 'conversa' = 'tarefa') {
         // Selecionar texto e soltar um arrasto também acabam em clique.
-        if (arrasto.acabouDeSoltar || Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) >= 4) return;
-        ui.abrir(t.id);
+        // Pelo teclado (`detail` zero) não há ponteiro para comparar.
+        if (arrasto.acabouDeSoltar || (e.detail && Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) >= 4)) return;
+        ui.abrir(t.id, parte);
     }
     const parar = (e: Event) => e.stopPropagation();
     const pequeno = 'h-[26px] max-md:h-11 rounded-tile border text-[11.5px] font-semibold transition disabled:opacity-50';
@@ -117,7 +121,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<article data-tarefa={t.id} onclick={clicar} onpointerdown={(e) => (inicio = { x: e.clientX, y: e.clientY })} title={mexe ? motivoParaNaoMover(t) : null} data-acabou-de-mudar={quadro.mudaram.has(t.id) ? '' : null}
+<article data-tarefa={t.id} onclick={(e) => clicar(e)} onpointerdown={(e) => (inicio = { x: e.clientX, y: e.clientY })} title={mexe ? motivoParaNaoMover(t) : null} data-acabou-de-mudar={quadro.mudaram.has(t.id) ? '' : null}
          class="rounded-[5px] p-[10px] cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand bg-card-quadro shadow-card {grave ? 'border-2' : 'border'}
                 {t.prioridade === 'nao_definida' ? 'border-dashed' : ''} {ui.selecionado === t.id ? 'ring-1 ring-brand' : ''}"
          style="border-color: {borda}{t.prioridade === 'critica' ? '; background-image: linear-gradient(var(--crit-tint), var(--crit-tint))' : ''}">
@@ -252,6 +256,15 @@
                         class="{pequeno} shrink-0 px-2.5 hover:bg-chip" style="border-color: var(--retorno-line); color: rgb(var(--retorno))">Reprovar</button>
             </div>
         {/if}
+    {/if}
+
+    <!-- A pergunta em aberto já mostra o texto dela logo acima. -->
+    {#if previa && !t.pergunta}
+        <button type="button" data-card-detalhe data-card-previa onclick={(e) => { parar(e); clicar(e, 'conversa'); }} title="Abrir a conversa"
+                class="block mt-[7px] w-full max-md:min-h-11 text-left text-[11.5px] leading-[1.4] hover:text-ink transition {novas ? 'text-ink' : 'text-ink-mute'}">
+            <span class="line-clamp-2 break-words"><span class="font-semibold">{previa.autor === quadro.eu.id ? 'Você' : primeiroNome(quadro.nome(previa.autor) ?? 'Alguém')}:</span> {previa.texto}</span>
+            {#if novas}<span class="tabular font-semibold text-brand-text">{novas} {novas === 1 ? 'nova' : 'novas'}</span>{/if}
+        </button>
     {/if}
 
     <div data-card-rodape class="mt-[9px] pt-[9px] border-t border-rule flex items-center gap-[7px]">

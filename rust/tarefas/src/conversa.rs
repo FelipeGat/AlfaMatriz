@@ -108,9 +108,20 @@ pub struct NaLista {
     pub em: Instante,
 }
 
+/// A última mensagem, como aparece no card.
+#[derive(Debug, Serialize)]
+pub struct Previa {
+    pub autor: Option<Id>,
+    pub texto: String,
+    pub em: Instante,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Lista {
     pub conversas: Vec<NaLista>,
+    /// De toda tarefa em curso cuja conversa a pessoa pode ler, e não só daquelas em que ela está.
+    /// Vem por aqui, e não no quadro, porque o quadro é o mesmo para todo mundo.
+    pub previas: HashMap<Id, Previa>,
     pub som: bool,
 }
 
@@ -186,6 +197,38 @@ async fn estou_aqui(c: &mut MySqlConnection, eu: Id) -> sqlx::Result<()> {
     Ok(())
 }
 
+fn em_uma_linha(corpo: &str, limite: usize) -> String {
+    registro::encurtar(&corpo.split_whitespace().collect::<Vec<_>>().join(" "), limite)
+}
+
+/// A mesma porta de `acesso`, para o quadro inteiro de uma vez.
+async fn previas(c: &mut MySqlConnection, quem: &Quem) -> sqlx::Result<HashMap<Id, Previa>> {
+    let linhas = sqlx::query(concat!(
+        "SELECT t.id, u.autor_id, LEFT(u.corpo, 400) AS corpo, u.created_at
+           FROM tarefas t
+           JOIN tarefa_comentarios u ON u.id = (SELECT MAX(x.id) FROM tarefa_comentarios x WHERE x.tarefa_id = t.id)
+          WHERE t.deleted_at IS NULL AND t.status NOT IN ('concluida','cancelada')
+            AND (? OR EXISTS (SELECT 1 FROM tarefa_comentarios c WHERE c.tarefa_id = t.id AND c.autor_id = ?) OR (",
+        participa!(),
+        "))"
+    ))
+    .bind(quem.triar)
+    .bind(quem.id)
+    .bind(quem.id).bind(quem.id).bind(quem.id).bind(quem.id).bind(quem.id).bind(quem.id)
+    .fetch_all(c)
+    .await?;
+    linhas
+        .iter()
+        .map(|l| {
+            Ok((l.try_get("id")?, Previa {
+                autor: l.try_get("autor_id")?,
+                texto: em_uma_linha(&l.try_get::<String, _>("corpo")?, 140),
+                em: quando(l, "created_at")?.unwrap_or_default(),
+            }))
+        })
+        .collect()
+}
+
 impl Banco {
     /// As conversas da pessoa. Pedir a lista também diz aos outros que as mensagens chegaram.
     pub async fn conversas(&self, quem: &Quem) -> sqlx::Result<Lista> {
@@ -230,7 +273,7 @@ impl Banco {
                 novas,
                 pergunta_para_voce: l.try_get::<i64, _>("para_mim")? != 0,
                 autor: l.try_get("autor_id")?,
-                previa: registro::encurtar(&corpo.split_whitespace().collect::<Vec<_>>().join(" "), 80),
+                previa: em_uma_linha(&corpo, 140),
                 em: quando(l, "created_at")?.unwrap_or_default(),
             });
         }
@@ -238,7 +281,8 @@ impl Banco {
             .bind(quem.id)
             .fetch_one(&mut *c)
             .await?;
-        Ok(Lista { conversas, som })
+        let previas = previas(&mut c, quem).await?;
+        Ok(Lista { conversas, previas, som })
     }
 
     pub async fn marcar_tudo_lido(&self, eu: Id) -> sqlx::Result<()> {

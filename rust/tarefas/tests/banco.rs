@@ -35,7 +35,7 @@ async fn preparar(nome: &str) -> Option<Banco> {
     }
     c.execute(sqlx::raw_sql(estrutura)).await.unwrap();
     c.execute(sqlx::raw_sql(
-        "INSERT INTO users (id,name,email,password) VALUES (1,'Ana','a@x','x'),(2,'Bia','b@x','x');
+        "INSERT INTO users (id,name,email,password) VALUES (1,'Ana','a@x','x'),(2,'Bia','b@x','x'),(3,'Caio','c@x','x');
          INSERT INTO sistemas (id,nome,slug) VALUES (7,'AlfaGym','alfagym');
          INSERT INTO tarefas (id,titulo,tipo,prioridade,status,criado_por_id,responsavel_id,sistema_id,created_at,updated_at,
                               retorno_de,pergunta_em,pergunta_para_id,rodadas,tarefa_pai_id,deleted_at,arquivada_em,versao_producao) VALUES
@@ -100,6 +100,14 @@ async fn le_do_banco_o_mesmo_que_a_tela_do_php_mostra() {
     let estranho = Quem { id: 99, ler: true, ..Quem::default() };
     let d = banco.detalhe(1, &estranho).await.unwrap().unwrap();
     assert!(!d.conversa && d.comentarios.is_empty());
+    // O card segue a mesma porta: a prévia é a última mensagem, e só de quem pode ler.
+    let previas = banco.conversas(&ana).await.unwrap().previas;
+    assert_eq!((previas.len(), previas[&1].autor, previas[&1].texto.as_str()), (1, Some(1), "palavra-rara"));
+    let mut caio = Quem { id: 3, ler: true, ..Quem::default() };
+    assert!(banco.conversas(&caio).await.unwrap().previas.is_empty(), "quem está de fora não vê a prévia");
+    caio.triar = true;
+    let lista = banco.conversas(&caio).await.unwrap();
+    assert!(lista.conversas.is_empty() && lista.previas.contains_key(&1), "a triagem lê sem entrar na lista");
 
     assert_eq!(banco.buscar("palavra-rara", &Recorte::Quadro).await.unwrap(), [1]);
     assert_eq!(banco.buscar("segunda passagem", &Recorte::Quadro).await.unwrap(), [1]);

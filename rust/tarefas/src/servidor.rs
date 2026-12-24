@@ -814,7 +814,7 @@ async fn marca(State(e): State<Estado>, _l: Ligado, Path(slug): Path<String>) ->
 // ---- conversas ------------------------------------------------------------------------------
 
 async fn conversas(State(e): State<Estado>, l: Ligado) -> Resposta {
-    let Fonte::Banco { banco, .. } = &e.fonte else { return Ok(Json(json!({ "conversas": [], "som": false }))) };
+    let Fonte::Banco { banco, .. } = &e.fonte else { return Ok(Json(json!({ "conversas": [], "previas": {}, "som": false }))) };
     Ok(Json(json!(banco.conversas(l.quem()).await?)))
 }
 

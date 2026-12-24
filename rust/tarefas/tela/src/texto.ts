@@ -53,6 +53,7 @@ export function nomeCurto(nome: string): string {
     const partes = nome.trim().split(/\s+/);
     return partes.length > 1 ? `${partes[0]} ${partes.at(-1)}` : nome;
 }
+export const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0]!;
 export const iniciais = (nome: string) =>
     nome.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('');
 

@@ -190,6 +190,8 @@ export interface NaLista {
     previa: string;
     em: number;
 }
+/** A última mensagem de uma tarefa, para o card. */
+export interface Previa { autor: number | null; texto: string; em: number }
 export interface Mensagem extends Comentario { nova: boolean; tique: 'enviada' | 'entregue' | 'lida' | null }
 export interface SalaDeConversa {
     tarefa: number;

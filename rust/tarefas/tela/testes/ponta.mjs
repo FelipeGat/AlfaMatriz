@@ -82,11 +82,11 @@ const igual = (achou, esperado, o_que) => {
 const certo = (v, o_que) => { if (!v) throw new Error(o_que); };
 const erros = [];
 const abertos = [];
-async function como(pessoa, { onde = '', viewport = COMPUTADOR, claro = false, aviso = false, relogio = false } = {}) {
+async function como(pessoa, { onde = '', viewport = COMPUTADOR, claro = false, aviso = false, relogio = false, quem = navegador } = {}) {
     // O aviso de entrada fica para o teste dele: nos outros, taparia o quadro.
     if (!aviso) await sql("UPDATE users SET espera_silenciada_ate=NOW()+INTERVAL 1 DAY WHERE id=?", [pessoa]);
     const s = await login(pessoa);
-    const contexto = await navegador.newContext({ viewport, hasTouch: viewport === CELULAR, permissions: ['clipboard-read', 'clipboard-write'] });
+    const contexto = await quem.newContext({ viewport, hasTouch: viewport === CELULAR, permissions: ['clipboard-read', 'clipboard-write'] });
     abertos.push(contexto);
     await contexto.addCookies([{ name: COOKIE, value: s.cookie, url: URL_ }]);
     await contexto.addInitScript((c) => localStorage.setItem('alfamatriz:tema', c ? 'claro' : 'escuro'), claro);
@@ -377,6 +377,40 @@ const testes = {
         await bia.foto('12-conversas');
         await bia.locator(`[data-conversa="${id}"]`).click();
         await bia.getByText('Pode, depois das 18h').waitFor();
+    },
+    async 'prévia da conversa no card, e da conversa para a tarefa'() {
+        const id = await nasceu('Prévia no card', { status: 'em_desenvolvimento', responsavel_id: 2 });
+        const ana = await como(1);
+        const bia = await como(2);
+        const previa = bia.card(id).locator('[data-card-previa]');
+        igual(await previa.count(), 0, 'sem mensagem, sem prévia');
+        await sql('INSERT INTO tarefa_comentarios (tarefa_id,autor_id,corpo,created_at,updated_at) VALUES (?,1,?,NOW(),NOW())', [id, 'Subi a correção.\nPode olhar? ' + 'x'.repeat(200)]);
+        await previa.getByText('Subi a correção. Pode olhar?').waitFor();
+        certo(/^Ana: .*\.\.\.\s*1 nova$/s.test((await previa.innerText()).trim()), `quem, corte e nova: ${await previa.innerText()}`);
+        certo((await ana.card(id).locator('[data-card-previa]').innerText()).startsWith('Você: Subi'), 'para quem escreveu é Você');
+        await bia.foto('50-previa-no-card');
+        await previa.click();
+        await bia.painel.getByLabel('Mensagem', { exact: true }).waitFor();
+        await bia.painel.getByRole('button', { name: 'Fechar' }).first().click();
+        await bia.painel.waitFor({ state: 'detached' });
+        await chega('lida, a marca some', () => previa.getByText('1 nova').count(), 0);
+        await previa.focus(); await bia.keyboard.press('Enter');
+        await bia.painel.getByLabel('Mensagem', { exact: true }).waitFor();
+        await bia.painel.getByRole('button', { name: 'Fechar' }).first().click();
+        await bia.painel.waitFor({ state: 'detached' });
+
+        await bia.getByRole('button', { name: 'Abrir as conversas das tarefas' }).click();
+        await bia.foto('51-previa-na-lista');
+        await bia.locator(`[data-conversa="${id}"]`).click();
+        await bia.getByRole('region', { name: 'Conversas das tarefas' }).getByRole('heading', { name: 'Prévia no card' }).click();
+        await bia.painel.getByText(`#${id}`, { exact: true }).first().waitFor();
+        igual(await bia.painel.getByLabel('Mensagem', { exact: true }).count(), 0, 'abre na tarefa, e não na conversa');
+        igual(await bia.getByRole('region', { name: 'Conversas das tarefas' }).count(), 0, 'a conversa sai da frente');
+        // A pergunta em aberto já mostra o texto dela: a prévia não repete.
+        await bia.keyboard.press('Escape');
+        await sql('UPDATE tarefas SET pergunta_em=NOW(), pergunta_de_id=1, pergunta_para_id=2, rodadas=1, updated_at=NOW() WHERE id=?', [id]);
+        await bia.card(id).getByText('Aguardando resposta').waitFor();
+        igual(await previa.count(), 0, 'com pergunta em aberto, sem prévia repetida');
     },
     async 'o que ficou escrito na conversa não se perde'() {
         const id = await nasceu('Rascunho guardado', { responsavel_id: 1 });
@@ -723,6 +757,20 @@ const testes = {
         await p.goto(`${URL_}?raias=responsavel&busca=celular`);
         await p.locator('[data-tabela-raias]').waitFor();
         await cabe('lista de raias'); await p.foto('28-celular-raias');
+    },
+    // Sem isto o navegador de teste esconde a barra de rolagem, que no computador toma espaço da janela.
+    async 'janela estreita com barra de rolagem não corta o painel'() {
+        const id = await nasceu('Na janela estreita', { status: 'em_desenvolvimento', responsavel_id: 1 });
+        const quem = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+        try {
+            const p = await como(1, { quem, viewport: { width: 420, height: 844 } });
+            await p.getByRole('button', { name: /^Em andamento \d/ }).click();
+            await p.addStyleTag({ content: 'html { overflow-y: scroll !important }' });
+            certo(await p.evaluate(() => document.documentElement.clientWidth < innerWidth), 'a barra de rolagem toma espaço');
+            await p.abrir(id);
+            igual((await p.painel.boundingBox()).x, 0, 'o painel começa na beira da janela');
+            await p.context().close();
+        } finally { await quem.close(); }
     },
 };
 

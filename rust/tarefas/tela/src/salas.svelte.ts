@@ -1,10 +1,13 @@
 import { pedir } from './api';
 import { quadro } from './quadro.svelte';
-import type { NaLista } from './tipos';
+import type { NaLista, Previa } from './tipos';
 
 /** As conversas da pessoa, para o botão do canto e o som. */
 class Conversas {
     lista = $state.raw<NaLista[]>([]);
+    /** A última mensagem de cada tarefa que a pessoa pode ler. */
+    previas = $state.raw<Record<number, Previa>>({});
+    novas = $derived(new Map(this.lista.map((c) => [c.tarefa, c.novas])));
     som = $state(true);
     /** A conversa na tela agora: ela não toca, porque a pessoa já está vendo. */
     aberta: number | null = null;
@@ -16,12 +19,13 @@ class Conversas {
     async bater() {
         if (quadro.demo) return;
         try {
-            const { conversas, som } = await pedir<{ conversas: NaLista[]; som: boolean }>('GET', 'api/conversas');
+            const { conversas, previas, som } = await pedir<{ conversas: NaLista[]; previas: Record<number, Previa>; som: boolean }>('GET', 'api/conversas');
             this.som = som;
             // A primeira leitura só aprende o que já existe: não é aviso.
             const chegou = this.#vistas && conversas.some((c) => c.tarefa !== this.aberta && c.novas > (this.#vistas!.get(c.tarefa) ?? 0));
             this.#vistas = new Map(conversas.map((c) => [c.tarefa, c.novas]));
             this.lista = conversas;
+            this.previas = previas;
             if (chegou && som) this.tocar();
         } catch {
             // Sem rede, fica o que já estava; a próxima batida tenta de novo.
