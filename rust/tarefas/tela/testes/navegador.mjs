@@ -1,0 +1,228 @@
+// A tela inteira num navegador de verdade, contra o programa compilado e os dados fictícios.
+// Uso: node navegador.mjs <programa> <pasta dos prints>
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright';
+
+const [programa, prints] = process.argv.slice(2);
+mkdirSync(prints, { recursive: true });
+
+const subir = async (porta, env = {}) => {
+    const p = spawn(programa, { env: { ...process.env, QUADRO_DEMO: '1', QUADRO_PORTA: String(porta), ...env }, stdio: 'inherit' });
+    for (let i = 0; i < 50; i++) {
+        try {
+            if ((await fetch(`http://127.0.0.1:${porta}/saude`)).ok) return p;
+        } catch { /* ainda subindo */ }
+        await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error('o programa não subiu');
+};
+
+const servidores = [await subir(8140), await subir(8141, { QUADRO_PIOR_CASO: '1' }), await subir(8142)];
+const navegador = await chromium.launch();
+const NORMAL = 'http://127.0.0.1:8140/';
+const PIOR = 'http://127.0.0.1:8141/';
+const COMPUTADOR = { width: 1440, height: 900 };
+const CELULAR = { width: 390, height: 844 };
+
+const igual = (achou, esperado, o_que) => {
+    if (JSON.stringify(achou) !== JSON.stringify(esperado)) throw new Error(`${o_que}: esperava ${JSON.stringify(esperado)}, veio ${JSON.stringify(achou)}`);
+};
+const certo = (v, o_que) => { if (!v) throw new Error(o_que); };
+
+async function pagina(url, { viewport = COMPUTADOR, claro = false, ...resto } = {}) {
+    const contexto = await navegador.newContext({ viewport, hasTouch: viewport === CELULAR, ...resto });
+    await contexto.addInitScript((c) => localStorage.setItem('alfamatriz:tema', c ? 'claro' : 'escuro'), claro);
+    contexto.setDefaultTimeout(12_000);
+    const p = await contexto.newPage();
+    p.erros = [];
+    p.on('pageerror', (e) => p.erros.push(e.message));
+    p.on('console', (m) => m.type() === 'error' && p.erros.push(m.text()));
+    await p.goto(url);
+    await p.locator('article').first().waitFor({ state: 'attached' });
+    p.foto = (nome) => p.screenshot({ path: `${prints}/${nome}.png` });
+    p.semVazar = async (onde) => {
+        const sobra = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        certo(sobra <= 0, `${onde}: a página passa ${sobra}px da largura`);
+    };
+    return p;
+}
+
+const testes = {
+    async 'abre com as 6 colunas e os totais do servidor'() {
+        const p = await pagina(NORMAL);
+        const q = await (await fetch(NORMAL + 'api/quadro')).json();
+        igual(await p.locator('section[data-status]').evaluateAll((l) => l.map((e) => e.dataset.status)), q.etapas.filter((e) => !e.encerrada).map((e) => e.chave), 'colunas');
+        await p.getByText('123 em curso').waitFor();
+        await p.foto('01-computador-escuro');
+        const backlog = p.locator('section[data-status=backlog]');
+        igual(await backlog.locator('article').count(), 20, 'cards do Backlog');
+        await backlog.getByRole('button', { name: 'Ver as outras 50' }).click();
+        igual(await backlog.locator('article').count(), 70, 'Backlog inteiro');
+        await p.semVazar('computador');
+        igual(p.erros, [], 'erros');
+    },
+    async 'tema claro, cards compactos e coluna recolhida ficam guardados'() {
+        const p = await pagina(NORMAL, { claro: true });
+        await p.foto('02-computador-claro');
+        await p.getByRole('button', { name: 'Cards compactos' }).click();
+        await p.getByRole('button', { name: 'Recolher Backlog' }).click();
+        await p.foto('03-compacto-e-recolhida');
+        await p.reload();
+        await p.getByRole('button', { name: 'Expandir Backlog' }).waitFor();
+        igual(await p.getByRole('button', { name: 'Cards compactos' }).getAttribute('aria-pressed'), 'true', 'compacto');
+        igual(p.erros, [], 'erros');
+    },
+    async 'filtros recortam, vão para o endereço e sobrevivem ao F5'() {
+        const p = await pagina(NORMAL);
+        await p.keyboard.press('/');
+        await p.keyboard.type('avisar o suporte');
+        await p.waitForFunction(() => document.querySelectorAll('article').length > 0 && location.search.includes('busca='));
+        await p.getByText(/^\d+ de 123 em curso$/).waitFor();
+        await p.getByRole('button', { name: 'Limpar' }).click();
+        await p.getByRole('button', { name: 'Filtros' }).click();
+        await p.getByLabel('Sistema', { exact: true }).selectOption({ label: 'AlfaGym' });
+        await p.getByRole('button', { name: 'Todas as prioridades' }).click();
+        await p.getByLabel('Alta', { exact: true }).check();
+        await p.getByLabel('Média', { exact: true }).check();
+        await p.foto('04-filtros');
+        await p.keyboard.press('Escape');
+        const q = await (await fetch(NORMAL + 'api/quadro')).json();
+        const gym = q.sistemas.find((s) => s.nome === 'AlfaGym').id;
+        const total = q.tarefas.filter((t) => t.sistema === gym && ['alta', 'media'].includes(t.prioridade)).length;
+        await p.getByText(`${total} de 123 em curso`).waitFor();
+        await p.reload();
+        await p.getByText(`${total} de 123 em curso`).waitFor();
+        await p.goto(NORMAL + '?busca=zzzz');
+        await p.getByText('Nada no recorte').first().waitFor({ state: 'attached' });
+        await p.foto('05-nada-no-recorte');
+        igual(p.erros, [], 'erros');
+    },
+    async 'chip de situação liga e desliga'() {
+        const p = await pagina(NORMAL);
+        const chip = p.getByRole('button', { name: /^\d+ travadas$/ });
+        const n = Number.parseInt(await chip.innerText());
+        await chip.click();
+        await p.getByText(`${n} de 123 em curso`).waitFor();
+        await chip.click();
+        await p.getByText('123 em curso', { exact: true }).waitFor();
+        igual(p.erros, [], 'erros');
+    },
+    async 'raias por responsável e por sistema'() {
+        const p = await pagina(NORMAL);
+        await p.getByRole('button', { name: 'Responsável', exact: true }).click();
+        await p.getByRole('heading', { name: 'Sem responsável' }).waitFor({ state: 'attached' });
+        await p.foto('06-raias');
+        igual(await p.locator('article').count(), 123, 'cards somando as raias');
+        igual(await p.getByText('Fila de triagem vazia').count(), 0, 'avisos de coluna vazia dentro das raias');
+        await p.locator('[data-quadro]').evaluate((e) => e.scrollTo(0, 500));
+        await p.foto('07-raias-roladas');
+        await p.getByRole('button', { name: 'ver só estas' }).first().click();
+        await p.getByText(/^\d+ de 123 em curso$/).waitFor();
+        await p.goto(NORMAL + '?raias=sistema');
+        await p.getByRole('heading', { name: 'AlfaMatriz' }).waitFor({ state: 'attached' });
+        igual(p.erros, [], 'erros');
+    },
+    async 'detalhe abre pelo card e pelo teclado, e fecha com Esc'() {
+        const p = await pagina(NORMAL);
+        const card = p.locator('section[data-status=em_desenvolvimento] article').first();
+        const id = await card.getAttribute('data-tarefa');
+        await card.click();
+        const caixa = p.getByRole('dialog');
+        await caixa.getByRole('heading', { name: 'Histórico' }).waitFor();
+        await caixa.getByText(`#${id}`, { exact: true }).first().waitFor();
+        await p.foto('08-detalhe');
+        await p.keyboard.press('Escape');
+        await caixa.waitFor({ state: 'detached' });
+        await card.locator('[data-card-titulo] [role=button]').focus();
+        await p.keyboard.press('Enter');
+        await caixa.waitFor();
+        igual(p.erros, [], 'erros');
+    },
+    async 'o que muda numa janela aparece na outra sem recarregar'() {
+        const url = 'http://127.0.0.1:8142/';
+        const a = await pagina(url);
+        const b = await pagina(url);
+        const retrato = (p) => p.evaluate(() => [...document.querySelectorAll('section[data-status]')].map((c) => [c.dataset.status, [...c.querySelectorAll('article')].map((x) => x.dataset.tarefa)]));
+        let mudou = 0;
+        for (let i = 0; i < 12; i++) {
+            const antes = JSON.stringify(await b.evaluate(() => document.querySelector('main').innerText));
+            await a.getByRole('button', { name: 'Simular alguém mexendo' }).click();
+            await b.waitForTimeout(700);
+            if (JSON.stringify(await b.evaluate(() => document.querySelector('main').innerText)) !== antes) mudou++;
+            if (i === 0) await b.foto('09-ao-vivo-na-outra-janela');
+            igual(await retrato(b), await retrato(a), `janelas iguais na rodada ${i}`);
+        }
+        certo(mudou >= 8, `só ${mudou} de 12 mudanças apareceram na outra janela`);
+        igual([...a.erros, ...b.erros], [], 'erros');
+    },
+    async 'servidor cai, a tela avisa e se acerta sozinha quando ele volta'() {
+        const p = await (async () => { servidores.push(await subir(8143)); return pagina('http://127.0.0.1:8143/'); })();
+        servidores.at(-1).kill('SIGKILL');
+        await p.getByText('Sem conexão. Religando…').waitFor();
+        await p.foto('10-sem-conexao');
+        servidores.push(await subir(8143));
+        await p.getByText('Sem conexão. Religando…').waitFor({ state: 'detached', timeout: 20_000 });
+    },
+    async 'carregando e erro, com tentar de novo'() {
+        const contexto = await navegador.newContext({ viewport: COMPUTADOR });
+        const p = await contexto.newPage();
+        let modo = 'preso';
+        const presos = [];
+        await p.route('**/api/quadro', (r) => (modo === 'preso' ? presos.push(r) : modo === 'erro' ? r.fulfill({ status: 503 }) : r.continue()));
+        await p.goto(NORMAL, { waitUntil: 'commit' });
+        await p.getByText('Carregando o quadro…').waitFor();
+        await p.screenshot({ path: `${prints}/11-carregando.png` });
+        modo = 'erro';
+        for (const r of presos) await r.fulfill({ status: 503 });
+        await p.getByText('Não consegui carregar o quadro.').waitFor();
+        await p.screenshot({ path: `${prints}/12-erro.png` });
+        modo = 'normal';
+        await p.getByRole('button', { name: 'Tentar de novo' }).click();
+        await p.locator('article').first().waitFor();
+    },
+    async 'celular: uma etapa por vez, sem vazar'() {
+        const p = await pagina(NORMAL, { viewport: CELULAR });
+        await p.foto('13-celular-escuro');
+        await p.semVazar('celular');
+        igual(await p.locator('section[data-status]:visible').count(), 1, 'colunas à vista');
+        await p.goto(NORMAL + '?busca=zzzz');
+        await p.getByText('Nada no recorte').locator('visible=true').waitFor();
+        certo((await p.locator('section[data-status]:visible').boundingBox()).width > 300, 'coluna vazia virou uma tira no celular');
+        await p.goto(NORMAL);
+        await p.getByRole('button', { name: /^Em revisão/ }).click();
+        await p.locator('section[data-status=em_revisao]').waitFor();
+        await p.locator('section[data-status=em_revisao] article').first().click();
+        await p.getByRole('dialog').getByRole('heading', { name: 'Histórico' }).waitFor();
+        await p.foto('14-celular-detalhe');
+        igual(p.erros, [], 'erros');
+    },
+    async 'pior caso no computador e no celular'() {
+        for (const [nome, viewport, claro] of [['15-pior-computador', COMPUTADOR, false], ['16-pior-celular', CELULAR, true]]) {
+            const p = await pagina(PIOR, { viewport, claro });
+            await p.foto(nome);
+            await p.semVazar(nome);
+            const vazam = await p.locator('article:visible').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.dataset.tarefa));
+            igual(vazam, [], `${nome}: cards com conteúdo para fora`);
+            const titulos = await p.locator('[data-card-titulo]:visible').evaluateAll((l) => Math.max(...l.map((e) => e.clientHeight)));
+            certo(titulos <= 58, `${nome}: título com ${titulos}px, mais de três linhas`);
+            await p.locator('article:visible [data-card-titulo]').first().click({ position: { x: 5, y: 5 } });
+            await p.getByRole('dialog').getByRole('heading', { name: 'Histórico' }).waitFor();
+            await p.foto(`${nome}-detalhe`);
+            igual(p.erros, [], 'erros');
+        }
+    },
+};
+
+const resultados = await Promise.all(Object.entries(testes).map(async ([nome, teste]) => {
+    try {
+        await teste();
+        return `passou  ${nome}`;
+    } catch (e) {
+        process.exitCode = 1;
+        return `FALHOU  ${nome}\n        ${e.message.split('\n').slice(0, 12).join('\n        ')}`;
+    }
+}));
+console.log(resultados.join('\n'));
+await navegador.close();
+for (const s of servidores) s.kill('SIGKILL');

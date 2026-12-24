@@ -1,0 +1,15 @@
+//! O quadro de Tarefas do AlfaMatriz em Rust.
+#![recursion_limit = "256"]
+
+pub mod acoes;
+pub mod anexos;
+pub mod ao_vivo;
+pub mod banco;
+pub mod conversa;
+pub mod demo;
+pub mod detalhe;
+pub mod dominio;
+pub mod registro;
+pub mod regras;
+pub mod servidor;
+pub mod sessao;

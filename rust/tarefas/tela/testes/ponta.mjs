@@ -1,0 +1,595 @@
+// O quadro de ponta a ponta: navegador, programa e banco de verdade, com o login do AlfaMatriz.
+// Uso: node ponta.mjs <programa> <pasta dos prints>   (precisa do banco do `testar-local --mysql`)
+import { spawn } from 'node:child_process';
+import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import mysql from 'mysql2/promise';
+import { chromium } from 'playwright';
+
+const [programa, prints] = process.argv.slice(2);
+mkdirSync(prints, { recursive: true });
+const { DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD } = process.env;
+// Em partes que rodam ao mesmo tempo, cada uma com o seu banco e as suas portas: PARTE=0/2 e PARTE=1/2.
+const [parte, partes] = (process.env.PARTE ?? '0/1').split('/').map(Number);
+const BANCO = `${DB_DATABASE}_${parte}`;
+const db = await mysql.createConnection({ host: DB_HOST, port: Number(DB_PORT), user: DB_USERNAME, password: DB_PASSWORD, multipleStatements: true, dateStrings: true });
+await db.query(`DROP DATABASE IF EXISTS \`${BANCO}\`; CREATE DATABASE \`${BANCO}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; USE \`${BANCO}\``);
+const sql = async (q, v = []) => (await db.query(q, v))[0];
+const um = async (q, v) => Object.values((await sql(q, v))[0] ?? {})[0];
+
+// ---- o banco ----------------------------------------------------------------------------------
+const estrutura = readFileSync(new URL('../../banco/estrutura.sql', import.meta.url), 'utf8');
+await sql('SET FOREIGN_KEY_CHECKS=0');
+for (const [, t] of estrutura.matchAll(/CREATE TABLE `(\w+)`/g)) await sql(`DROP TABLE IF EXISTS \`${t}\``);
+await sql(estrutura);
+await sql(`INSERT INTO users (id,name,email,password,primeiro_acesso) VALUES (1,'Ana Lima','ana@x','x',0),(2,'Bia Souza','bia@x','x',0),(3,'Caio Reis','caio@x','x',0),(4,'Painel','p@x','x',0);
+    INSERT INTO perfis (id,nome,slug,nao_expira_por_ociosidade) VALUES (1,'Admin','admin',0),(2,'Membro','membro',0),(3,'Exibição','exibicao',1);
+    INSERT INTO permissoes (id,recurso,descricao) VALUES (1,'tarefas','x'),(2,'tarefas_triagem','x'),(3,'agenda','x');
+    INSERT INTO perfil_user (user_id,perfil_id) VALUES (1,1),(2,2),(3,2),(4,3);
+    INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,1,1,1,1,1),(1,2,1,1,1,1),(1,3,1,1,1,1),(2,1,1,1,1,0),(3,1,1,0,0,0);
+    INSERT INTO sistemas (id,nome,slug,natureza) VALUES (7,'AlfaGym','alfagym','produto'),(8,'AlfaMatriz','alfamatriz','interno');`);
+/** A hora que o Laravel gravaria: a de São Paulo, sem fuso. */
+const AGORA = '(UTC_TIMESTAMP() - INTERVAL 3 HOUR)';
+const nasceu = async (titulo, c = {}) => {
+    const t = { tipo: 'desenvolvimento', prioridade: 'media', status: 'backlog', criado_por_id: 1, sistema_id: 7, resumo: 'Resumo de teste', ...c };
+    const { apontado, ...campos } = t;
+    const { insertId } = await sql(`INSERT INTO tarefas SET ?, titulo=?, created_at=${AGORA}-INTERVAL 3 HOUR, updated_at=${AGORA}-INTERVAL 3 HOUR`, [campos, titulo]);
+    await sql(`INSERT INTO tarefa_eventos SET ?, entrou_em=${AGORA}-INTERVAL 3 HOUR`, [{ tarefa_id: insertId, user_id: 1, para_status: t.status, apontado_id: apontado ?? null }]);
+    return insertId;
+};
+const linha = async (id) => (await sql('SELECT * FROM tarefas WHERE id=?', [id]))[0];
+const etapa = async (id) => (await linha(id)).status;
+
+// ---- o login, como o Laravel o escreve ----------------------------------------------------------
+const chave = randomBytes(32);
+const COOKIE = 'alfamatriz-session';
+const hmac = (algoritmo, texto) => createHmac(algoritmo, chave).update(texto).digest('hex');
+async function login(pessoa) {
+    const id = randomBytes(20).toString('hex');
+    const token = randomBytes(20).toString('hex');
+    await sql('INSERT INTO sessions SET ?', [{ id, user_id: pessoa, payload: Buffer.from(`a:1:{s:6:"_token";s:40:"${token}";}`).toString('base64'), last_activity: Math.floor(Date.now() / 1000) }]);
+    const iv = randomBytes(16);
+    const cifra = createCipheriv('aes-256-cbc', chave, iv);
+    const value = Buffer.concat([cifra.update(`${hmac('sha1', `${COOKIE}v2`)}|${id}`), cifra.final()]).toString('base64');
+    const ivb = iv.toString('base64');
+    const envelope = JSON.stringify({ iv: ivb, value, mac: hmac('sha256', ivb + value), tag: '' });
+    return { id, cookie: encodeURIComponent(Buffer.from(envelope).toString('base64')) };
+}
+
+// O AlfaMatriz de mentira: só para ver para onde a tela manda quem precisa entrar ou sair.
+const matriz = createServer((p, r) => r.setHeader('content-type', 'text/html').end(`<h1>matriz ${p.method} ${p.url}</h1>`)).listen(8190 + parte, '127.0.0.1');
+const URL_ = `http://127.0.0.1:${8150 + parte}/`;
+const servidor = spawn(programa, {
+    stdio: 'inherit',
+    env: { ...process.env, QUADRO_PORTA: String(8150 + parte), DB_DATABASE: BANCO, APP_KEY: `base64:${chave.toString('base64')}`, APP_NAME: 'AlfaMatriz', APP_URL: `http://127.0.0.1:${8190 + parte}`, SESSION_LIFETIME: '40', FILESYSTEM_PUBLIC_ROOT: `${prints}/anexos-${parte}` },
+});
+for (let i = 0; ; i++) {
+    if (await fetch(`${URL_}saude`).then((r) => r.ok, () => false)) break;
+    if (i > 80) throw new Error('o programa não subiu');
+    await new Promise((r) => setTimeout(r, 100));
+}
+
+// ---- o navegador --------------------------------------------------------------------------------
+const navegador = await chromium.launch();
+const COMPUTADOR = { width: 1440, height: 900 };
+const CELULAR = { width: 390, height: 844 };
+const igual = (achou, esperado, o_que) => {
+    if (JSON.stringify(achou) !== JSON.stringify(esperado)) throw new Error(`${o_que}: esperava ${JSON.stringify(esperado)}, veio ${JSON.stringify(achou)}`);
+};
+const certo = (v, o_que) => { if (!v) throw new Error(o_que); };
+const erros = [];
+const abertos = [];
+async function como(pessoa, { onde = '', viewport = COMPUTADOR, claro = false, aviso = false, relogio = false } = {}) {
+    // O aviso de entrada fica para o teste dele: nos outros, taparia o quadro.
+    if (!aviso) await sql("UPDATE users SET espera_silenciada_ate=NOW()+INTERVAL 1 DAY WHERE id=?", [pessoa]);
+    const s = await login(pessoa);
+    const contexto = await navegador.newContext({ viewport, hasTouch: viewport === CELULAR, permissions: ['clipboard-read', 'clipboard-write'] });
+    abertos.push(contexto);
+    await contexto.addCookies([{ name: COOKIE, value: s.cookie, url: URL_ }]);
+    await contexto.addInitScript((c) => localStorage.setItem('alfamatriz:tema', c ? 'claro' : 'escuro'), claro);
+    contexto.setDefaultTimeout(8_000);
+    const p = await contexto.newPage();
+    if (relogio) await p.clock.install();
+    p.sessao = s.id;
+    p.on('pageerror', (e) => erros.push(e.message));
+    // Recusa do servidor é resposta esperada; o resto do que cai no console é defeito.
+    p.on('console', (m) => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && erros.push(m.text()));
+    p.on('response', async (r) => (r.status() >= 500 || (r.status() >= 400 && r.status() !== 401 && r.request().method() === 'GET')) && erros.push(`${r.status()} ${r.url()} ${(await r.text().catch(() => '')).slice(0, 200)}`));
+    await p.goto(URL_ + onde);
+    await p.getByRole('navigation', { name: 'Tarefas' }).waitFor();
+    p.foto = (nome) => p.screenshot({ path: `${prints}/p-${nome}.png` });
+    p.card = (id) => p.locator(`[data-quadro] article[data-tarefa="${id}"]`);
+    p.coluna = (e) => p.locator(`section[data-status=${e}]`);
+    p.painel = p.getByRole('dialog');
+    p.abrir = async (id) => { await p.card(id).locator('[data-card-titulo]').click(); await p.painel.getByText(`#${id}`, { exact: true }).first().waitFor(); };
+    p.menu = async (id, opcao) => {
+        await p.card(id).getByRole('button', { name: /^Mover/ }).click();
+        await p.card(id).locator('[data-menu-mover]').getByRole('button', { name: opcao }).click();
+    };
+    return p;
+}
+const chega = async (o_que, f, esperado) => {
+    let v;
+    for (let i = 0; i < 60; i++) {
+        v = await f();
+        if (JSON.stringify(v) === JSON.stringify(esperado)) return;
+        await new Promise((r) => setTimeout(r, 80));
+    }
+    igual(v, esperado, o_que);
+};
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+writeFileSync(`${prints}/print.png`, png);
+
+const testes = {
+    async 'criar pelo formulário, com anexo e checklist'() {
+        const p = await como(1);
+        await p.getByRole('button', { name: '+ Nova tarefa' }).first().click();
+        const f = p.getByRole('dialog');
+        await f.getByLabel('Título').fill('Exportar relatório em PDF');
+        await f.getByLabel('Resumo').fill('Botão na tela de relatórios');
+        await f.getByLabel('Tipo').selectOption('desenvolvimento');
+        await f.getByLabel('Sistema').selectOption('7');
+        await f.getByLabel('Prioridade').selectOption('alta');
+        await f.getByLabel('Responsável').selectOption('2');
+        await f.getByLabel('Quem pediu').fill('Academia Teste');
+        await f.getByLabel('Combinado para', { exact: true }).check();
+        await f.getByLabel('Data combinada com o cliente').fill('2027-01-20');
+        await f.locator('input[type=file]').setInputFiles(`${prints}/print.png`);
+        await f.getByRole('button', { name: 'Checklist' }).click();
+        await f.getByLabel('Novo item').fill('desenhar'); await p.keyboard.press('Enter');
+        await f.getByLabel('Novo item').fill('testar');
+        await p.foto('01-formulario');
+        await f.getByRole('button', { name: 'Salvar' }).click();
+        await f.waitFor({ state: 'detached' });
+        const t = (await sql("SELECT * FROM tarefas WHERE titulo='Exportar relatório em PDF'"))[0];
+        igual([t.status, t.prioridade, t.responsavel_id, t.pedido_por, t.combinado_para], ['backlog', 'alta', 2, 'Academia Teste', '2027-01-20'], 'gravado');
+        igual((await sql('SELECT texto FROM tarefa_itens WHERE tarefa_id=? ORDER BY ordem', [t.id])).map((i) => i.texto), ['desenhar', 'testar'], 'itens');
+        igual(await um('SELECT COUNT(*) FROM tarefa_anexos WHERE tarefa_id=?', [t.id]), 1, 'anexo');
+        await p.card(t.id).waitFor();
+    },
+    async 'formulário: bug pede quem e quando, avisa das parecidas e não perde o texto'() {
+        const p = await como(2);
+        const id = await nasceu('Catraca não libera o aluno');
+        await p.card(id).waitFor();
+        await p.coluna('aberta').click({ position: { x: 5, y: 5 } }).catch(() => {});
+        await p.keyboard.press('n');
+        const f = p.getByRole('dialog');
+        await f.getByLabel('Título').fill('Catraca não libera aluno novo');
+        await f.getByText('Já existem tarefas parecidas em curso:').waitFor();
+        await f.getByLabel('Tipo').selectOption('bug');
+        await f.getByText('Relato do bug').waitFor();
+        await p.foto('02-formulario-bug');
+        await p.keyboard.press('Escape');
+        await f.getByText('Fechar perde o que você escreveu.').waitFor();
+        await f.getByLabel('O que aconteceu').fill('Aluno parado na porta');
+        await f.getByLabel('Quem').fill('Aluno João');
+        await f.getByLabel('Quando').fill('2026-12-23T18:30');
+        await f.getByLabel('Sistema').selectOption('7');
+        await f.getByLabel('Sem prazo combinado').check();
+        igual(await f.getByLabel('Prioridade').count(), 0, 'quem não tria não escolhe prioridade');
+        await f.getByRole('button', { name: 'Salvar' }).click();
+        await f.waitFor({ state: 'detached' });
+        const t = (await sql("SELECT status,prioridade,defeito_quem FROM tarefas WHERE titulo='Catraca não libera aluno novo'"))[0];
+        igual({ ...t }, { status: 'aberta', prioridade: 'nao_definida', defeito_quem: 'Aluno João' }, 'gravado');
+    },
+    async 'a tarefa anda da bancada até concluída, com cada painel'() {
+        const id = await nasceu('Percurso inteiro', { status: 'em_desenvolvimento', responsavel_id: 1 });
+        const p = await como(1);
+        await p.menu(id, /Em revisão/);
+        const m = p.card(id).locator('[data-motivo]');
+        certo(await m.getByRole('button', { name: 'Enviar para revisão' }).isDisabled(), 'sem a entrega o botão fica apagado');
+        await m.getByLabel('O que foi feito').fill('Novo botão');
+        await m.getByLabel('Como testar').fill('Abrir relatórios');
+        await m.getByLabel('Quem revisa?').selectOption('2');
+        await p.foto('03-entrega');
+        await m.getByRole('button', { name: 'Enviar para revisão' }).click();
+        await chega('foi para revisão', () => etapa(id), 'em_revisao');
+        igual(await um('SELECT o_que_foi_feito FROM tarefa_entregas WHERE tarefa_id=?', [id]), 'Novo botão', 'entrega');
+        await p.coluna('em_revisao').locator(`[data-tarefa="${id}"]`).waitFor();
+        await p.menu(id, /Em staging/);
+        await p.card(id).getByLabel('Quem testa?').selectOption('1');
+        await p.card(id).getByRole('button', { name: 'Enviar para staging' }).click();
+        await chega('foi para staging', () => etapa(id), 'em_staging');
+        await p.card(id).getByRole('button', { name: 'Aprovar staging' }).click();
+        await p.card(id).getByText('Staging aprovado').waitFor();
+        await p.menu(id, /Em produção/);
+        await p.card(id).getByLabel('Versão').fill('v2026.12.24');
+        await p.card(id).getByLabel('Quem valida no ar?').selectOption('1');
+        await p.card(id).getByRole('button', { name: 'Subiu para produção' }).click();
+        await chega('foi para produção', () => etapa(id), 'em_producao');
+        await p.menu(id, /Concluída/);
+        await p.card(id).getByRole('button', { name: 'Dar por entregue' }).click();
+        await p.getByRole('alert').first().waitFor();
+        igual(await etapa(id), 'em_producao', 'sem veredito não encerra');
+        await p.foto('04-recusa');
+        if (await p.card(id).locator('[data-motivo]').count()) await p.card(id).getByRole('button', { name: 'Cancelar', exact: true }).click();
+        await p.card(id).getByRole('button', { name: 'Aprovar no ar' }).click();
+        await p.card(id).getByText('Produção aprovada').waitFor();
+        await p.menu(id, /Concluída/);
+        await p.card(id).getByRole('button', { name: 'Dar por entregue' }).click();
+        await chega('encerrou', () => etapa(id), 'concluida');
+        await p.card(id).waitFor({ state: 'detached' });
+        await p.getByRole('button', { name: /\d+ hoje$/ }).click();
+        await p.locator(`[data-encerrada="${id}"]`).locator('visible=true').waitFor();
+    },
+    async 'devolver com motivo e imagem, bloquear e destravar'() {
+        const id = await nasceu('Vai voltar', { status: 'em_revisao', responsavel_id: 2, apontado: 1 });
+        const p = await como(1);
+        await p.menu(id, 'Devolver para correção');
+        const m = p.card(id).locator('[data-motivo]');
+        await m.locator('textarea').fill('Falta o caso vazio');
+        await m.locator('input[type=file]').setInputFiles(`${prints}/print.png`);
+        await m.getByRole('button', { name: 'Devolver para correção' }).click();
+        await chega('voltou', () => etapa(id), 'em_desenvolvimento');
+        await p.card(id).getByText('Falta o caso vazio').waitFor();
+        await p.menu(id, 'Marcar como bloqueada');
+        await p.card(id).locator('[data-motivo] textarea').fill('Esperando o fornecedor');
+        await p.card(id).locator('[data-motivo]').getByRole('button', { name: 'Bloquear tarefa' }).click();
+        await p.card(id).getByText('Esperando o fornecedor').waitFor();
+        await p.foto('05-voltou-e-bloqueada');
+        await p.card(id).getByRole('button', { name: 'Destravar tarefa' }).click();
+        await chega('destravou', async () => (await linha(id)).bloqueado_em, null);
+    },
+    async 'arrastar troca de etapa e de lugar na coluna'() {
+        const a = await nasceu('Arrasta A', { status: 'aberta', prioridade: 'baixa', responsavel_id: 2 });
+        const b = await nasceu('Arrasta B', { status: 'aberta', prioridade: 'baixa' });
+        // Coluna vazia nasce recolhida: com um card, o alvo tem largura.
+        await nasceu('Já no backlog');
+        const p = await como(1);
+        await p.card(b).waitFor();
+        const ordem = () => p.coluna('aberta').locator('article').evaluateAll((l) => l.map((e) => Number(e.dataset.tarefa)));
+        const arrastar = async (de, x, y, foto) => {
+            await de.scrollIntoViewIfNeeded();
+            const c = await de.boundingBox();
+            await p.mouse.move(c.x + 60, c.y + c.height - 12);
+            await p.mouse.down();
+            await p.mouse.move(c.x + 70, c.y + c.height - 4, { steps: 3 });
+            await p.waitForTimeout(80);
+            await p.mouse.move(x, y, { steps: 12 });
+            // Numa mão de verdade o navegador repete o aviso de posição sozinho.
+            await p.waitForTimeout(80);
+            await p.mouse.move(x + 1, y);
+            if (foto) { await p.waitForTimeout(300); await p.foto(foto); }
+            await p.mouse.up();
+        };
+        const antes = await ordem();
+        const [cima, baixo] = antes.indexOf(a) < antes.indexOf(b) ? [a, b] : [b, a];
+        const alvo = await p.card(cima).boundingBox();
+        await arrastar(p.card(baixo), alvo.x + 80, alvo.y + 6);
+        await chega('trocaram de lugar', async () => { const o = await ordem(); return o.indexOf(baixo) < o.indexOf(cima); }, true);
+        await chega('gravou a ordem', async () => (await linha(baixo)).ordem < (await linha(cima)).ordem, true);
+        const coluna = await p.coluna('backlog').boundingBox();
+        await arrastar(p.card(a), coluna.x + 90, coluna.y + 200, '06-arrastando');
+        await chega('mudou de etapa', () => etapa(a), 'backlog');
+        await p.coluna('backlog').locator(`[data-tarefa="${a}"]`).waitFor();
+        igual(await p.getByRole('dialog').count(), 0, 'soltar não abre a tarefa');
+    },
+    async 'painel lateral: editar tudo'() {
+        const id = await nasceu('Editar no painel', { responsavel_id: 2 });
+        const p = await como(1);
+        await p.abrir(id);
+        const d = p.painel;
+        await d.locator('[data-titulo]').click();
+        await d.getByLabel('Título').fill('Título novo'); await p.keyboard.press('Enter');
+        await chega('título', async () => (await linha(id)).titulo, 'Título novo');
+        await d.getByLabel('Responsável').selectOption('3');
+        await chega('responsável', async () => (await linha(id)).responsavel_id, 3);
+        await d.getByLabel('Prioridade').selectOption('critica');
+        await d.getByLabel('Sistema').selectOption('8');
+        await chega('sistema', async () => { const t = await linha(id); return [t.prioridade, t.sistema_id]; }, ['critica', 8]);
+        await d.getByRole('button', { name: 'Checklist' }).click();
+        await d.getByLabel('Novo item').fill('primeiro'); await p.keyboard.press('Enter');
+        await d.getByRole('checkbox', { name: 'primeiro' }).waitFor();
+        await d.getByLabel('Novo item').fill('segundo'); await p.keyboard.press('Enter');
+        await d.getByRole('checkbox', { name: 'segundo' }).check();
+        await chega('item feito', () => um("SELECT feito FROM tarefa_itens WHERE tarefa_id=? AND texto='segundo'", [id]), 1);
+        await d.getByLabel('Anexar arquivo').setInputFiles(`${prints}/print.png`);
+        await d.getByText('print.png').first().waitFor();
+        // Print colado com a tarefa aberta também vira anexo.
+        await p.evaluate(() => {
+            const dt = new DataTransfer();
+            dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'colado.log', { type: 'text/plain' }));
+            dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+        });
+        await chega('anexos', () => um('SELECT COUNT(*) FROM tarefa_anexos WHERE tarefa_id=?', [id]), 2);
+        await p.foto('07-painel');
+        await d.locator('[data-corpo-da-tarefa]').evaluate((e) => e.scrollTo(0, 9999));
+        await p.foto('08-painel-fim');
+        await d.getByRole('button', { name: 'Subtarefa' }).click();
+        const f = p.getByRole('dialog', { name: 'Nova subtarefa' });
+        await f.getByLabel('Título').fill('Filha');
+        await f.getByRole('button', { name: 'Salvar' }).click();
+        await chega('filha', () => um('SELECT COUNT(*) FROM tarefas WHERE tarefa_pai_id=?', [id]), 1);
+    },
+    async 'arquivar, tirar do arquivo, duplicada e excluir'() {
+        const outra = await nasceu('Guardada por outro motivo', { arquivada_em: '2026-12-20 10:00:00', arquivada_por_id: 1, arquivamento_motivo: 'sem_retorno' });
+        const [a, b, c] = [await nasceu('Vai para o arquivo'), await nasceu('Original'), await nasceu('Vai sumir')];
+        const p = await como(1);
+        const acao = async (id, nome) => { await p.abrir(id); await p.painel.getByRole('button', { name: 'Mais ações' }).click(); await p.painel.getByRole('button', { name: nome }).click(); };
+        await acao(a, 'Arquivar');
+        await p.painel.getByLabel('Por que arquivar?').selectOption('depois');
+        await p.painel.getByRole('button', { name: 'Arquivar', exact: true }).last().click();
+        await chega('arquivou', async () => (await linha(a)).arquivamento_motivo, 'depois');
+        await p.keyboard.press('Escape');
+        if (await p.painel.count()) await p.keyboard.press('Escape');
+        await p.getByRole('button', { name: 'Arquivadas' }).click();
+        await p.card(a).waitFor();
+        await p.getByRole('button', { name: 'Filtros' }).click();
+        await p.card(outra).waitFor();
+        await p.getByLabel('Motivo').selectOption('depois');
+        await p.card(outra).waitFor({ state: 'detached' });
+        await p.card(a).waitFor();
+        certo(p.url().includes('motivo=depois'), 'o filtro vai no endereço');
+        await p.foto('09-arquivadas');
+        await p.getByRole('button', { name: 'Limpar' }).click();
+        await p.card(outra).waitFor();
+        await p.getByRole('button', { name: 'Filtros' }).click();
+        await p.abrir(a);
+        await p.painel.getByRole('button', { name: /(Tirar|Trazer|Desarquivar|Voltar para o quadro)/ }).first().click();
+        await chega('voltou', async () => (await linha(a)).arquivada_em, null);
+        if (await p.painel.count()) await p.painel.getByRole('button', { name: 'Fechar' }).first().click();
+        await p.getByRole('navigation', { name: 'Tarefas' }).getByRole('button', { name: 'Quadro' }).click();
+        await acao(a, 'Marcar como duplicada');
+        await p.painel.getByLabel('Duplicada de qual tarefa?').fill(`#${b}`);
+        await p.painel.getByRole('button', { name: 'Cancelar como duplicada' }).click();
+        await chega('duplicada', async () => { const t = await linha(a); return [t.status, t.duplicada_de_id]; }, ['cancelada', b]);
+        await p.painel.getByRole('button', { name: 'Fechar' }).first().click();
+        await acao(c, 'Excluir');
+        certo(await linha(c), 'o primeiro clique só pergunta');
+        await p.painel.getByRole('button', { name: 'Confirmar exclusão' }).click();
+        await chega('excluiu', () => linha(c), undefined);
+        await p.painel.waitFor({ state: 'detached' });
+    },
+    async 'conversa: perguntar, chegar na outra pessoa, responder e corrigir'() {
+        const id = await nasceu('Conversa dos dois', { responsavel_id: 2 });
+        const ana = await como(1);
+        const bia = await como(2);
+        await ana.abrir(id);
+        await ana.painel.getByRole('button', { name: /^Conversa( \d+)?$/ }).click();
+        await ana.painel.getByLabel('Mensagem', { exact: true }).click();
+        await ana.keyboard.type('@bia');
+        await ana.painel.getByRole('option', { name: 'Bia Souza' }).waitFor();
+        await ana.keyboard.press('Enter');
+        await ana.keyboard.type('pode subir hoje?');
+        await ana.painel.getByText('A tarefa vai ficar aguardando a resposta de Bia Souza').waitFor();
+        await ana.foto('10-conversa');
+        await ana.keyboard.press('Enter');
+        await bia.card(id).getByText('Aguardando resposta').waitFor();
+        await bia.getByRole('button', { name: /O que espera você/ }).click();
+        await bia.foto('11-espera');
+        await bia.locator('[data-espera=pergunta]').filter({ hasText: `#${id}` }).getByRole('button', { name: 'Responder' }).click();
+        await bia.painel.getByLabel('Mensagem', { exact: true }).fill('Pode sim');
+        await bia.painel.getByRole('button', { name: 'Responder' }).click();
+        await ana.painel.getByText('Pode sim').waitFor();
+        await chega('a bola voltou', async () => (await linha(id)).pergunta_em, null);
+        await bia.painel.getByRole('button', { name: 'corrigir' }).click();
+        await bia.painel.getByLabel('Mensagem', { exact: true }).fill('Pode, depois das 18h');
+        await bia.painel.getByRole('button', { name: 'Salvar' }).click();
+        await bia.painel.getByText('editada').waitFor();
+        await bia.painel.getByRole('button', { name: 'Fechar' }).first().click();
+        await bia.getByRole('button', { name: 'Abrir as conversas das tarefas' }).click();
+        await bia.locator(`[data-conversa="${id}"]`).waitFor();
+        await bia.getByRole('button', { name: 'Som dos avisos' }).click();
+        await chega('som desligado', () => um('SELECT aviso_sonoro FROM users WHERE id=2'), 0);
+        await bia.foto('12-conversas');
+        await bia.locator(`[data-conversa="${id}"]`).click();
+        await bia.getByText('Pode, depois das 18h').waitFor();
+    },
+    async 'o que ficou escrito na conversa não se perde'() {
+        const id = await nasceu('Rascunho guardado', { responsavel_id: 1 });
+        const p = await como(1);
+        const abrir = async () => { await p.abrir(id); await p.painel.getByRole('button', { name: /^Conversa( \d+)?$/ }).click(); };
+        const campo = p.painel.getByLabel('Mensagem', { exact: true });
+        await abrir();
+        await campo.fill('primeira'); await p.keyboard.press('Enter');
+        await p.painel.getByText('primeira').waitFor();
+        await chega('a caixa esvazia', () => campo.inputValue(), '');
+        await campo.fill('pela metade');
+        await p.painel.getByRole('button', { name: 'corrigir' }).click();
+        igual(await campo.inputValue(), 'primeira', 'corrigindo a antiga');
+        await p.painel.getByRole('button', { name: 'cancelar' }).click();
+        igual(await campo.inputValue(), 'pela metade', 'volta o que estava escrito');
+        await p.painel.getByRole('button', { name: 'Fechar' }).first().click();
+        await p.painel.waitFor({ state: 'detached' });
+        await abrir();
+        igual(await campo.inputValue(), 'pela metade', 'guardado ao fechar');
+    },
+    async 'criação rápida nasce na coluna em que foi escrita'() {
+        const p = await como(1);
+        await p.coluna('backlog').getByLabel(/^Nova tarefa em/).fill('Rápida no backlog');
+        await p.keyboard.press('Enter');
+        const f = p.getByRole('dialog', { name: 'Nova tarefa' });
+        igual(await f.getByLabel('Título').inputValue(), 'Rápida no backlog', 'título');
+        await f.getByLabel('Resumo').fill('Sem dono ainda');
+        await f.getByLabel('Tipo').selectOption('operacional');
+        await f.getByLabel('Quem pediu').fill('ideia nossa');
+        await f.getByLabel('Sem prazo combinado').check();
+        await f.getByRole('button', { name: 'Salvar' }).click();
+        await f.waitFor({ state: 'detached' });
+        await p.coluna('backlog').getByText('Rápida no backlog').waitFor();
+    },
+    async 'histórico: filtrar, trocar de página e reabrir'() {
+        for (let i = 0; i < 32; i++) await nasceu(`Antiga ${i}`, { status: i % 4 ? 'concluida' : 'cancelada', responsavel_id: 3, versao_producao: i % 4 ? 'v1.0' : null });
+        const id = await nasceu('Reabrir esta', { status: 'concluida', responsavel_id: 3 });
+        const p = await como(1, { onde: '?aba=historico' });
+        await p.getByText(/página 1 de/).waitFor();
+        await p.foto('13-historico');
+        await p.getByRole('button', { name: 'Próxima' }).click();
+        await p.getByText(/página 2 de/).waitFor();
+        await p.getByRole('button', { name: 'Filtros' }).click();
+        await p.getByLabel('Desfecho').selectOption('cancelada');
+        await p.getByText(/\d+ de \d+ no histórico/).waitFor();
+        await chega('só canceladas', async () => new Set((await p.locator('tr[data-encerrada] td:nth-child(5)').allInnerTexts()).map((x) => x.trim().split('\n')[0])).size, 1);
+        await p.getByRole('button', { name: 'Limpar' }).click();
+        await p.keyboard.press('/');
+        await p.keyboard.type('Reabrir esta');
+        const l = p.locator(`tr[data-encerrada="${id}"]`);
+        await l.getByRole('button', { name: 'Reabrir', exact: true }).click();
+        await p.getByRole('dialog').locator('textarea').fill('Voltou a falhar');
+        await p.foto('14-reabrir');
+        await p.getByRole('button', { name: 'Reabrir tarefa' }).click();
+        await chega('reabriu', () => etapa(id), 'em_desenvolvimento');
+        await l.waitFor({ state: 'detached' });
+    },
+    async 'teclado: andar, mover, bloquear, tela cheia'() {
+        const id = await nasceu('Pelo teclado', { status: 'backlog', responsavel_id: 1, prioridade: 'critica' });
+        const p = await como(1, { onde: '?busca=Pelo+teclado' });
+        await p.card(id).waitFor();
+        const escolhido = () => p.locator('[data-quadro] article.ring-1').evaluateAll((l) => l.map((e) => Number(e.dataset.tarefa)));
+        await p.keyboard.press('ArrowDown');
+        await p.keyboard.press('ArrowRight');
+        await chega('escolheu', escolhido, [id]);
+        await p.keyboard.press('Shift+ArrowRight');
+        await chega('andou', () => etapa(id), 'em_desenvolvimento');
+        await p.coluna('em_desenvolvimento').locator(`[data-tarefa="${id}"]`).waitFor();
+        await p.keyboard.press('b');
+        await p.keyboard.type('travou');
+        await p.card(id).locator('[data-motivo]').getByRole('button', { name: 'Bloquear tarefa' }).click();
+        await chega('bloqueou', async () => (await linha(id)).bloqueio_motivo, 'travou');
+        await p.locator('h1').click();
+        await p.keyboard.press('b');
+        await chega('destravou', async () => (await linha(id)).bloqueado_em, null);
+        await p.keyboard.press('?');
+        await p.getByRole('dialog', { name: 'Atalhos do quadro' }).waitFor();
+        await p.foto('15-atalhos');
+        await p.keyboard.press('Escape');
+        await p.getByRole('button', { name: 'Como a esteira funciona' }).click();
+        await p.foto('16-esteira');
+        await p.keyboard.press('Escape');
+        await p.getByRole('button', { name: 'Tela cheia' }).click();
+        await p.foto('17-tela-cheia');
+        const caixa = await p.locator('[data-corpo-do-quadro]').boundingBox();
+        igual([caixa.x, caixa.y, caixa.width, caixa.height], [0, 0, 1440, 900], 'ocupa a tela toda');
+        await p.keyboard.press('/');
+        await p.getByRole('searchbox').first().fill('teclado');
+        await p.foto('18-tela-cheia-filtros');
+        await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+        await chega('saiu da tela cheia', () => p.evaluate(() => document.documentElement.hasAttribute('data-tela-cheia')), false);
+    },
+    async 'raias viram lista quando há recorte'() {
+        const id = await nasceu('Na lista de raias', { responsavel_id: 3 });
+        const p = await como(1, { onde: '?raias=responsavel&busca=Na+lista+de+raias' });
+        const l = p.locator('[data-tabela-raias] tr[data-tarefa]');
+        await l.first().waitFor();
+        await p.foto('19-lista-de-raias');
+        await p.locator(`tr[data-tarefa="${id}"]`).getByRole('button', { name: 'Mover' }).click();
+        await p.locator(`tr[data-tarefa="${id}"]`).getByRole('button', { name: /Em andamento/ }).click();
+        await chega('moveu pela lista', () => etapa(id), 'em_desenvolvimento');
+        await p.getByRole('button', { name: 'ver como quadro' }).click();
+        await p.card(id).waitFor();
+    },
+    async 'aviso ao entrar: abre uma vez e o visto vale o dia'() {
+        await sql('UPDATE users SET espera_silenciada_ate=NULL WHERE id=3');
+        await nasceu('Prazo estourado', { responsavel_id: 3, prazo: '2026-12-01' });
+        await new Promise((r) => setTimeout(r, 1500)); // o quadro confere o banco uma vez por segundo
+        const p = await como(3, { aviso: true });
+        await p.getByRole('dialog', { name: 'O que espera você' }).waitFor();
+        await p.foto('20-aviso');
+        await p.getByRole('button', { name: 'Ok, vi' }).click();
+        await chega('calado até o fim do dia', async () => String(await um('SELECT espera_silenciada_ate FROM users WHERE id=3')).slice(11), '23:59:59');
+        await p.reload();
+        await p.waitForTimeout(700);
+        igual(await p.getByRole('dialog').count(), 0, 'não abre de novo');
+    },
+    async 'compromisso da Agenda vira tarefa'() {
+        const { insertId } = await sql("INSERT INTO compromissos (titulo,descricao,data,hora,data_fim,hora_fim,criado_por_id) VALUES ('Visita ao cliente','levar proposta','2027-01-08','10:00','2027-01-08','11:00',1)");
+        const p = await como(1, { onde: `?de_compromisso=${insertId}` });
+        const f = p.getByRole('dialog', { name: 'Nova tarefa' });
+        await f.waitFor();
+        igual([await f.getByLabel('Título').inputValue(), await f.getByLabel('Prazo do time').inputValue()], ['Visita ao cliente', '2027-01-08'], 'preenchido');
+        await f.getByLabel('Tipo').selectOption('operacional');
+        await f.getByLabel('Quem pediu').fill('ideia nossa');
+        await f.getByLabel('Sem prazo combinado').check();
+        await f.getByRole('button', { name: 'Salvar' }).click();
+        await chega('ligou', async () => !!(await um('SELECT tarefa_id FROM compromissos WHERE id=?', [insertId])), true);
+    },
+    async 'gravação por fora (o PHP) aparece sem recarregar'() {
+        const p = await como(1);
+        const id = await nasceu('Veio do outro lado', { status: 'aberta' });
+        await p.card(id).waitFor();
+        await sql("UPDATE tarefas SET titulo='Mudou do outro lado', updated_at=NOW() WHERE id=?", [id]);
+        await p.card(id).getByText('Mudou do outro lado').waitFor();
+    },
+    async 'cada perfil vê só o que pode, e quem está de fora vai para o login'() {
+        const id = await nasceu('Vista de cada um', { status: 'em_desenvolvimento', responsavel_id: 2 });
+        const p = await como(4);
+        await p.card(id).waitFor();
+        igual(await p.getByRole('button', { name: /Nova tarefa|O que espera você|Abrir as conversas/ }).count(), 0, 'painel da parede não cria nem conversa');
+        igual(await p.card(id).getByRole('button', { name: /^Mover/ }).count(), 0, 'nem move');
+        await p.card(id).locator('[data-card-titulo]').click();
+        igual(await p.getByRole('dialog').count(), 0, 'nem abre a tarefa');
+        const b = await como(2);
+        await b.abrir(id);
+        igual(await b.painel.getByLabel('Responsável').evaluateAll((l) => l.filter((e) => e.tagName === 'SELECT' && !e.disabled).length), 0, 'membro não escolhe responsável');
+        await b.painel.getByRole('button', { name: 'Mais ações' }).click();
+        igual(await b.painel.getByRole('button', { name: /Excluir|Arquivar/ }).count(), 0, 'membro não arquiva nem exclui');
+        const c = await navegador.newContext();
+        const q = await c.newPage();
+        await q.goto(URL_);
+        await q.getByText('matriz GET /login').waitFor();
+        await c.close();
+        // Sair em outra aba derruba esta também.
+        await sql('DELETE FROM sessions WHERE id=?', [b.sessao]);
+        await b.getByText('matriz GET /login').waitFor({ timeout: 90_000 });
+    },
+    async 'parado demais: avisa e sai'() {
+        const p = await como(3, { relogio: true });
+        await p.clock.fastForward('29:20');
+        await p.getByText('Sua sessão está prestes a expirar').waitFor();
+        await p.foto('21-sessao');
+        await p.getByRole('button', { name: 'Continuar conectado' }).click();
+        await p.getByText('Sua sessão está prestes a expirar').waitFor({ state: 'detached' });
+        await p.clock.fastForward('31:00');
+        await p.getByText('matriz POST /sessao/encerrar').waitFor();
+    },
+    async 'celular: criar, mover, conversar, tudo cabe'() {
+        const id = await nasceu('No celular '.repeat(8).trim(), { status: 'em_desenvolvimento', responsavel_id: 1, prioridade: 'critica' });
+        const p = await como(1, { viewport: CELULAR, claro: true });
+        const cabe = async (onde) => igual(await p.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth)), 0, `${onde} passa da largura`);
+        await p.getByRole('button', { name: /^Em andamento \d/ }).click();
+        await p.card(id).waitFor();
+        await cabe('quadro'); await p.foto('22-celular');
+        await p.card(id).getByRole('button', { name: /^Mover/ }).click();
+        await p.card(id).getByRole('button', { name: /Em revisão/ }).click();
+        await cabe('painel da entrega'); await p.foto('23-celular-entrega');
+        await p.card(id).getByRole('button', { name: 'Cancelar', exact: true }).click();
+        await p.abrir(id);
+        await cabe('tarefa'); await p.foto('24-celular-tarefa');
+        await p.painel.getByRole('button', { name: /^Conversa( \d+)?$/ }).click();
+        await p.painel.getByLabel('Mensagem', { exact: true }).waitFor();
+        await p.foto('25-celular-conversa');
+        await p.painel.getByRole('button', { name: 'Fechar' }).first().click();
+        await p.getByRole('button', { name: '+ Nova tarefa' }).first().click();
+        await p.getByRole('dialog').getByLabel('Tipo').selectOption('bug');
+        await cabe('formulário'); await p.foto('26-celular-formulario');
+        await p.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+        await p.getByRole('button', { name: 'Histórico' }).click();
+        await cabe('histórico'); await p.foto('27-celular-historico');
+        await p.goto(`${URL_}?raias=responsavel&busca=celular`);
+        await p.locator('[data-tabela-raias]').waitFor();
+        await cabe('lista de raias'); await p.foto('28-celular-raias');
+    },
+};
+
+const so = process.env.SO;
+for (const [i, [nome, teste]] of Object.entries(testes).entries()) {
+    if (i % partes !== parte) continue;
+    if (so && !nome.includes(so)) continue;
+    erros.length = 0;
+    try {
+        await teste();
+        igual(erros, [], 'erros no navegador');
+        console.log(`passou  ${nome}`);
+    } catch (e) {
+        process.exitCode = 1;
+        console.log(`FALHOU  ${nome}\n        ${e.message.split('\n').slice(0, 9).join('\n        ')}\n        ${(e.stack ?? '').split('\n').find((l) => l.includes('ponta.mjs:'))?.trim() ?? ''}`);
+        const ultima = abertos.at(-1)?.pages()[0];
+        await ultima?.screenshot({ path: `${prints}/falhou-${nome.replace(/\W+/g, '-').slice(0, 40)}.png` }).catch(() => {});
+    }
+    for (const c of abertos.splice(0)) await c.close();
+}
+await navegador.close();
+servidor.kill('SIGKILL');
+matriz.close();
+await db.end();

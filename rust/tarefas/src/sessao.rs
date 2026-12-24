@@ -1,0 +1,334 @@
+//! Quem está do outro lado. O login continua sendo o do AlfaMatriz: aqui só se confere o
+//! cookie dele, na mesma tabela `sessions` que o Laravel usa. Não há senha neste programa.
+
+use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
+use chrono::Utc;
+use hmac::{Hmac, Mac};
+use serde::{Deserialize, Serialize};
+use sha1::Sha1;
+use sha2::Sha256;
+use sqlx::{MySqlPool, Row};
+
+use crate::dominio::Id;
+
+type Resultado<T> = Result<T, String>;
+
+/// Como o Laravel guarda a sessão. Vem do mesmo `.env`.
+#[derive(Clone)]
+pub struct Chaveiro {
+    chave: Vec<u8>,
+    cookie: String,
+    pub minutos: i64,
+    /// O nome que a tela mostra em vez de um endereço cru.
+    pub url: String,
+}
+
+/// A pessoa ligada e o que ela pode, como `User::canPermissao`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Quem {
+    pub id: Id,
+    pub nome: String,
+    pub ler: bool,
+    pub incluir: bool,
+    pub editar: bool,
+    pub excluir: bool,
+    /// Faz triagem: define prioridade, responsável e ordem, e move livremente.
+    pub triar: bool,
+    pub admin: bool,
+    /// Conta de painel na parede: não sai por ficar parada.
+    pub exibicao: bool,
+    #[serde(skip)]
+    pub agenda: bool,
+    #[serde(skip)]
+    pub ip: Option<String>,
+    #[serde(skip)]
+    pub agente: String,
+}
+
+impl Quem {
+    /// Transformar um compromisso da Agenda em tarefa mexe nas duas telas.
+    pub fn vira_compromisso(&self) -> bool {
+        self.incluir && self.agenda
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Sessao {
+    pub id: String,
+    pub quem: Quem,
+    /// O que prova que o pedido de gravar partiu da nossa tela, e não de outro site.
+    pub token: String,
+}
+
+fn slug(nome: &str) -> String {
+    let mut s = String::new();
+    for c in nome.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            s.push(c);
+        } else if !s.is_empty() && !s.ends_with('-') {
+            s.push('-');
+        }
+    }
+    s.trim_end_matches('-').to_owned()
+}
+
+impl Chaveiro {
+    /// `ler` devolve o valor de uma variável do `.env` do AlfaMatriz.
+    pub fn do_ambiente(ler: impl Fn(&str) -> Option<String>) -> Resultado<Self> {
+        let ler = |n: &str| ler(n).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
+        if ler("SESSION_DRIVER").is_some_and(|d| d != "database") {
+            return Err("SESSION_DRIVER precisa ser «database»: é nela que o login é conferido.".into());
+        }
+        if ler("SESSION_ENCRYPT").is_some_and(|e| e == "true" || e == "1") {
+            return Err("SESSION_ENCRYPT ligado não é entendido aqui.".into());
+        }
+        let chave = ler("APP_KEY").ok_or("Falta APP_KEY.")?;
+        let chave = B64.decode(chave.strip_prefix("base64:").unwrap_or(&chave)).map_err(|_| "APP_KEY inválida.")?;
+        if chave.len() != 32 {
+            return Err("APP_KEY precisa ter 32 bytes (AES-256-CBC).".into());
+        }
+        let app = ler("APP_NAME").unwrap_or_else(|| "laravel".into());
+        Ok(Chaveiro {
+            chave,
+            cookie: ler("SESSION_COOKIE").unwrap_or_else(|| format!("{}-session", slug(&app))),
+            minutos: ler("SESSION_LIFETIME").and_then(|m| m.parse().ok()).unwrap_or(120),
+            url: ler("APP_URL").unwrap_or_default().trim_end_matches('/').to_owned(),
+        })
+    }
+
+    pub fn nome_do_cookie(&self) -> &str {
+        &self.cookie
+    }
+
+    fn assinatura(&self, texto: &[u8]) -> Hmac<Sha256> {
+        let mut m = Hmac::<Sha256>::new_from_slice(&self.chave).expect("HMAC aceita chave de qualquer tamanho");
+        m.update(texto);
+        m
+    }
+
+    /// O número da sessão dentro do cookie, se foi mesmo o AlfaMatriz que o escreveu.
+    pub fn abrir(&self, cabecalho: &str) -> Option<String> {
+        let valor = cabecalho
+            .split(';')
+            .filter_map(|p| p.trim().split_once('='))
+            .find(|(nome, _)| *nome == self.cookie)?
+            .1;
+        #[derive(Deserialize)]
+        struct Envelope {
+            iv: String,
+            value: String,
+            mac: String,
+        }
+        let e: Envelope = serde_json::from_slice(&B64.decode(sem_porcento(valor)?).ok()?).ok()?;
+        let mac = de_hex(&e.mac)?;
+        self.assinatura(format!("{}{}", e.iv, e.value).as_bytes()).verify_slice(&mac).ok()?;
+
+        let iv: [u8; 16] = B64.decode(&e.iv).ok()?.try_into().ok()?;
+        let cifrado = B64.decode(&e.value).ok()?;
+        let claro = cbc::Decryptor::<aes::Aes256>::new_from_slices(&self.chave, &iv)
+            .ok()?
+            .decrypt_padded_vec_mut::<Pkcs7>(&cifrado)
+            .ok()?;
+        let claro = String::from_utf8(claro).ok()?;
+
+        // O começo amarra o valor ao nome do cookie: um não serve no lugar do outro.
+        let (prefixo, id) = claro.split_once('|')?;
+        let mut m = Hmac::<Sha1>::new_from_slice(&self.chave).ok()?;
+        m.update(format!("{}v2", self.cookie).as_bytes());
+        m.verify_slice(&de_hex(prefixo)?).ok()?;
+        (id.len() == 40 && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| id.to_owned())
+    }
+
+    /// A sessão deste cookie, se ainda vale e se a conta entra no quadro.
+    pub async fn quem(
+        &self,
+        pool: &MySqlPool,
+        cookie: &str,
+        ip: Option<String>,
+        agente: String,
+    ) -> sqlx::Result<Option<Sessao>> {
+        let Some(id) = self.abrir(cookie) else { return Ok(None) };
+        self.pela_sessao(pool, id, ip, agente).await
+    }
+
+    pub async fn pela_sessao(
+        &self,
+        pool: &MySqlPool,
+        id: String,
+        ip: Option<String>,
+        agente: String,
+    ) -> sqlx::Result<Option<Sessao>> {
+        let agora = Utc::now().timestamp();
+        let Some(l) = sqlx::query(
+            "SELECT s.payload, s.last_activity, u.id, u.name
+               FROM sessions s JOIN users u ON u.id = s.user_id
+              WHERE s.id = ? AND s.last_activity >= ? AND u.ativo = 1 AND u.deleted_at IS NULL
+                AND u.revenda_id IS NULL AND u.primeiro_acesso = 0",
+        )
+        .bind(&id)
+        .bind(agora - self.minutos * 60)
+        .fetch_optional(pool)
+        .await?
+        else {
+            return Ok(None);
+        };
+        let Some(token) = token_da_sessao(&l.try_get::<String, _>("payload")?) else { return Ok(None) };
+
+        let mut quem = Quem { id: l.try_get("id")?, nome: l.try_get("name")?, ip, agente, ..Quem::default() };
+        permissoes(pool, &mut quem).await?;
+
+        // Quem está com o quadro aberto está usando o sistema. Uma gravação por minuto basta.
+        if agora - i64::from(l.try_get::<i32, _>("last_activity")?) >= 60 {
+            sqlx::query("UPDATE sessions SET last_activity = ? WHERE id = ? AND last_activity < ?")
+                .bind(agora)
+                .bind(&id)
+                .bind(agora)
+                .execute(pool)
+                .await?;
+        }
+        Ok(Some(Sessao { id, quem, token }))
+    }
+}
+
+async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
+    for l in sqlx::query(
+        "SELECT pf.slug, pf.nao_expira_por_ociosidade AS exibicao, p.recurso, pp.ler, pp.incluir, pp.editar, pp.excluir
+           FROM perfil_user pu JOIN perfis pf ON pf.id = pu.perfil_id
+           LEFT JOIN perfil_permissao pp ON pp.perfil_id = pf.id
+           LEFT JOIN permissoes p ON p.id = pp.permissao_id AND p.recurso IN ('tarefas','tarefas_triagem','agenda')
+          WHERE pu.user_id = ?",
+    )
+    .bind(quem.id)
+    .fetch_all(pool)
+    .await?
+    {
+        quem.admin |= l.try_get::<String, _>("slug")? == "admin";
+        quem.exibicao |= l.try_get::<bool, _>("exibicao")?;
+        let pode = |coluna: &str| -> sqlx::Result<bool> {
+            Ok(l.try_get::<Option<bool>, _>(coluna)?.unwrap_or(false))
+        };
+        match l.try_get::<Option<String>, _>("recurso")?.as_deref() {
+            Some("tarefas") => {
+                quem.ler |= pode("ler")?;
+                quem.incluir |= pode("incluir")?;
+                quem.editar |= pode("editar")?;
+                quem.excluir |= pode("excluir")?;
+            }
+            Some("tarefas_triagem") => quem.triar |= pode("incluir")?,
+            Some("agenda") => quem.agenda |= pode("editar")?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// O `_token` dentro da sessão gravada pelo PHP, sem precisar entender o resto dela.
+fn token_da_sessao(payload: &str) -> Option<String> {
+    let bytes = B64.decode(payload).ok()?;
+    let texto = String::from_utf8_lossy(&bytes);
+    let token = texto.split_once("s:6:\"_token\";s:40:\"")?.1.get(..40)?;
+    token.bytes().all(|b| b.is_ascii_alphanumeric()).then(|| token.to_owned())
+}
+
+/// Comparação que leva o mesmo tempo acertando ou errando.
+pub fn iguais(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+fn de_hex(t: &str) -> Option<Vec<u8>> {
+    if !t.len().is_multiple_of(2) || !t.is_ascii() {
+        return None;
+    }
+    (0..t.len()).step_by(2).map(|i| u8::from_str_radix(&t[i..i + 2], 16).ok()).collect()
+}
+
+fn sem_porcento(t: &str) -> Option<Vec<u8>> {
+    let mut saida = Vec::with_capacity(t.len());
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            saida.push(u8::from_str_radix(t.get(i + 1..i + 3)?, 16).ok()?);
+            i += 3;
+        } else {
+            saida.push(b[i]);
+            i += 1;
+        }
+    }
+    Some(saida)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use aes::cipher::BlockEncryptMut;
+
+    fn chaveiro() -> Chaveiro {
+        let chave = format!("base64:{}", B64.encode([7u8; 32]));
+        Chaveiro::do_ambiente(|n| match n {
+            "APP_KEY" => Some(chave.clone()),
+            "APP_NAME" => Some("AlfaMatriz".into()),
+            _ => None,
+        })
+        .unwrap()
+    }
+
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Escreve um cookie como o Laravel escreve.
+    fn cookie(c: &Chaveiro, nome_no_prefixo: &str, sessao: &str) -> String {
+        let mut m = Hmac::<Sha1>::new_from_slice(&c.chave).unwrap();
+        m.update(format!("{nome_no_prefixo}v2").as_bytes());
+        let claro = format!("{}|{sessao}", hex(&m.finalize().into_bytes()));
+        let iv = [3u8; 16];
+        let valor = cbc::Encryptor::<aes::Aes256>::new_from_slices(&c.chave, &iv)
+            .unwrap()
+            .encrypt_padded_vec_mut::<Pkcs7>(claro.as_bytes());
+        let (iv, valor) = (B64.encode(iv), B64.encode(valor));
+        let mac = hex(&c.assinatura(format!("{iv}{valor}").as_bytes()).finalize().into_bytes());
+        let json = serde_json::json!({"iv": iv, "value": valor, "mac": mac, "tag": ""}).to_string();
+        B64.encode(json).replace('=', "%3D")
+    }
+
+    #[test]
+    fn abre_o_cookie_do_laravel_e_recusa_o_que_foi_mexido() {
+        let c = chaveiro();
+        let id = "a".repeat(40);
+        assert_eq!(c.nome_do_cookie(), "alfamatriz-session");
+        let bom = cookie(&c, "alfamatriz-session", &id);
+        assert_eq!(c.abrir(&format!("x=1; alfamatriz-session={bom}; y=2")), Some(id.clone()));
+
+        // Cookie de outro nome, assinado pela mesma chave, não serve de sessão.
+        assert_eq!(c.abrir(&format!("alfamatriz-session={}", cookie(&c, "XSRF-TOKEN", &id))), None);
+        let mut mexido = B64.decode(bom.replace("%3D", "=")).unwrap();
+        let meio = mexido.len() / 2;
+        mexido[meio] ^= 1;
+        assert_eq!(c.abrir(&format!("alfamatriz-session={}", B64.encode(mexido))), None);
+        for lixo in ["", "alfamatriz-session=", "alfamatriz-session=%", "alfamatriz-session=%zz", "alfamatriz-session=e30="] {
+            assert_eq!(c.abrir(lixo), None, "{lixo}");
+        }
+    }
+
+    #[test]
+    fn acha_o_token_no_meio_da_sessao() {
+        let t = "Zz9".repeat(13) + "k";
+        let sessao = format!("a:2:{{s:9:\"_previous\";a:0:{{}}s:6:\"_token\";s:40:\"{t}\";}}");
+        assert_eq!(token_da_sessao(&B64.encode(sessao)), Some(t));
+        assert_eq!(token_da_sessao(&B64.encode("a:0:{}")), None);
+    }
+
+    #[test]
+    fn sem_o_que_precisa_nao_sobe() {
+        assert!(Chaveiro::do_ambiente(|_| None).is_err());
+        let k = format!("base64:{}", B64.encode([1u8; 32]));
+        assert!(Chaveiro::do_ambiente(|n| match n {
+            "APP_KEY" => Some(k.clone()),
+            "SESSION_DRIVER" => Some("redis".into()),
+            _ => None,
+        }).is_err());
+    }
+}

@@ -1,0 +1,180 @@
+export type EtapaEmCurso = 'aberta' | 'backlog' | 'em_desenvolvimento' | 'em_revisao' | 'em_staging' | 'em_producao';
+export type Etapa = EtapaEmCurso | 'concluida' | 'cancelada';
+export type Prioridade = 'critica' | 'alta' | 'media' | 'baixa' | 'nao_definida';
+export type Tipo = 'desenvolvimento' | 'bug' | 'operacional';
+
+export interface EtapaNaTela {
+    chave: Etapa;
+    rotulo: string;
+    cor: string;
+    limite: number | null;
+    horas_ate_envelhecer: number | null;
+    portao: string | null;
+    vazio: string;
+    tem_veredito: boolean;
+    e_portao: boolean;
+    encerrada: boolean;
+}
+export interface Pessoa { id: number; nome: string; ativa: boolean; escolhivel: boolean }
+export interface Sistema { id: number; nome: string; slug: string; ativo: boolean; natureza: string; marca: boolean }
+export interface Progresso { feitos: number; total: number }
+export interface Eu {
+    id: number;
+    nome: string;
+    incluir: boolean;
+    editar: boolean;
+    excluir: boolean;
+    triar: boolean;
+    admin: boolean;
+    exibicao: boolean;
+}
+
+export interface Tarefa {
+    id: number;
+    titulo: string;
+    resumo?: string;
+    tipo: Tipo;
+    prioridade: Prioridade;
+    etapa: Etapa;
+    sistema?: number;
+    responsavel?: number;
+    criada_por?: number;
+    criada_em: number;
+    entrou_em: number;
+    prazo?: string;
+    combinado_para?: string;
+    tem_cliente: boolean;
+    bloqueio?: { em: number; motivo: string };
+    retorno?: { rotulo: string; motivo: string | null };
+    pergunta?: { em: number; para: number | null; de: number | null; rodada: number; texto: string | null };
+    mae?: { id: number; titulo: string };
+    subtarefas?: Progresso;
+    itens?: Progresso;
+    comentarios: number;
+    anexos: number;
+    apontado?: number;
+    interlocutor?: number;
+    versao?: string;
+    veredito?: { aprovado: boolean; por: number | null };
+    arquivada?: { em: number; por: number | null; motivo: string | null; rotulo: string; nota: string | null };
+    parada: boolean;
+    /** Muda quando qualquer coisa da tarefa muda, até o que o card não mostra. */
+    marca: number;
+}
+
+export type Ordem = Partial<Record<Etapa, number[]>>;
+
+export interface Completo {
+    versao: string;
+    agora: number;
+    eu: Eu;
+    token: string;
+    casa: string;
+    minutos: number | null;
+    vira_compromisso: boolean;
+    demo: boolean;
+    etapas: EtapaNaTela[];
+    fluxos: Record<Tipo, Record<Etapa, Etapa[]>>;
+    motivos_do_arquivo: [string, string][];
+    pessoas: Pessoa[];
+    sistemas: Sistema[];
+    tarefas: Tarefa[];
+    ordem: Ordem;
+    hoje: number;
+}
+export interface Mudanca {
+    versao: string;
+    agora: number;
+    tarefas: Tarefa[];
+    sairam: number[];
+    ordem: Ordem;
+    pessoas?: Pessoa[];
+    sistemas?: Sistema[];
+    hoje: number;
+}
+
+export interface Resumo { id: number; titulo: string; etapa: Etapa; responsavel: number | null }
+export interface Item { id: number; texto: string; feito: boolean }
+export interface Anexo { id: number; nome: string; imagem: boolean; miniatura: boolean; tamanho: number; autor: number | null }
+export interface Entrega {
+    numero: number;
+    por: number | null;
+    em: number;
+    o_que_foi_feito: string;
+    como_testar: string;
+    pr_commits: string | null;
+}
+export interface Referencia {
+    pr: boolean;
+    nome: string;
+    titulo: string;
+    url: string | null;
+    autor: string | null;
+    estado: string | null;
+    branch: string | null;
+}
+export interface Teste { aprovado: boolean; por: number | null; em: number; notas: string | null; vale: boolean }
+export interface Evento { etapa: string; em: number; por: number | null; motivo: string | null; volta: boolean }
+export interface Combinado { em: number; por: string; de: string | null; para: string | null }
+export interface Comentario { id: number; autor: number | null; texto: string; em: number; pergunta: boolean; editado: boolean }
+export interface Detalhe {
+    tarefa: Tarefa | null;
+    detalhes: string | null;
+    pedido_por: string | null;
+    defeito_quem: string | null;
+    defeito_quando: string | null;
+    duplicada_de: Resumo | null;
+    duplicadas: Resumo[];
+    subtarefas: Resumo[];
+    itens: Item[];
+    anexos: Anexo[];
+    retorno_anexos: number[];
+    entregas: Entrega[];
+    entrega_atual: number | null;
+    referencias: Referencia[];
+    testes: Teste[];
+    eventos: Evento[];
+    combinados: Combinado[];
+    conversa: boolean;
+    escreve: boolean;
+    novas: number;
+    comentarios: Comentario[];
+}
+export interface Parecida {
+    id: number;
+    titulo: string;
+    etapa: string;
+    prioridade: string;
+    sistema: number | null;
+    arquivada: boolean;
+}
+
+export interface Encerrada extends Tarefa { ciclo: number; mexida_em: number }
+export interface PaginaDoHistorico { tarefas: Encerrada[]; total: number; geral: number; pagina: number; paginas: number }
+
+export interface NaLista {
+    tarefa: number;
+    titulo: string;
+    etapa: Etapa;
+    velha: boolean;
+    novas: number;
+    pergunta_para_voce: boolean;
+    autor: number | null;
+    previa: string;
+    em: number;
+}
+export interface Mensagem extends Comentario { nova: boolean; tique: 'enviada' | 'entregue' | 'lida' | null }
+export interface SalaDeConversa {
+    tarefa: number;
+    titulo: string;
+    etapa: Etapa;
+    espera_voce: boolean;
+    espera_de: number | null;
+    rodadas: number;
+    somente_leitura: boolean;
+    pode_perguntar: boolean;
+    outro_lado: number | null;
+    participantes: number[];
+    presenca: { id: number; ligado: boolean; visto_em: number | null }[];
+    mensagens: Mensagem[];
+}

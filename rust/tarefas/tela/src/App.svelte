@@ -1,0 +1,248 @@
+<script lang="ts">
+    import { onMount, tick, untrack } from 'svelte';
+    import Ajuda from './Ajuda.svelte';
+    import { pedir } from './api';
+    import { arrasto } from './arrasto.svelte';
+    import { atalho } from './atalhos';
+    import Avisos from './Avisos.svelte';
+    import BarraDeFiltros from './BarraDeFiltros.svelte';
+    import Chips from './Chips.svelte';
+    import Coluna from './Coluna.svelte';
+    import Conversas from './Conversas.svelte';
+    import Detalhe from './Detalhe.svelte';
+    import { pendencias } from './espera';
+    import { filtros } from './filtros.svelte';
+    import Formulario from './Formulario.svelte';
+    import Historico from './Historico.svelte';
+    import Icone, { type Desenho } from './Icone.svelte';
+    import { movimento } from './movimento.svelte';
+    import OQueEspera from './OQueEspera.svelte';
+    import { quadro } from './quadro.svelte';
+    import Sessao from './Sessao.svelte';
+    import TabelaDeRaias from './TabelaDeRaias.svelte';
+    import TituloDaFaixa from './TituloDaFaixa.svelte';
+    import type { PaginaDoHistorico } from './tipos';
+    import { ui, type Aba } from './ui.svelte';
+
+    // O que o endereço pede para abrir vale uma vez: o F5 seguinte não abre de novo.
+    const pedido = new URLSearchParams(location.search);
+    let campoDeBusca = $state<HTMLInputElement>();
+    let simulado = $state('');
+    let simulando = $state(false);
+    let historico = $state.raw<PaginaDoHistorico>();
+    let espera = $derived(quadro.estado === 'pronto' && !quadro.eu.exibicao ? pendencias().length : 0);
+
+    onMount(() => {
+        quadro.abrir().then(chegar);
+        const relogio = setInterval(() => quadro.tique(), 20_000);
+        return () => clearInterval(relogio);
+    });
+
+    async function chegar() {
+        if (quadro.estado !== 'pronto') return;
+        const tarefa = Number(pedido.get('tarefa'));
+        const compromisso = Number(pedido.get('de_compromisso'));
+        if (tarefa) ui.abrir(tarefa);
+        if (compromisso && quadro.eu.incluir) {
+            const c = await pedir<{ compromisso: number; titulo: string; resumo: string | null; prazo: string | null }>('GET', `api/compromissos/${compromisso}`).catch(() => null);
+            if (c) ui.nova = { titulo: c.titulo, resumo: c.resumo ?? '', prazo: c.prazo ?? '', compromisso: c.compromisso };
+        } else if (pedido.get('esperando') === '1') ui.espera = 'lista';
+        else if (!tarefa && !quadro.demo && quadro.eu.editar && !quadro.eu.exibicao && pendencias().length) {
+            const { mostrar } = await pedir<{ mostrar: boolean }>('POST', 'api/espera/aviso').catch(() => ({ mostrar: false }));
+            if (mostrar && !ui.janelas.length) ui.espera = 'aviso';
+        }
+    }
+
+    $effect(() => filtros.guardarNoEndereco());
+    $effect(() => {
+        void filtros.busca;
+        void ui.aba;
+        void quadro.noticias;
+        return untrack(() => filtros.procurarNoServidor());
+    });
+    $effect(() => {
+        if (ui.aba !== 'arquivadas' || quadro.estado !== 'pronto') return;
+        void quadro.noticias;
+        untrack(() => quadro.lerArquivadas());
+    });
+    $effect(() => {
+        document.documentElement.toggleAttribute('data-cards-compactos', ui.compacto);
+        document.documentElement.toggleAttribute('data-tela-cheia', ui.telaCheia && ui.aba !== 'historico');
+    });
+
+    function aoTeclar(e: KeyboardEvent) {
+        if (e.defaultPrevented || ui.janelas.length || quadro.estado !== 'pronto') return;
+        if (e.key === 'Escape') {
+            if (movimento.pendente) movimento.pendente = null;
+            else if (ui.menu !== null) ui.menu = null;
+            else if (ui.filtros) ui.filtros = false;
+            else if (ui.conversas) return;
+            else if (ui.telaCheia) ui.trocarTelaCheia();
+            return;
+        }
+        const alvo = e.target as HTMLElement;
+        if (alvo.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+        // Enter num botão é o clique dele.
+        if (e.key === 'Enter' && alvo.closest('button, a, [role=button]')) return;
+        if (e.key === '/') {
+            e.preventDefault();
+            if (ui.telaCheia) ui.filtros = true;
+            tick().then(() => campoDeBusca?.focus());
+        } else if (ui.aba !== 'historico' && atalho(e)) e.preventDefault();
+    }
+
+    async function simular() {
+        simulando = true;
+        simulado = await pedir<{ frase: string }>('POST', 'demo/simular').then((r) => r.frase, () => 'O servidor não respondeu.');
+        simulando = false;
+    }
+    function trocarAba(aba: Aba) {
+        ui.aba = aba;
+        ui.menu = null;
+        movimento.pendente = null;
+        filtros.pagina = 1;
+    }
+    const total = $derived(ui.aba === 'arquivadas' ? quadro.arquivadas?.length ?? 0 : quadro.tarefas.size);
+    let contexto = $derived.by(() => {
+        if (ui.aba === 'historico') return historico ? `${historico.total < historico.geral ? `${historico.total} de ` : ''}${historico.geral} no histórico` : '';
+        return `${filtros.quantos ? `${filtros.visiveis} de ` : ''}${total} ${ui.aba === 'arquivadas' ? 'arquivadas' : 'em curso'}`;
+    });
+
+    // Sombra na borda diz que há coluna para o lado.
+    let rolagem = $state<HTMLElement>();
+    let bordas = $state({ esquerda: false, direita: false });
+    function medir() {
+        if (rolagem) bordas = { esquerda: rolagem.scrollLeft > 1, direita: rolagem.scrollLeft + rolagem.clientWidth < rolagem.scrollWidth - 1 };
+    }
+    $effect(() => {
+        if (!rolagem) return;
+        const olho = new ResizeObserver(medir);
+        olho.observe(rolagem);
+        return () => olho.disconnect();
+    });
+
+    const ABAS: [Aba, string, Desenho][] = [['quadro', 'Quadro', 'grade'], ['historico', 'Histórico', 'relogio'], ['arquivadas', 'Arquivadas', 'arquivo']];
+    const botao = 'shrink-0 h-[34px] max-md:h-11 rounded-control border flex items-center justify-center transition hover:text-brand hover:border-brand';
+    const pequeno = 'shrink-0 h-[28px] max-md:h-11 rounded-badge border flex items-center justify-center gap-1.5 text-[12px] transition hover:text-brand hover:border-brand';
+    const primario = 'shrink-0 px-3 rounded-control bg-brand text-on-brand font-semibold text-[12.5px] whitespace-nowrap hover:bg-brand-bright transition';
+</script>
+
+<!-- O ponteiro só volta a se mexer depois que o arrasto acaba: é a rede para quando o card some no meio. -->
+<svelte:window onkeydown={aoTeclar} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }} />
+
+<main data-altura-da-janela class="h-dvh flex flex-col gap-3 p-4 max-md:p-3 max-md:pb-20">
+    <header class="shrink-0 flex items-center gap-2">
+        {#if quadro.casa}
+            <a href={quadro.casa} title="Voltar ao AlfaMatriz" aria-label="Voltar ao AlfaMatriz" class="{botao} w-[34px] max-md:w-11 border-btn-line text-ink-mute"><span class="h-4 w-4"><Icone nome="anterior" /></span></a>
+        {/if}
+        <h1 class="font-display text-[20px] font-semibold">Tarefas</h1>
+        {#if quadro.estado === 'pronto'}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{contexto}</p>{/if}
+        <div class="ml-auto flex items-center gap-2">
+            {#if quadro.estado === 'pronto' && !quadro.eu.exibicao}
+                <button type="button" onclick={() => (ui.espera = 'lista')} data-espera-botao aria-label="O que espera você: {espera}" class="{botao} px-3 gap-1.5 text-[12.5px] whitespace-nowrap {espera ? 'font-semibold !text-warn' : 'text-ink-mute'}"
+                        style={espera ? 'border-color: var(--warn-line); background: var(--warn-tint)' : 'border-color: var(--btn-line)'}>
+                    <span class="h-4 w-4"><Icone nome="alerta" /></span><span class="max-lg:hidden">O que espera você ·</span><span class="tabular">{espera}</span></button>
+            {/if}
+            <button type="button" onclick={() => ui.trocarTema()} aria-label={ui.claro ? 'Usar tema escuro' : 'Usar tema claro'} title={ui.claro ? 'Tema escuro' : 'Tema claro'}
+                    class="{botao} w-[34px] max-md:w-11 border-btn-line text-ink-mute"><span class="h-4 w-4"><Icone nome={ui.claro ? 'lua' : 'sol'} /></span></button>
+            {#if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[34px] max-md:h-11">+ Nova tarefa</button>{/if}
+        </div>
+    </header>
+
+    {#if quadro.demo}
+        <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-ink-dim">
+            <span>Demonstração com tarefas fictícias.</span>
+            <button type="button" onclick={simular} disabled={simulando} class="{botao} px-3 font-semibold border-btn-line text-ink-dim">Simular alguém mexendo</button>
+            <span role="status" class="min-w-0">{simulado}</span>
+        </div>
+    {/if}
+
+    {#if quadro.estado === 'erro'}
+        <div role="alert" class="flex-1 flex flex-col items-center justify-center gap-3 text-center">
+            <p class="text-[14px] text-ink-dim">Não consegui carregar o quadro. {quadro.erro}</p>
+            <button type="button" onclick={() => quadro.abrir().then(chegar)} class="{botao} px-4 text-[13px] font-semibold border-btn-line">Tentar de novo</button>
+        </div>
+    {:else if quadro.estado === 'carregando'}
+        <p role="status" class="flex-1 flex items-center justify-center text-[13px] text-ink-mute">Carregando o quadro…</p>
+    {:else}
+        <nav aria-label="Tarefas" class="shrink-0 flex gap-1 border-b border-line">
+            {#each ABAS as [aba, nome, icone] (aba)}
+                <button type="button" onclick={() => trocarAba(aba)} aria-current={ui.aba === aba ? 'page' : undefined}
+                        class="-mb-px h-9 max-md:h-11 px-3 max-md:flex-1 inline-flex items-center justify-center gap-1.5 border-b-2 text-[13px] transition {ui.aba === aba ? 'border-brand font-semibold text-ink' : 'border-transparent text-ink-mute hover:text-ink'}">
+                    <span class="h-[15px] w-[15px]"><Icone nome={icone} peso={1.7} /></span>{nome}</button>
+            {/each}
+        </nav>
+        <BarraDeFiltros bind:campoDeBusca />
+
+        {#if ui.aba === 'historico'}
+            <Historico bind:pagina={historico} />
+        {:else}
+            <div data-corpo-do-quadro class="relative flex-1 min-h-0 flex flex-col rounded-panel border border-line bg-board overflow-hidden">
+                {#if bordas.esquerda && !filtros.comoTabela}<div aria-hidden="true" class="max-lg:hidden pointer-events-none absolute left-0 inset-y-0 w-10 z-10" style="background: linear-gradient(90deg, rgb(var(--canvas) / 0.55), transparent)"></div>{/if}
+                {#if bordas.direita && !filtros.comoTabela}<div aria-hidden="true" class="max-lg:hidden pointer-events-none absolute right-0 inset-y-0 w-10 z-10" style="background: linear-gradient(270deg, rgb(var(--canvas) / 0.55), transparent)"></div>{/if}
+                <div data-cabeca-do-quadro class="shrink-0 h-[44px] flex items-center gap-2 px-3.5 border-b border-line">
+                    <button type="button" onclick={() => (ui.ajuda = 'fluxo')} title="Como a esteira funciona" aria-label="Como a esteira funciona" class="shrink-0 h-[28px] w-[28px] max-md:h-11 max-md:w-11 rounded-badge flex items-center justify-center text-ink-mute hover:text-brand transition"><span class="h-[18px] w-[18px]"><Icone nome="duvida" peso={1.7} /></span></button>
+                    <div data-so-na-tela-cheia class="shrink-0 items-center gap-2">
+                        <button type="button" onclick={() => (ui.filtros = !ui.filtros)} aria-expanded={ui.filtros} title="Buscar, filtrar e agrupar em raias · /" class="{pequeno} px-2.5 {ui.filtros ? 'border-brand text-brand-text' : 'border-btn-line text-ink-dim'}"><span class="h-3 w-3"><Icone nome="funil" /></span>Buscar e filtrar</button>
+                        {#if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[28px]">+ Nova tarefa</button>{/if}
+                    </div>
+                    <div data-chips-do-quadro class="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto">
+                        {#each filtros.recortes as r (r.chave)}
+                            <button type="button" onclick={r.tirar} data-tirar-filtro={r.chave} title="Tirar este filtro" class="{pequeno} px-2.5 max-w-[240px] border-line text-ink-dim"><span class="h-3 w-3 shrink-0"><Icone nome="fechar" /></span><span class="truncate">{r.rotulo}</span></button>
+                        {/each}
+                        {#if filtros.agrupado && filtros.quantos}
+                            <button type="button" onclick={() => (filtros.comoQuadro = !filtros.comoQuadro)} class="{pequeno} px-2.5 border-line text-ink-dim whitespace-nowrap"><span class="h-3 w-3"><Icone nome={filtros.comoQuadro ? 'lista' : 'grade'} /></span>{filtros.comoQuadro ? 'ver como lista' : 'ver como quadro'}</button>
+                        {/if}
+                        {#if ui.aba === 'quadro'}<Chips />{/if}
+                    </div>
+                    {#if !quadro.ligado}<span role="status" class="shrink-0 text-[12px] text-warn">Sem conexão. Religando…</span>{/if}
+                    <button type="button" onclick={() => ui.trocarCompacto()} aria-pressed={ui.compacto} aria-label="Cards compactos" title={ui.compacto ? 'Mostrar os cards completos' : 'Cards compactos: ver mais tarefas de uma vez'}
+                            class="{pequeno} w-[28px] max-md:w-11 {ui.compacto ? 'border-brand text-brand' : 'border-btn-line text-ink-mute'}"><span class="h-[14px] w-[14px]"><Icone nome="lista" /></span></button>
+                    <button type="button" onclick={() => ui.trocarTelaCheia()} aria-pressed={ui.telaCheia} aria-label="Tela cheia" title={ui.telaCheia ? 'Sair da tela cheia · Esc' : 'Expandir o quadro para a tela inteira'}
+                            class="{pequeno} max-md:hidden w-[28px] border-btn-line text-ink-mute"><span class="h-[14px] w-[14px]"><Icone nome={ui.telaCheia ? 'encolher' : 'expandir'} /></span></button>
+                </div>
+
+                {#if ui.aba === 'arquivadas' && !quadro.arquivadas}
+                    <p role="status" class="py-10 text-center text-[13px] text-ink-mute">Carregando as arquivadas…</p>
+                {:else if filtros.comoTabela}
+                    <TabelaDeRaias />
+                {:else}
+                    <div class="lg:hidden shrink-0 flex gap-1.5 overflow-x-auto px-3 pt-3">
+                        {#each quadro.etapas as e (e.chave)}
+                            <button type="button" onclick={() => (ui.etapaNoCelular = e.chave)} aria-pressed={ui.etapaNoCelular === e.chave}
+                                    class="shrink-0 h-11 px-3 rounded-control border text-[12.5px] whitespace-nowrap {ui.etapaNoCelular === e.chave ? 'border-brand text-ink font-semibold bg-chip' : 'border-line text-ink-mute'}">
+                                {e.rotulo} <span class="ml-1 tabular text-[11px]">{filtros.colunas[e.chave].length}</span></button>
+                        {/each}
+                    </div>
+
+                    <!-- O respiro de cima vai dentro da barra fixa quando há raias: fora dela, o card reaparece na fresta. -->
+                    <div data-quadro bind:this={rolagem} onscroll={medir} class="etapa-{ui.etapaNoCelular} flex-1 min-h-0 flex flex-col gap-3 overflow-auto px-3.5 pb-3.5 {filtros.agrupado ? '' : 'pt-3.5'}">
+                        {#if filtros.agrupado}
+                            <div class="sticky top-0 z-10 shrink-0 flex gap-[10px] pt-3.5 pb-1 border-b border-line" style="background: linear-gradient(var(--board), var(--board)), rgb(var(--canvas))">
+                                {#each quadro.etapas as etapa (etapa.chave)}<Coluna {etapa} parte="cabeca" cards={[]} total={filtros.colunas[etapa.chave]} />{/each}
+                            </div>
+                        {/if}
+                        {#each filtros.faixas as faixa (faixa.chave)}
+                            {#if faixa.titulo}<TituloDaFaixa {faixa} quantas={quadro.etapas.reduce((n, e) => n + faixa.colunas[e.chave].length, 0)} />{/if}
+                            <div class="flex gap-[10px] items-stretch {filtros.agrupado ? 'shrink-0 min-h-[180px] max-md:min-h-0' : 'flex-1 min-h-0'}">
+                                {#each quadro.etapas as etapa (etapa.chave)}
+                                    <Coluna {etapa} parte={filtros.agrupado ? 'corpo' : 'tudo'} faixa={faixa.chave} cards={faixa.colunas[etapa.chave]} total={filtros.colunas[etapa.chave]} />
+                                {/each}
+                            </div>
+                        {:else}<p class="py-10 text-center text-[13px] text-ink-mute">Nenhuma tarefa no recorte.</p>{/each}
+                    </div>
+                {/if}
+            </div>
+        {/if}
+    {/if}
+</main>
+
+{#if quadro.estado === 'pronto'}
+    {#if !quadro.eu.exibicao && !quadro.demo}<Conversas />{/if}
+    {#if ui.tarefa !== null}{#key ui.tarefa}<Detalhe id={ui.tarefa} />{/key}{/if}
+    {#if ui.espera}<OQueEspera />{/if}
+    {#if ui.ajuda}<Ajuda />{/if}
+    {#if ui.nova}<Formulario rascunho={ui.nova} />{/if}
+    {#if quadro.minutos}<Sessao minutos={quadro.minutos} />{/if}
+{/if}
+{#if !ui.janelas.length}<Avisos />{/if}

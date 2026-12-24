@@ -1,0 +1,138 @@
+//! Quem avisa que o quadro mudou.
+//!
+//! Há um quadro só na memória, visto por todas as pessoas ligadas. Cada conexão guarda o
+//! último que recebeu e calcula a própria diferença; quem ficou para trás pula direto para o
+//! mais novo, sem fila de mensagens perdidas.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use chrono::Utc;
+use tokio::sync::watch;
+
+use crate::banco::Banco;
+use crate::dominio::Quadro;
+
+pub struct Publicador {
+    tx: watch::Sender<Arc<Quadro>>,
+    /// Muda a cada vez que o servidor sobe, para uma versão antiga nunca parecer atual.
+    partida: i64,
+    contador: AtomicU64,
+    /// Ler e publicar em fila: sem isto, uma leitura mais velha poderia sair por último.
+    fila: tokio::sync::Mutex<()>,
+}
+
+impl Publicador {
+    pub fn novo(quadro: Quadro) -> Self {
+        let p = Publicador {
+            tx: watch::channel(Arc::new(Quadro::default())).0,
+            partida: Utc::now().timestamp_millis(),
+            contador: AtomicU64::new(0),
+            fila: tokio::sync::Mutex::new(()),
+        };
+        p.publicar(quadro);
+        p
+    }
+
+    /// Troca o quadro e avisa todo mundo. Igual ao anterior, não faz nada.
+    pub fn publicar(&self, mut quadro: Quadro) {
+        self.tx.send_if_modified(|atual| {
+            if !atual.versao.is_empty() && atual.mesmo_conteudo(&quadro) {
+                return false;
+            }
+            let n = self.contador.fetch_add(1, Ordering::Relaxed);
+            quadro.versao = format!("{}-{n}", self.partida);
+            *atual = Arc::new(std::mem::take(&mut quadro));
+            true
+        });
+    }
+
+    /// Lê o banco e publica. Quem grava chama isto antes de responder.
+    pub async fn atualizar(&self, banco: &Banco) -> sqlx::Result<()> {
+        let _vez = self.fila.lock().await;
+        self.publicar(banco.quadro().await?);
+        Ok(())
+    }
+
+    pub fn atual(&self) -> Arc<Quadro> {
+        self.tx.borrow().clone()
+    }
+
+    pub fn assinar(&self) -> watch::Receiver<Arc<Quadro>> {
+        self.tx.subscribe()
+    }
+}
+
+/// Vigia o banco: o resto do AlfaMatriz continua escrevendo nele pelo PHP.
+///
+/// Uma pergunta leve por segundo, feita uma vez para todas as pessoas ligadas (hoje cada
+/// navegador faz a sua). Só quando a resposta muda o quadro é lido de novo.
+pub async fn vigiar(banco: Banco, publicador: Arc<Publicador>) {
+    let mut ultima = String::new();
+    let mut desde_a_leitura = 0u32;
+    // As datas do Laravel param no segundo: duas gravações no mesmo segundo deixam a mesma
+    // marca. Por isso toda mudança é lida de novo nos dois ciclos seguintes.
+    let mut reler = 0u32;
+
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        desde_a_leitura += 1;
+
+        let marca = match banco.assinatura().await {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("quadro: o banco não respondeu ({e}); tentando de novo");
+                tokio::time::sleep(Duration::from_secs(4)).await;
+                continue;
+            }
+        };
+        if marca != ultima {
+            reler = 3;
+        }
+        // De minuto em minuto relê de qualquer jeito: pega nome de pessoa e sistema, e
+        // a tarefa que passou da idade.
+        if reler == 0 && desde_a_leitura < 60 {
+            continue;
+        }
+
+        match publicador.atualizar(&banco).await {
+            Ok(()) => {
+                ultima = marca;
+                desde_a_leitura = 0;
+                reler = reler.saturating_sub(1);
+            }
+            Err(e) => eprintln!("quadro: falha ao ler as tarefas ({e})"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::dominio::{Etapa, Tarefa};
+
+    fn quadro(titulo: &str) -> Quadro {
+        Quadro::montar(vec![Tarefa::nova(1, titulo, Etapa::Aberta, 0)], vec![], vec![], 0, 0)
+    }
+
+    #[tokio::test]
+    async fn so_avisa_quando_muda_de_verdade() {
+        let p = Publicador::novo(quadro("a"));
+        let mut rx = p.assinar();
+        let v = p.atual().versao.clone();
+
+        p.publicar(quadro("a"));
+        assert!(!rx.has_changed().unwrap());
+        assert_eq!(p.atual().versao, v);
+
+        p.publicar(quadro("b"));
+        assert!(rx.has_changed().unwrap());
+        assert_ne!(rx.borrow_and_update().versao, v);
+    }
+
+    #[test]
+    fn quadro_vazio_tambem_ganha_versao() {
+        assert!(!Publicador::novo(Quadro::default()).atual().versao.is_empty());
+    }
+}

@@ -1,0 +1,65 @@
+import { pedir } from './api';
+import { quadro } from './quadro.svelte';
+import type { NaLista } from './tipos';
+
+/** As conversas da pessoa, para o botão do canto e o som. */
+class Conversas {
+    lista = $state.raw<NaLista[]>([]);
+    som = $state(true);
+    /** A conversa na tela agora: ela não toca, porque a pessoa já está vendo. */
+    aberta: number | null = null;
+    total = $derived(this.lista.reduce((n, c) => n + c.novas, 0));
+    #vistas: Map<number, number> | null = null;
+    #audio: AudioContext | undefined;
+
+    async bater() {
+        if (quadro.demo) return;
+        try {
+            const { conversas, som } = await pedir<{ conversas: NaLista[]; som: boolean }>('GET', 'api/conversas');
+            this.som = som;
+            // A primeira leitura só aprende o que já existe: não é aviso.
+            const chegou = this.#vistas && conversas.some((c) => c.tarefa !== this.aberta && c.novas > (this.#vistas!.get(c.tarefa) ?? 0));
+            this.#vistas = new Map(conversas.map((c) => [c.tarefa, c.novas]));
+            this.lista = conversas;
+            if (chegou && som) this.#tocar();
+        } catch {
+            // Sem rede, fica o que já estava; a próxima batida tenta de novo.
+        }
+    }
+
+    async trocarSom() {
+        this.som = !this.som;
+        await pedir('POST', 'api/som', { ligado: this.som }).catch(() => (this.som = !this.som));
+    }
+
+    /** O navegador só deixa tocar depois que a pessoa mexeu na página. */
+    acordar() {
+        try {
+            this.#audio ??= new AudioContext();
+            if (this.#audio.state === 'suspended') this.#audio.resume();
+        } catch { /* Sem áudio, o número no botão continua avisando. */ }
+    }
+
+    #tocar() {
+        const a = this.#audio;
+        if (a?.state !== 'running') return;
+        for (const [nota, quando] of [[523, 0], [659, 0.14]] as const) {
+            const som = a.createOscillator();
+            const volume = a.createGain();
+            const t = a.currentTime + quando;
+            som.frequency.value = nota;
+            // Entrada lenta e cauda longa: o timbre macio que o time escolheu.
+            volume.gain.setValueAtTime(0.0001, t);
+            volume.gain.exponentialRampToValueAtTime(0.2, t + 0.03);
+            volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+            som.connect(volume).connect(a.destination);
+            som.start(t);
+            som.stop(t + 0.46);
+        }
+    }
+}
+
+/** O que ficou escrito e não foi enviado, por tarefa: fechar a janela não apaga. */
+export const rascunhos = new Map<number, string>();
+
+export const conversas = new Conversas();

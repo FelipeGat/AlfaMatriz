@@ -1,0 +1,916 @@
+//! As portas: a tela, o quadro ao vivo e tudo o que se faz nele.
+//!
+//! Toda porta de dados exige o login do AlfaMatriz; toda porta que grava exige também o
+//! token da sessão, que outro site não tem como saber.
+
+use std::collections::BTreeMap;
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Multipart, Path, Query, State};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use chrono::Utc;
+use rust_embed::RustEmbed;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::Row;
+use tokio_stream::wrappers::ReceiverStream;
+use tower_http::compression::CompressionLayer;
+use tower_http::set_header::SetResponseHeaderLayer;
+
+use crate::acoes::{Acao, Campo, Casa, Erro, Movimento, Nova, regra};
+use crate::anexos::{self, Recebido};
+use crate::ao_vivo::Publicador;
+use crate::banco::{Banco, FiltroDoHistorico, Recorte, marca_enviada};
+use crate::demo::Demo;
+use crate::dominio::*;
+use crate::registro::{self, PESSOA};
+use crate::regras;
+use crate::sessao::{Chaveiro, Quem, Sessao, iguais};
+
+/// A tela compilada vai dentro do programa: um arquivo só para publicar.
+#[derive(RustEmbed)]
+#[folder = "tela/dist"]
+struct Tela;
+
+#[derive(Clone)]
+pub enum Fonte {
+    Demo(Arc<Demo>),
+    Banco { banco: Banco, chaveiro: Arc<Chaveiro>, casa: Arc<Casa> },
+}
+
+#[derive(Clone)]
+pub struct Estado {
+    pub publicador: Arc<Publicador>,
+    pub fonte: Fonte,
+}
+
+// ---- erros ----------------------------------------------------------------------------------
+
+enum Falha {
+    Acao(Erro),
+    /// Sem login. Leva o endereço de entrar.
+    Entrar(String),
+    /// A tela ficou aberta de um login para outro.
+    Token,
+    Demo,
+}
+
+impl<E: Into<Erro>> From<E> for Falha {
+    fn from(e: E) -> Self {
+        Falha::Acao(e.into())
+    }
+}
+
+impl IntoResponse for Falha {
+    fn into_response(self) -> Response {
+        let diz = |status: StatusCode, frase: String| (status, Json(json!({ "erro": frase }))).into_response();
+        match self {
+            Falha::Acao(Erro::Regra(f)) => diz(StatusCode::UNPROCESSABLE_ENTITY, f),
+            Falha::Acao(Erro::Proibido(f)) => diz(StatusCode::FORBIDDEN, f),
+            Falha::Acao(Erro::NaoAchou(f)) => diz(StatusCode::NOT_FOUND, f.into()),
+            // O erro do banco fica no registro do servidor; a tela recebe só uma frase.
+            Falha::Acao(Erro::Banco(e)) => {
+                eprintln!("quadro: {e}");
+                diz(StatusCode::SERVICE_UNAVAILABLE, "O banco não respondeu. Nada foi gravado; tente de novo.".into())
+            }
+            Falha::Acao(Erro::Arquivo(e)) => {
+                eprintln!("quadro: arquivo: {e}");
+                diz(StatusCode::INTERNAL_SERVER_ERROR, "Não deu para guardar o arquivo. Nada foi gravado.".into())
+            }
+            Falha::Entrar(url) => {
+                (StatusCode::UNAUTHORIZED, Json(json!({ "erro": "Sua sessão terminou.", "entrar": url }))).into_response()
+            }
+            Falha::Token => diz(
+                StatusCode::from_u16(419).unwrap_or(StatusCode::FORBIDDEN),
+                "Você entrou de novo em outra aba. Recarregue esta página.".into(),
+            ),
+            Falha::Demo => diz(StatusCode::FORBIDDEN, "A demonstração não grava.".into()),
+        }
+    }
+}
+
+type Resposta<T = Json<Value>> = Result<T, Falha>;
+
+fn sem_permissao() -> Falha {
+    Falha::Acao(Erro::Proibido("Você não tem permissão para executar esta ação.".into()))
+}
+
+// ---- quem pede ------------------------------------------------------------------------------
+
+/// Uma pessoa ligada que pode ler o quadro.
+struct Ligado {
+    sessao: Sessao,
+}
+
+impl Ligado {
+    fn quem(&self) -> &Quem {
+        &self.sessao.quem
+    }
+}
+
+/// O endereço de quem pede. Só o nginx da própria máquina pode dizer que é outro.
+fn origem(partes: &Parts) -> Option<String> {
+    let ponta = partes.extensions.get::<ConnectInfo<SocketAddr>>()?.0.ip();
+    let encaminhado = partes.headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
+    if ponta.is_loopback()
+        && let Some(ip) = encaminhado.and_then(|v| v.rsplit(',').next()?.trim().parse::<std::net::IpAddr>().ok())
+    {
+        return Some(ip.to_string());
+    }
+    Some(ponta.to_string())
+}
+
+fn texto_do(cabecalhos: &HeaderMap, nome: header::HeaderName) -> String {
+    cabecalhos.get(nome).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned()
+}
+
+impl FromRequestParts<Estado> for Ligado {
+    type Rejection = Falha;
+
+    async fn from_request_parts(partes: &mut Parts, e: &Estado) -> Result<Self, Falha> {
+        let sessao = match &e.fonte {
+            Fonte::Demo(_) => Sessao { id: String::new(), quem: crate::demo::quem(), token: String::new() },
+            Fonte::Banco { banco, chaveiro, .. } => {
+                // HTTP/2 pode mandar o cookie em pedaços.
+                let cookie: Vec<&str> =
+                    partes.headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).collect();
+                let agente = texto_do(&partes.headers, header::USER_AGENT);
+                chaveiro
+                    .quem(banco.pool(), &cookie.join("; "), origem(partes), agente)
+                    .await?
+                    .ok_or_else(|| Falha::Entrar(format!("{}/login", chaveiro.url)))?
+            }
+        };
+        if !sessao.quem.ler {
+            return Err(sem_permissao());
+        }
+        Ok(Ligado { sessao })
+    }
+}
+
+/// Um pedido de gravar: há banco, há login e o token confere.
+struct Escrita {
+    banco: Banco,
+    casa: Arc<Casa>,
+    quem: Quem,
+    publicador: Arc<Publicador>,
+}
+
+impl FromRequestParts<Estado> for Escrita {
+    type Rejection = Falha;
+
+    async fn from_request_parts(partes: &mut Parts, e: &Estado) -> Result<Self, Falha> {
+        let Fonte::Banco { banco, casa, .. } = &e.fonte else { return Err(Falha::Demo) };
+        let ligado = Ligado::from_request_parts(partes, e).await?;
+        let token = partes.headers.get("x-csrf-token").and_then(|v| v.to_str().ok()).unwrap_or_default();
+        if !iguais(token, &ligado.sessao.token) {
+            return Err(Falha::Token);
+        }
+        Ok(Escrita {
+            banco: banco.clone(),
+            casa: casa.clone(),
+            quem: ligado.sessao.quem,
+            publicador: e.publicador.clone(),
+        })
+    }
+}
+
+impl Escrita {
+    fn exige(&self, pode: impl Fn(&Quem) -> bool) -> Result<(), Falha> {
+        if pode(&self.quem) { Ok(()) } else { Err(sem_permissao()) }
+    }
+
+    async fn acao(&self) -> Result<Acao, Falha> {
+        Ok(Acao::nova(&self.banco, self.quem.clone(), self.casa.clone()).await?)
+    }
+
+    /// Confirma no banco e só responde depois de o quadro de todo mundo já ter mudado.
+    async fn valer(&self, acao: Acao) -> Result<(), Falha> {
+        acao.valer().await?;
+        if let Err(e) = self.publicador.atualizar(&self.banco).await {
+            // Já está gravado: o aviso atrasado sai pela vigia, um segundo depois.
+            eprintln!("quadro: gravou, mas não releu ({e})");
+        }
+        Ok(())
+    }
+}
+
+fn aviso(texto: impl Into<String>) -> Json<Value> {
+    Json(json!({ "aviso": texto.into() }))
+}
+
+fn feito() -> Json<Value> {
+    Json(json!({}))
+}
+
+// ---- rotas ----------------------------------------------------------------------------------
+
+pub fn rotas(estado: Estado) -> Router {
+    let mut rotas = Router::new()
+        .route("/saude", get(|| async { "ok" }))
+        .route("/api/quadro", get(quadro))
+        .route("/api/quadro/ao-vivo", get(ao_vivo))
+        .route("/api/quadro/posicionar", post(posicionar))
+        .route("/api/arquivadas", get(arquivadas))
+        .route("/api/historico", get(historico))
+        .route("/api/busca", get(busca))
+        .route("/api/parecidas", get(parecidas))
+        .route("/api/tarefas", post(criar).layer(DefaultBodyLimit::max(40 << 20)))
+        .route("/api/tarefas/{id}", get(detalhe).put(atualizar).delete(excluir))
+        .route("/api/tarefas/{id}/parecidas", get(parecidas_desta))
+        .route("/api/tarefas/{id}/pr-commits", get(pr_commits))
+        .route("/api/tarefas/{id}/mover", post(mover).layer(DefaultBodyLimit::max(40 << 20)))
+        .route("/api/tarefas/{id}/bloquear", post(bloquear))
+        .route("/api/tarefas/{id}/veredito", post(veredito))
+        .route("/api/tarefas/{id}/duplicada", post(duplicada))
+        .route("/api/tarefas/{id}/arquivar", post(arquivar))
+        .route("/api/tarefas/{id}/desarquivar", post(desarquivar))
+        .route("/api/tarefas/{id}/itens", post(criar_item))
+        .route("/api/tarefas/{id}/itens/ordenar", post(ordenar_itens))
+        .route("/api/itens/{id}", put(mudar_item).delete(excluir_item))
+        .route("/api/tarefas/{id}/anexos", post(anexar).layer(DefaultBodyLimit::max(40 << 20)))
+        .route("/api/anexos/{id}", get(ver_anexo).delete(excluir_anexo))
+        .route("/api/conversas", get(conversas))
+        .route("/api/conversas/lidas", post(tudo_lido))
+        .route("/api/conversas/{id}", get(conversa).post(enviar))
+        .route("/api/conversas/{id}/pessoas", post(chamar))
+        .route("/api/mensagens/{id}", put(corrigir).delete(apagar))
+        .route("/api/som", post(som))
+        .route("/api/espera/aviso", post(espera_aviso))
+        .route("/api/espera/visto", post(espera_visto))
+        .route("/api/compromissos/{id}", get(compromisso))
+        .route("/marcas/{slug}", get(marca));
+    if matches!(estado.fonte, Fonte::Demo(_)) {
+        rotas = rotas.route("/demo/simular", post(simular));
+    }
+    let fixo = |nome: &'static str, valor: &'static str| {
+        SetResponseHeaderLayer::if_not_present(
+            header::HeaderName::from_static(nome),
+            HeaderValue::from_static(valor),
+        )
+    };
+    // Só carrega e só envia para cá. A exceção é o "Sair", que é um formulário do AlfaMatriz.
+    let casa = if let Fonte::Banco { casa, .. } = &estado.fonte { casa.url.as_str() } else { "" };
+    let politica = format!(
+        "default-src 'self'; connect-src 'self'; form-action 'self' {casa}; base-uri 'self'; object-src 'none'; \
+         frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data: blob:"
+    );
+    let politica = HeaderValue::from_str(&politica).expect("o endereço do AlfaMatriz tem um caractere inválido");
+    // A compressão não toca no ao vivo: juntar bytes para comprimir atrasaria o aviso.
+    rotas
+        .fallback(tela)
+        .layer(CompressionLayer::new())
+        .layer(fixo("x-content-type-options", "nosniff"))
+        .layer(fixo("x-frame-options", "SAMEORIGIN"))
+        .layer(fixo("referrer-policy", "same-origin"))
+        .layer(fixo("permissions-policy", "camera=(), microphone=(), geolocation=()"))
+        .layer(SetResponseHeaderLayer::if_not_present(header::CONTENT_SECURITY_POLICY, politica))
+        .with_state(estado)
+}
+
+// ---- o quadro -------------------------------------------------------------------------------
+
+/// O quadro inteiro, na primeira visita.
+#[derive(Serialize)]
+struct Completo<'a> {
+    versao: &'a str,
+    agora: Instante,
+    demo: bool,
+    eu: &'a Quem,
+    /// Vai de volta em todo pedido de gravar.
+    token: &'a str,
+    /// O AlfaMatriz em volta: menu, login e sair.
+    casa: &'a str,
+    /// Quanto tempo parada a sessão aguenta. Sem isso, não expira.
+    minutos: Option<i64>,
+    vira_compromisso: bool,
+    etapas: Vec<EtapaNaTela>,
+    fluxos: BTreeMap<Tipo, BTreeMap<Etapa, &'static [Etapa]>>,
+    motivos_do_arquivo: [(&'static str, &'static str); 3],
+    pessoas: &'a [Pessoa],
+    sistemas: &'a [Sistema],
+    tarefas: Vec<&'a Tarefa>,
+    ordem: &'a BTreeMap<Etapa, Vec<Id>>,
+    hoje: u32,
+}
+
+fn completo(q: &Quadro, fonte: &Fonte, s: &Sessao) -> String {
+    let (demo, casa, minutos) = match fonte {
+        Fonte::Demo(_) => (true, "", None),
+        Fonte::Banco { chaveiro, .. } => {
+            (false, chaveiro.url.as_str(), (!s.quem.exibicao).then_some(chaveiro.minutos))
+        }
+    };
+    serde_json::to_string(&Completo {
+        versao: &q.versao,
+        agora: Utc::now().timestamp(),
+        demo,
+        eu: &s.quem,
+        token: &s.token,
+        casa,
+        minutos,
+        vira_compromisso: s.quem.vira_compromisso(),
+        etapas: etapas(),
+        fluxos: regras::tabela(),
+        motivos_do_arquivo: MOTIVOS_DO_ARQUIVO,
+        pessoas: &q.pessoas,
+        sistemas: &q.sistemas,
+        tarefas: q.tarefas.values().collect(),
+        ordem: &q.ordem,
+        hoje: q.hoje,
+    })
+    .expect("o quadro sempre vira JSON")
+}
+
+async fn quadro(State(e): State<Estado>, l: Ligado) -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")],
+        completo(&e.publicador.atual(), &e.fonte, &l.sessao),
+    )
+}
+
+#[derive(Deserialize)]
+struct Desde {
+    #[serde(default)]
+    desde: String,
+}
+
+/// Fica aberta e manda só a diferença a cada mudança.
+///
+/// `desde` é a versão que a tela já tem; ao religar, o navegador manda no lugar dela o
+/// `Last-Event-ID`. Versão que não é a atual recebe o quadro inteiro, e nunca um remendo.
+async fn ao_vivo(
+    State(e): State<Estado>,
+    Query(q): Query<Desde>,
+    cabecalhos: HeaderMap,
+    l: Ligado,
+) -> impl IntoResponse {
+    let tem = cabecalhos
+        .get("last-event-id")
+        .and_then(|v| v.to_str().ok())
+        .map_or(q.desde, str::to_owned);
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(8);
+    tokio::spawn(transmitir(e, tem, l.sessao, tx));
+    // O nginx guarda a resposta para mandar em blocos; este cabeçalho pede que não.
+    (
+        [("x-accel-buffering", "no")],
+        Sse::new(ReceiverStream::new(rx)).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))),
+    )
+}
+
+async fn transmitir(
+    e: Estado,
+    tem: String,
+    mut sessao: Sessao,
+    tx: tokio::sync::mpsc::Sender<Result<Event, Infallible>>,
+) {
+    let mut rx = e.publicador.assinar();
+    let mut ultimo = rx.borrow_and_update().clone();
+    if ultimo.versao != tem {
+        let tudo = Event::default().event("quadro").id(&ultimo.versao).data(completo(&ultimo, &e.fonte, &sessao));
+        if tx.send(Ok(tudo)).await.is_err() {
+            return;
+        }
+    }
+    let mut ronda = tokio::time::interval(Duration::from_secs(20));
+    ronda.tick().await;
+    loop {
+        tokio::select! {
+            () = tx.closed() => return,
+            mudou = rx.changed() => {
+                if mudou.is_err() {
+                    return;
+                }
+                let novo = rx.borrow_and_update().clone();
+                let mudanca = Mudanca::entre(&ultimo, &novo, Utc::now().timestamp());
+                let dados = serde_json::to_string(&mudanca).expect("a mudança sempre vira JSON");
+                if tx.send(Ok(Event::default().event("mudou").id(&novo.versao).data(dados))).await.is_err() {
+                    return;
+                }
+                ultimo = novo;
+            }
+            // A conexão dura horas: quem saiu, foi desativado ou perdeu a permissão não
+            // pode continuar recebendo.
+            _ = ronda.tick() => {
+                let Fonte::Banco { banco, chaveiro, .. } = &e.fonte else { continue };
+                let q = &sessao.quem;
+                match chaveiro.pela_sessao(banco.pool(), sessao.id.clone(), q.ip.clone(), q.agente.clone()).await {
+                    Ok(Some(s)) if s.quem.ler => {
+                        if s.quem != sessao.quem || s.token != sessao.token {
+                            sessao = s;
+                            let tudo = completo(&ultimo, &e.fonte, &sessao);
+                            let evento = Event::default().event("quadro").id(&ultimo.versao).data(tudo);
+                            if tx.send(Ok(evento)).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                    Ok(_) => {
+                        let _ = tx.send(Ok(Event::default().event("sair").data(format!("{}/login", chaveiro.url)))).await;
+                        return;
+                    }
+                    Err(erro) => eprintln!("quadro: não conferiu a sessão ({erro})"),
+                }
+            }
+        }
+    }
+}
+
+async fn arquivadas(State(e): State<Estado>, _l: Ligado) -> Resposta {
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(_) => json!([]),
+        Fonte::Banco { banco, .. } => json!(banco.arquivadas().await?),
+    }))
+}
+
+async fn historico(State(e): State<Estado>, _l: Ligado, Query(f): Query<FiltroDoHistorico>) -> Resposta {
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(_) => json!({ "tarefas": [], "total": 0, "geral": 0, "pagina": 1, "paginas": 1 }),
+        Fonte::Banco { banco, .. } => json!(banco.historico(&f).await?),
+    }))
+}
+
+async fn detalhe(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta<Response> {
+    let achado = match &e.fonte {
+        Fonte::Demo(d) => d.detalhe(id, &e.publicador.atual()),
+        Fonte::Banco { banco, .. } => banco.detalhe(id, l.quem()).await?,
+    };
+    Ok(Json(achado.ok_or(Erro::NaoAchou("Esta tarefa não existe mais."))?).into_response())
+}
+
+#[derive(Deserialize)]
+struct Busca {
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    arquivadas: bool,
+}
+
+async fn busca(State(e): State<Estado>, _l: Ligado, Query(b): Query<Busca>) -> Resposta<Json<Vec<Id>>> {
+    let termo: String = b.q.trim().chars().take(200).collect();
+    if termo.is_empty() {
+        return Ok(Json(vec![]));
+    }
+    let recorte = if b.arquivadas { Recorte::Arquivadas } else { Recorte::Quadro };
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(d) => d.buscar(&termo),
+        Fonte::Banco { banco, .. } => banco.buscar(&termo, &recorte).await?,
+    }))
+}
+
+#[derive(Deserialize)]
+struct Rascunho {
+    #[serde(default)]
+    titulo: String,
+    #[serde(default)]
+    resumo: String,
+    sistema: Option<Id>,
+}
+
+async fn parecidas(State(e): State<Estado>, _l: Ligado, Query(r): Query<Rascunho>) -> Resposta {
+    let Fonte::Banco { banco, .. } = &e.fonte else { return Ok(Json(json!([]))) };
+    Ok(Json(json!(banco.parecidas(&r.titulo, &r.resumo, r.sistema, None).await?)))
+}
+
+async fn parecidas_desta(State(e): State<Estado>, _l: Ligado, Path(id): Path<Id>) -> Resposta {
+    let Fonte::Banco { banco, .. } = &e.fonte else { return Ok(Json(json!([]))) };
+    let linha = sqlx::query("SELECT titulo, resumo, sistema_id FROM tarefas WHERE id = ? AND deleted_at IS NULL")
+        .bind(id)
+        .fetch_optional(banco.pool())
+        .await?
+        .ok_or(Erro::NaoAchou("Esta tarefa não existe mais."))?;
+    let titulo: String = linha.try_get("titulo")?;
+    let resumo: Option<String> = linha.try_get("resumo")?;
+    let lista = banco.parecidas(&titulo, &resumo.unwrap_or_default(), linha.try_get("sistema_id")?, Some(id)).await?;
+    Ok(Json(json!(lista)))
+}
+
+async fn pr_commits(State(e): State<Estado>, _l: Ligado, Path(id): Path<Id>) -> Resposta {
+    let Fonte::Banco { banco, .. } = &e.fonte else { return Ok(Json(json!({ "texto": "" }))) };
+    Ok(Json(json!({ "texto": banco.sugestao_de_pr(id).await? })))
+}
+
+// ---- gravar ---------------------------------------------------------------------------------
+
+/// O formulário com arquivos: `dados` é o JSON, `anexos` são os arquivos.
+async fn formulario<T: DeserializeOwned>(mut m: Multipart) -> Result<(T, Vec<Recebido>), Falha> {
+    let quebrou = |_| Falha::Acao(Erro::Regra("O envio chegou incompleto. Tente de novo.".into()));
+    let mut dados: Option<T> = None;
+    let mut arquivos = vec![];
+    while let Some(campo) = m.next_field().await.map_err(quebrou)? {
+        match campo.name() {
+            Some("dados") => {
+                let texto = campo.text().await.map_err(quebrou)?;
+                dados = Some(serde_json::from_str(&texto).map_err(|_| Erro::Regra("Dados inválidos.".into()))?);
+            }
+            Some("anexos") if arquivos.len() <= anexos::POR_VEZ => {
+                let nome = campo.file_name().unwrap_or_default().to_owned();
+                let bytes = campo.bytes().await.map_err(quebrou)?.to_vec();
+                arquivos.push(Recebido { nome, bytes });
+            }
+            _ => {}
+        }
+    }
+    Ok((dados.ok_or(Erro::Regra("Faltaram os dados.".into()))?, arquivos))
+}
+
+async fn criar(w: Escrita, corpo: Multipart) -> Resposta {
+    w.exige(|q| q.incluir)?;
+    let (nova, arquivos) = formulario::<Nova>(corpo).await?;
+    anexos::conferir(&arquivos, false)?;
+    let mut a = w.acao().await?;
+    let Some(id) = a.criar(nova).await? else { return Ok(aviso("Tarefa criada.")) };
+    let prontos = anexos::gravar(&w.casa.pasta, arquivos).await?;
+    if let Err(e) = guardar(&w, a, id, &prontos, false).await {
+        anexos::apagar_prontos(&w.casa.pasta, &prontos).await;
+        return Err(e);
+    }
+    Ok(Json(json!({ "aviso": "Tarefa criada.", "id": id })))
+}
+
+async fn guardar(
+    w: &Escrita,
+    mut a: Acao,
+    id: Id,
+    prontos: &[crate::acoes::ArquivoPronto],
+    devolucao: bool,
+) -> Result<(), Falha> {
+    if !prontos.is_empty() {
+        let ids = a.anexar(id, prontos).await?;
+        if devolucao {
+            a.ligar_ao_retorno(id, &ids).await?;
+        }
+    }
+    w.valer(a).await
+}
+
+async fn atualizar(w: Escrita, Path(id): Path<Id>, Json(c): Json<Campo>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let mut a = w.acao().await?;
+    let etapa = a.atualizar(id, c).await?;
+    w.valer(a).await?;
+    Ok(etapa.map_or_else(feito, |e| aviso(format!("Movida para {}.", e.rotulo()))))
+}
+
+async fn mover(w: Escrita, Path(id): Path<Id>, corpo: Multipart) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let (m, arquivos) = formulario::<Movimento>(corpo).await?;
+    anexos::conferir(&arquivos, true)?;
+    let mut a = w.acao().await?;
+    a.mover(id, m).await?;
+    let prontos = anexos::gravar(&w.casa.pasta, arquivos).await?;
+    if let Err(e) = guardar(&w, a, id, &prontos, true).await {
+        anexos::apagar_prontos(&w.casa.pasta, &prontos).await;
+        return Err(e);
+    }
+    Ok(feito())
+}
+
+#[derive(Deserialize)]
+struct Posicoes {
+    #[serde(default)]
+    etapa: String,
+    ordem: Vec<Id>,
+}
+
+async fn posicionar(w: Escrita, Json(p): Json<Posicoes>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let mut a = w.acao().await?;
+    a.posicionar(&p.etapa, &p.ordem).await?;
+    w.valer(a).await?;
+    Ok(feito())
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Texto {
+    texto: Option<String>,
+    motivo: Option<String>,
+    nota: Option<String>,
+    original: String,
+    aprovado: Option<bool>,
+    feito: Option<bool>,
+    ligado: Option<bool>,
+    para: Option<Id>,
+    pessoa: Id,
+}
+
+async fn bloquear(w: Escrita, Path(id): Path<Id>, Json(t): Json<Texto>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let mut a = w.acao().await?;
+    let ficou = a.bloquear(id, t.motivo).await?;
+    w.valer(a).await?;
+    Ok(aviso(if ficou { "Tarefa bloqueada." } else { "Tarefa destravada." }))
+}
+
+async fn veredito(w: Escrita, Path(id): Path<Id>, Json(t): Json<Texto>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let Some(aprovado) = t.aprovado else { return regra("Diga se aprovou ou reprovou.")? };
+    let mut a = w.acao().await?;
+    let etapa = a.veredito(id, aprovado, t.nota).await?;
+    w.valer(a).await?;
+    Ok(aviso(if etapa == Etapa::EmProducao { "Validação em produção registrada." } else { "Teste do staging registrado." }))
+}
+
+async fn duplicada(w: Escrita, Path(id): Path<Id>, Json(t): Json<Texto>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let mut a = w.acao().await?;
+    let original = a.duplicada(id, &t.original).await?;
+    w.valer(a).await?;
+    Ok(aviso(format!("Tarefa cancelada como duplicada de {original}.")))
+}
+
+async fn arquivar(w: Escrita, Path(id): Path<Id>, Json(t): Json<Texto>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let mut a = w.acao().await?;
+    a.arquivar(id, t.motivo, t.nota).await?;
+    w.valer(a).await?;
+    Ok(aviso("Tarefa arquivada."))
+}
+
+async fn desarquivar(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let mut a = w.acao().await?;
+    let etapa = a.desarquivar(id).await?;
+    w.valer(a).await?;
+    Ok(aviso(format!("Tarefa desarquivada: voltou para {}.", etapa.rotulo())))
+}
+
+async fn excluir(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.excluir)?;
+    let mut a = w.acao().await?;
+    let caminhos = a.excluir(id).await?;
+    w.valer(a).await?;
+    anexos::apagar(&w.casa.pasta, &caminhos).await;
+    Ok(aviso("Tarefa excluída."))
+}
+
+async fn criar_item(w: Escrita, Path(id): Path<Id>, Json(t): Json<Texto>) -> Resposta {
+    w.exige(|q| q.incluir)?;
+    let mut a = w.acao().await?;
+    let item = a.criar_item(id, t.texto).await?;
+    w.valer(a).await?;
+    Ok(Json(json!({ "id": item })))
+}
+
+async fn mudar_item(w: Escrita, Path(id): Path<Id>, Json(t): Json<Texto>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let mut a = w.acao().await?;
+    a.mudar_item(id, t.texto, t.feito).await?;
+    w.valer(a).await?;
+    Ok(feito())
+}
+
+async fn excluir_item(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.excluir)?;
+    let mut a = w.acao().await?;
+    a.excluir_item(id).await?;
+    w.valer(a).await?;
+    Ok(feito())
+}
+
+async fn ordenar_itens(w: Escrita, Path(id): Path<Id>, Json(p): Json<Posicoes>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let mut a = w.acao().await?;
+    a.ordenar_itens(id, &p.ordem).await?;
+    w.valer(a).await?;
+    Ok(feito())
+}
+
+// ---- anexos ---------------------------------------------------------------------------------
+
+async fn anexar(w: Escrita, Path(id): Path<Id>, corpo: Multipart) -> Resposta {
+    w.exige(|q| q.incluir)?;
+    let (_, arquivos) = formulario::<Value>(corpo).await?;
+    if arquivos.is_empty() {
+        return regra("Escolha um arquivo.")?;
+    }
+    anexos::conferir(&arquivos, false)?;
+    let mut a = w.acao().await?;
+    a.ficha(id).await?;
+    let prontos = anexos::gravar(&w.casa.pasta, arquivos).await?;
+    if let Err(e) = guardar(&w, a, id, &prontos, false).await {
+        anexos::apagar_prontos(&w.casa.pasta, &prontos).await;
+        return Err(e);
+    }
+    Ok(feito())
+}
+
+#[derive(Deserialize)]
+struct Tamanho {
+    #[serde(default)]
+    min: u8,
+}
+
+async fn ver_anexo(State(e): State<Estado>, _l: Ligado, Path(id): Path<Id>, Query(t): Query<Tamanho>) -> Resposta<Response> {
+    let sumiu = || Erro::NaoAchou("Anexo não encontrado no servidor.");
+    let Fonte::Banco { banco, casa, .. } = &e.fonte else { return Err(sumiu().into()) };
+    let l = sqlx::query(
+        "SELECT a.caminho, a.caminho_miniatura, a.mime, a.nome_original FROM tarefa_anexos a
+           JOIN tarefas t ON t.id = a.tarefa_id AND t.deleted_at IS NULL WHERE a.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(banco.pool())
+    .await?
+    .ok_or_else(sumiu)?;
+    let mime: String = l.try_get::<Option<String>, _>("mime")?.unwrap_or_else(|| "application/octet-stream".into());
+    let miniatura = l.try_get::<Option<String>, _>("caminho_miniatura")?.filter(|_| t.min == 1);
+    let tipo = if miniatura.is_some() { "image/jpeg".to_owned() } else { mime.clone() };
+    let caminho = miniatura.map_or_else(|| l.try_get("caminho"), Ok)?;
+    let arquivo = anexos::dentro(&casa.pasta, &caminho).ok_or_else(sumiu)?;
+    let bytes = tokio::fs::read(arquivo).await.map_err(|_| sumiu())?;
+
+    // Só imagem abre na página; o resto baixa. SVG nunca entra, então nenhuma executa nada.
+    let imagem = mime.starts_with("image/") && mime != "image/svg+xml";
+    let nome: String = l
+        .try_get::<String, _>("nome_original")?
+        .chars()
+        .map(|c| if c.is_ascii_graphic() && c != '"' && c != '\\' { c } else { '_' })
+        .collect();
+    let destino = format!("{}; filename=\"{nome}\"", if imagem { "inline" } else { "attachment" });
+    Ok((
+        [
+            (header::CONTENT_TYPE, tipo),
+            (header::CONTENT_DISPOSITION, destino),
+            (header::CACHE_CONTROL, "private, max-age=31536000, immutable".into()),
+            (header::CONTENT_SECURITY_POLICY, "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'".into()),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+async fn excluir_anexo(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.excluir)?;
+    let mut a = w.acao().await?;
+    let caminhos = a.excluir_anexo(id).await?;
+    w.valer(a).await?;
+    anexos::apagar(&w.casa.pasta, &caminhos).await;
+    Ok(feito())
+}
+
+async fn marca(State(e): State<Estado>, _l: Ligado, Path(slug): Path<String>) -> Resposta<Response> {
+    let sumiu = || Erro::NaoAchou("Este sistema não tem ícone enviado.");
+    let Fonte::Banco { casa, .. } = &e.fonte else { return Err(sumiu().into()) };
+    let arquivo = marca_enviada(&casa.pasta, &slug).ok_or_else(sumiu)?;
+    let tipo = mime_guess::from_path(&arquivo).first_or_octet_stream();
+    let bytes = tokio::fs::read(arquivo).await.map_err(|_| sumiu())?;
+    Ok(([(header::CONTENT_TYPE, tipo.as_ref()), (header::CACHE_CONTROL, "private, max-age=300")], bytes).into_response())
+}
+
+// ---- conversas ------------------------------------------------------------------------------
+
+async fn conversas(State(e): State<Estado>, l: Ligado) -> Resposta {
+    let Fonte::Banco { banco, .. } = &e.fonte else { return Ok(Json(json!({ "conversas": [], "som": false }))) };
+    Ok(Json(json!(banco.conversas(l.quem()).await?)))
+}
+
+async fn tudo_lido(w: Escrita) -> Resposta {
+    w.banco.marcar_tudo_lido(w.quem.id).await?;
+    Ok(feito())
+}
+
+async fn conversa(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta {
+    let Fonte::Banco { banco, .. } = &e.fonte else { return Err(Falha::Demo) };
+    Ok(Json(json!(banco.conversa(id, l.quem()).await?)))
+}
+
+async fn enviar(w: Escrita, Path(id): Path<Id>, Json(t): Json<Texto>) -> Resposta {
+    // Perguntar e responder pedem também editar: quem confere é a ação.
+    w.exige(|q| q.incluir)?;
+    let mut a = w.acao().await?;
+    a.enviar_mensagem(id, t.texto, t.para).await?;
+    w.valer(a).await?;
+    Ok(feito())
+}
+
+async fn chamar(w: Escrita, Path(id): Path<Id>, Json(t): Json<Texto>) -> Resposta {
+    w.exige(|q| q.incluir)?;
+    let mut a = w.acao().await?;
+    a.chamar_para_a_conversa(id, t.pessoa).await?;
+    w.valer(a).await?;
+    Ok(feito())
+}
+
+async fn corrigir(w: Escrita, Path(id): Path<Id>, Json(t): Json<Texto>) -> Resposta {
+    w.exige(|q| q.editar)?;
+    let mut a = w.acao().await?;
+    let tarefa = a.corrigir_comentario(id, t.texto).await?;
+    a.conversa_aberta(tarefa).await?;
+    w.valer(a).await?;
+    Ok(feito())
+}
+
+async fn apagar(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.excluir)?;
+    let mut a = w.acao().await?;
+    let tarefa = a.apagar_comentario(id).await?;
+    a.conversa_aberta(tarefa).await?;
+    w.valer(a).await?;
+    Ok(feito())
+}
+
+// ---- o que espera você ----------------------------------------------------------------------
+
+/// Diz se é hora de abrir o aviso sozinho e, se for, só volta a abrir daqui a duas horas.
+async fn espera_aviso(w: Escrita) -> Resposta {
+    let agora = registro::agora();
+    if !w.quem.editar || w.quem.exibicao {
+        return Ok(Json(json!({ "mostrar": false })));
+    }
+    let l = sqlx::query("SELECT espera_silenciada_ate IS NOT NULL AND espera_silenciada_ate > ? AS calado FROM users WHERE id = ?")
+        .bind(agora)
+        .bind(w.quem.id)
+        .fetch_one(w.banco.pool())
+        .await?;
+    if l.try_get::<i64, _>("calado")? != 0 {
+        return Ok(Json(json!({ "mostrar": false })));
+    }
+    silenciar(&w, agora + chrono::TimeDelta::hours(2)).await?;
+    Ok(Json(json!({ "mostrar": true })))
+}
+
+async fn espera_visto(w: Escrita) -> Resposta {
+    let fim_do_dia = registro::agora().date().and_hms_opt(23, 59, 59).unwrap_or_default();
+    silenciar(&w, fim_do_dia).await?;
+    Ok(feito())
+}
+
+async fn silenciar(w: &Escrita, ate: chrono::NaiveDateTime) -> Result<(), Falha> {
+    preferencia(w, "espera_silenciada_ate", ate.into()).await
+}
+
+/// Guarda uma escolha da própria pessoa.
+async fn preferencia(w: &Escrita, coluna: &'static str, valor: registro::Valor) -> Result<(), Falha> {
+    let mut tx = w.banco.pool().begin().await?;
+    registro::alterar(&mut tx, &w.quem, &PESSOA, w.quem.id, vec![(coluna, valor)]).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Liga ou desliga o som dos avisos. É a mesma escolha do sino do AlfaMatriz.
+async fn som(w: Escrita, Json(t): Json<Texto>) -> Resposta {
+    let Some(ligado) = t.ligado else { return regra("Diga se liga ou desliga o som.")? };
+    preferencia(&w, "aviso_sonoro", ligado.into()).await?;
+    Ok(feito())
+}
+
+/// O compromisso da Agenda que vai virar tarefa: preenche o formulário.
+async fn compromisso(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta {
+    let nada = || Erro::NaoAchou("Este compromisso não existe ou já tem tarefa.");
+    let Fonte::Banco { banco, .. } = &e.fonte else { return Err(nada().into()) };
+    if !l.quem().vira_compromisso() {
+        return Err(sem_permissao());
+    }
+    let c = sqlx::query("SELECT titulo, descricao, data FROM compromissos WHERE id = ? AND tarefa_id IS NULL")
+        .bind(id)
+        .fetch_optional(banco.pool())
+        .await?
+        .ok_or_else(nada)?;
+    let resumo: String = c.try_get::<Option<String>, _>("descricao")?.unwrap_or_default().chars().take(500).collect();
+    Ok(Json(json!({
+        "compromisso": id,
+        "titulo": c.try_get::<String, _>("titulo")?,
+        "resumo": resumo,
+        "prazo": c.try_get::<chrono::NaiveDate, _>("data")?,
+    })))
+}
+
+async fn simular(State(e): State<Estado>) -> Response {
+    let Fonte::Demo(demo) = &e.fonte else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let frase = demo.simular(Utc::now().timestamp(), &e.publicador);
+    Json(json!({ "frase": frase })).into_response()
+}
+
+async fn tela(uri: Uri) -> Response {
+    let caminho = uri.path().trim_start_matches('/');
+    let (nome, arquivo) = match Tela::get(caminho) {
+        Some(a) => (caminho, a),
+        // Endereço de tela cai no index; arquivo ou API que não existe é 404 mesmo.
+        None if !caminho.contains('.') && !caminho.starts_with("api/") => match Tela::get("index.html") {
+            Some(a) => ("index.html", a),
+            None => return StatusCode::NOT_FOUND.into_response(),
+        },
+        None => return StatusCode::NOT_FOUND.into_response(),
+    };
+    // Os arquivos de `assets/` têm o conteúdo no nome: podem ficar guardados para sempre.
+    let guardar = if nome.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
+    let tipo = mime_guess::from_path(nome).first_or_octet_stream();
+    (
+        [(header::CONTENT_TYPE, tipo.as_ref()), (header::CACHE_CONTROL, guardar)],
+        arquivo.data,
+    )
+        .into_response()
+}

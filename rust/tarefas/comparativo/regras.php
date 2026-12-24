@@ -1,0 +1,474 @@
+<?php
+
+// Ver regras.sh. Cada passo roda nos dois; diferença de resposta ou de banco é falha.
+date_default_timezone_set('America/Sao_Paulo');
+const PHP_ = 'http://127.0.0.1:8001';
+const RUST = 'http://127.0.0.1:8140';
+$db = new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT').';charset=utf8mb4', getenv('DB_USERNAME'), getenv('DB_PASSWORD'));
+$db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
+const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
+    'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos'];
+const COPIA = [...COMPARA, 'users', 'sistemas', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
+    'suporte_atendimentos', 'sessions'];
+
+function copiar(array $tabelas): void
+{
+    global $db;
+    foreach ($tabelas as $t) {
+        $db->exec("DELETE FROM rust.$t");
+        $db->exec("INSERT INTO rust.$t SELECT * FROM teste.$t");
+    }
+}
+/** Os números novos nascem iguais nos dois, mesmo depois de uma ação desfeita. */
+function alinhar(): void
+{
+    global $db;
+    foreach (COMPARA as $t) {
+        foreach (['teste', 'rust'] as $b) {
+            $db->exec("ALTER TABLE $b.$t AUTO_INCREMENT = 1");
+        }
+    }
+}
+function por(string $t, array $l): int
+{
+    global $db;
+    $db->prepare("INSERT INTO teste.$t (".implode(',', array_keys($l)).') VALUES ('.implode(',', array_fill(0, count($l), '?')).')')->execute(array_values($l));
+
+    return (int) $db->lastInsertId();
+}
+function um(string $sql)
+{
+    global $db;
+
+    return $db->query($sql)->fetchColumn();
+}
+
+function normal($v, string $campo = '')
+{
+    if (is_array($v)) {
+        // Campo ausente e campo nulo dizem o mesmo na auditoria.
+        $v = array_filter($v, fn ($x) => ! (is_array($x) && array_key_exists('de', $x) && $x['de'] === null && ($x['para'] ?? null) === null));
+        ksort($v);
+
+        return array_map(fn ($x) => normal($x), $v);
+    }
+    if (is_bool($v)) {
+        return $v ? '1' : '0';
+    }
+    if ($v === null) {
+        return null;
+    }
+    $v = (string) $v;
+    // Agora é agora: segundos de diferença entre os dois não contam.
+    if (preg_match('/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d/', $v) && abs(strtotime($v) - time()) < 300) {
+        return 'AGORA';
+    }
+
+    // O nome sorteado de cada arquivo gravado.
+    return preg_replace('/[0-9a-f]{13,}_\d{10}/', 'NOME', $v);
+}
+function linhas(string $banco): array
+{
+    global $db;
+    $tudo = [];
+    foreach (COMPARA as $t) {
+        foreach ($db->query("SELECT * FROM $banco.$t ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $l) {
+            foreach ($l as $c => $v) {
+                $j = $t === 'auditorias' && $c === 'alteracoes' ? json_decode($v ?? 'null', true) : $v;
+                $l[$c] = $c === 'duracao_segundos' && $v !== null ? intdiv((int) $v, 100) : normal($j, $c);
+            }
+            $tudo["$t#{$l['id']}"] = $l;
+        }
+    }
+
+    return $tudo;
+}
+function diferencas(array $a, array $b): array
+{
+    $d = [];
+    foreach ($a + $b as $k => $_) {
+        if (! isset($a[$k])) {
+            $d[] = "$k só no Rust: ".json_encode($b[$k], JSON_UNESCAPED_UNICODE);
+        } elseif (! isset($b[$k])) {
+            $d[] = "$k só no PHP: ".json_encode($a[$k], JSON_UNESCAPED_UNICODE);
+        } else {
+            foreach ($a[$k] as $c => $v) {
+                if ($v !== $b[$k][$c]) {
+                    $d[] = "$k.$c  PHP=".json_encode($v, JSON_UNESCAPED_UNICODE).'  RUST='.json_encode($b[$k][$c], JSON_UNESCAPED_UNICODE);
+                }
+            }
+        }
+    }
+
+    return $d;
+}
+
+function pedir(string $metodo, string $url, array $cab, $corpo = null): array
+{
+    $c = curl_init($url);
+    curl_setopt_array($c, [CURLOPT_CUSTOMREQUEST => $metodo, CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true,
+        CURLOPT_HTTPHEADER => $cab, CURLOPT_USERAGENT => 'Conferencia/1.0', CURLOPT_TIMEOUT => 30]);
+    if ($corpo !== null) {
+        curl_setopt($c, CURLOPT_POSTFIELDS, $corpo);
+    }
+    $r = curl_exec($c);
+    $n = curl_getinfo($c, CURLINFO_HEADER_SIZE);
+
+    return [curl_getinfo($c, CURLINFO_RESPONSE_CODE), substr($r, $n), substr($r, 0, $n)];
+}
+/** Entra pela tela de login do PHP e fica com o cookie que ela deu. */
+function entrar(string $email, string $senha): array
+{
+    $pote = [];
+    $guarda = function (string $cab) use (&$pote) {
+        preg_match_all('/^set-cookie: ([^=]+)=([^;]*)/mi', $cab, $m, PREG_SET_ORDER);
+        foreach ($m as $x) {
+            $pote[$x[1]] = $x[2];
+        }
+    };
+    $cookie = function () use (&$pote) {
+        return 'Cookie: '.implode('; ', array_map(fn ($k, $v) => "$k=$v", array_keys($pote), $pote));
+    };
+    [, $html, $cab] = pedir('GET', PHP_.'/login', []);
+    $guarda($cab);
+    preg_match('/name="_token" value="([^"]+)"/', $html, $m);
+    [$s, , $cab] = pedir('POST', PHP_.'/login', [$cookie()], http_build_query(['_token' => $m[1], 'email' => $email, 'password' => $senha]));
+    $guarda($cab);
+    [$s2, $html] = pedir('GET', PHP_.'/tarefas', [$cookie()]);
+    if ($s !== 302 || ! preg_match('/name="csrf-token" content="([^"]+)"/', $html, $m)) {
+        exit("login de $email não entrou ($s, $s2)\n".substr(strip_tags($html), 0, 600)."\n");
+    }
+
+    return ['cookie' => $cookie(), 'token' => $m[1]];
+}
+
+// ---- o cenário ------------------------------------------------------------------------------
+$senha = bin2hex(random_bytes(8));
+$ana = (int) um("SELECT id FROM teste.users WHERE email='ana@teste.local'");
+$db->exec("UPDATE teste.users SET name='Ana', primeiro_acesso=0 WHERE id=$ana");
+$membro = (int) um("SELECT id FROM teste.perfis WHERE slug='membro'");
+$gente = ['ana' => $ana];
+foreach (['bia' => 1, 'caio' => 1, 'davi' => 0] as $n => $ativo) {
+    $gente[$n] = por('users', ['name' => ucfirst($n), 'email' => "$n@teste.local", 'password' => password_hash($senha, PASSWORD_BCRYPT), 'ativo' => $ativo, 'primeiro_acesso' => 0]);
+    por('perfil_user', ['user_id' => $gente[$n], 'perfil_id' => $membro]);
+}
+// Um perfil que edita e não inclui: o PHP exige incluir para qualquer mensagem.
+$tarefas = (int) um("SELECT id FROM teste.permissoes WHERE recurso='tarefas'");
+$editor = por('perfis', ['nome' => 'Editor', 'slug' => 'editor']);
+por('perfil_permissao', ['perfil_id' => $editor, 'permissao_id' => $tarefas, 'ler' => 1, 'incluir' => 0, 'editar' => 1, 'excluir' => 0]);
+$gente['edu'] = por('users', ['name' => 'Edu', 'email' => 'edu@teste.local', 'password' => password_hash($senha, PASSWORD_BCRYPT), 'ativo' => 1, 'primeiro_acesso' => 0]);
+por('perfil_user', ['user_id' => $gente['edu'], 'perfil_id' => $editor]);
+$db->exec('DELETE FROM teste.auditorias');
+['bia' => $bia, 'caio' => $caio, 'davi' => $davi] = $gente;
+$sis = (int) um('SELECT MIN(id) FROM teste.sistemas');
+$compromisso = por('compromissos', ['titulo' => 'Reunião', 'descricao' => 'combinar', 'data' => '2027-01-05', 'hora' => '10:00', 'data_fim' => '2027-01-05', 'hora_fim' => '11:00', 'criado_por_id' => $ana]);
+
+$login = ['ana' => entrar('ana@teste.local', getenv('ADMIN_PASSWORD')), 'bia' => entrar('bia@teste.local', $senha), 'caio' => entrar('caio@teste.local', $senha), 'edu' => entrar('edu@teste.local', $senha)];
+$db->exec('DELETE FROM teste.auditorias');
+copiar(COPIA);
+$falhas = $passos = 0;
+foreach ($login as $n => $l) {
+    [$s, $corpo] = pedir('GET', RUST.'/api/quadro', [$l['cookie']]);
+    $q = json_decode($corpo, true);
+    $ok = $s === 200 && $q['eu']['id'] === $gente[$n] && $q['token'] === $l['token'] && $q['eu']['triar'] === ($n === 'ana');
+    echo $ok ? "ok    login de $n vale no Rust\n" : 'FALHA login de '.$n.": $s ".substr($corpo, 0, 200)."\n";
+    $falhas += ! $ok;
+}
+
+// ---- os passos ------------------------------------------------------------------------------
+function passo(string $nome, string $quem, array $php, array $rust): void
+{
+    global $login, $falhas, $passos;
+    $passos++;
+    alinhar();
+    $cab = [$login[$quem]['cookie'], 'X-CSRF-TOKEN: '.$login[$quem]['token'], 'Accept: application/json', 'X-Requested-With: XMLHttpRequest'];
+    $enviar = function (string $base, array $p, bool $multi) use ($cab) {
+        [$metodo, $url, $dados, $arquivos] = $p + [3 => []];
+        if ($multi) {
+            $corpo = $base === RUST ? ['dados' => json_encode((object) $dados)] : [];
+            if ($base === PHP_) {
+                foreach ($dados as $k => $v) {
+                    foreach (is_array($v) ? $v : [null => $v] as $i => $x) {
+                        $corpo[is_array($v) ? "{$k}[$i]" : $k] = $x === null ? '' : (is_bool($x) ? (int) $x : $x);
+                    }
+                }
+            }
+            foreach ($arquivos as $i => [$caminho, $como]) {
+                $corpo[$base === RUST ? "anexos\0$i" : "anexos[$i]"] = new CURLFile($caminho, 'application/octet-stream', $como);
+            }
+            if ($base === RUST) { // campo repetido o curl do PHP não sabe mandar
+                $b = 'x'.bin2hex(random_bytes(8));
+                $t = "--$b\r\nContent-Disposition: form-data; name=\"dados\"\r\n\r\n{$corpo['dados']}\r\n";
+                foreach ($arquivos as [$caminho, $como]) {
+                    $t .= "--$b\r\nContent-Disposition: form-data; name=\"anexos\"; filename=\"$como\"\r\nContent-Type: application/octet-stream\r\n\r\n".file_get_contents($caminho)."\r\n";
+                }
+
+                return pedir($metodo, $base.$url, [...$cab, "Content-Type: multipart/form-data; boundary=$b"], "$t--$b--\r\n");
+            }
+
+            return pedir($metodo, $base.$url, $cab, $corpo ?: ['_' => '']);
+        }
+
+        return pedir($metodo, $base.$url, [...$cab, 'Content-Type: application/json'], json_encode((object) $dados));
+    };
+    $multi = isset($rust[3]);
+    [$sp, $cp] = $enviar(PHP_, $php, $multi && ($php[3] ?? null) !== null);
+    [$sr, $cr] = $enviar(RUST, $rust, $multi);
+    $jp = json_decode($cp, true) ?? [];
+    $jr = json_decode($cr, true) ?? [];
+    $erros = array_merge(...array_values($jp['errors'] ?? [[]]));
+    $html = (string) ($jp['aviso'] ?? '');
+    $recusaPhp = $sp >= 400 || str_contains($html, '--crit');
+    $html = preg_match('~flex-1">(.*?)</span>~s', $html, $m) ? html_entity_decode(trim($m[1]), ENT_QUOTES) : '';
+    $frasePhp = $erros[0] ?? $jp['erro'] ?? ($html !== '' ? $html : ($jp['message'] ?? ''));
+    $fraseRust = $jr['erro'] ?? $jr['aviso'] ?? '';
+    $d = diferencas(linhas('teste'), linhas('rust'));
+    if ($recusaPhp !== ($sr >= 400) || $sp >= 500 || $sr >= 500) {
+        $d[] = "resposta  PHP=$sp «{$frasePhp}»  RUST=$sr «{$fraseRust}»";
+    }
+    $jeito = $recusaPhp ? 'recusou' : 'gravou ';
+    if ($d) {
+        $falhas++;
+        echo "FALHA $jeito $nome\n        ".implode("\n        ", array_map(fn ($x) => mb_substr($x, 0, 700), array_slice($d, 0, 12)))."\n";
+        copiar(COMPARA);
+    } else {
+        $nota = $frasePhp === $fraseRust ? ($recusaPhp ? "   «{$fraseRust}»" : '') : "   [frase: PHP «{$frasePhp}» | Rust «{$fraseRust}»]";
+        echo "ok    $jeito $nome$nota\n";
+    }
+}
+$ultima = fn () => (int) um('SELECT MAX(id) FROM teste.tarefas');
+$ultimoEm = fn (string $t) => (int) um("SELECT MAX(id) FROM teste.$t");
+
+const NOMES = ['sistema' => 'sistema_id', 'responsavel' => 'responsavel_id', 'mae' => 'tarefa_pai_id', 'compromisso' => 'compromisso_id', 'etapa' => 'status'];
+$traduz = function (array $d) {
+    $s = [];
+    foreach ($d as $k => $v) {
+        $s[NOMES[$k] ?? $k] = $v;
+    }
+
+    return $s;
+};
+$criar = function (string $nome, string $quem, array $d, array $arq = []) use ($traduz, $ultima) {
+    $p = $traduz($d);
+    if (! isset($d['mae'])) {
+        $p += ['pedido_por' => ''];
+    }
+    passo("criar: $nome", $quem, ['POST', '/tarefas', $p, $arq], ['POST', '/api/tarefas', $d, $arq]);
+
+    return $ultima();
+};
+$mover = function (string $nome, string $quem, int $id, string $para, array $d = [], array $arq = []) {
+    $de = $d['de'] ?? um("SELECT status FROM teste.tarefas WHERE id=$id");
+    $p = ['status' => $para, 'de_status' => $de];
+    foreach (['interlocutor' => 'interlocutor_id', 'versao' => 'versao_producao', 'aprovado' => 'relatorio_aprovado', 'notas' => 'relatorio_notas'] as $r => $x) {
+        if (isset($d[$r])) {
+            $p[$x] = $d[$r];
+        }
+    }
+    $p += array_diff_key($d, array_flip(['interlocutor', 'versao', 'aprovado', 'notas', 'de']));
+    passo("mover: $nome", $quem, ['POST', "/tarefas/$id/mover", $p, $arq], ['POST', "/api/tarefas/$id/mover", ['para' => $para, 'de' => $de] + $d, $arq]);
+};
+$editar = fn (string $nome, string $quem, int $id, array $d) => passo("editar: $nome", $quem, ['PUT', "/tarefas/$id", ['no_lugar' => 1] + $traduz($d)], ['PUT', "/api/tarefas/$id", $d]);
+$simples = fn (string $nome, string $quem, string $m, string $php, array $dp, string $rust, array $dr) => passo($nome, $quem, [$m, $php, $dp], [$m, $rust, $dr]);
+$mensagem = fn (string $nome, string $quem, int $id, string $corpo, ?int $para = null) => passo("conversa: $nome", $quem, ['POST', "/chat/$id", ['corpo' => $corpo, 'pergunta_para_id' => $para]], ['POST', "/api/conversas/$id", ['texto' => $corpo, 'para' => $para]]);
+$testar = fn (string $nome, string $quem, int $id, bool $ok, ?string $notas = null) => passo("veredito: $nome", $quem, ['POST', "/tarefas/$id/testar", ['aprovado' => $ok, 'notas' => $notas]], ['POST', "/api/tarefas/$id/veredito", ['aprovado' => $ok, 'nota' => $notas]]);
+$bloquear = fn (string $nome, string $quem, int $id, ?string $motivo = null) => passo("bloquear: $nome", $quem, ['POST', "/tarefas/$id/bloquear", ['motivo' => $motivo]], ['POST', "/api/tarefas/$id/bloquear", ['motivo' => $motivo]]);
+
+// Arquivos de verdade.
+$i = imagecreatetruecolor(1600, 900);
+imagefilledrectangle($i, 0, 0, 800, 900, imagecolorallocate($i, 200, 40, 40));
+imagepng($i, '/srv/grande.png');
+imagepng(imagescale($i, 40, 30), '/srv/pequena.png');
+file_put_contents('/srv/nota.txt', "linha\n");
+file_put_contents('/srv/falso.png', '<?php echo 1;');
+file_put_contents('/srv/doc.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
+
+$base = ['titulo' => 'Corrigir o recibo', 'resumo' => 'Sai sem o desconto', 'tipo' => 'desenvolvimento', 'sistema' => $sis, 'pedido_por' => 'Cliente X', 'combinado' => 'nao'];
+$a = $criar('com responsável vai para o backlog', 'ana', $base + ['responsavel' => $bia, 'prioridade' => 'alta', 'prazo' => '2027-02-01', 'itens' => ['um', ' dois ', '']]);
+$criar('clique dobrado', 'ana', $base + ['responsavel' => $bia, 'prioridade' => 'alta', 'prazo' => '2027-02-01', 'itens' => ['um']]);
+$b = $criar('membro não escolhe prioridade nem responsável', 'bia', ['titulo' => 'Pedido da Bia', 'prioridade' => 'critica', 'responsavel' => $bia, 'prazo' => '2027-01-20'] + $base);
+$bug = $criar('bug com relato', 'bia', ['titulo' => 'Erro no app', 'tipo' => 'bug', 'defeito_quem' => 'Academia Y', 'defeito_quando' => '2026-12-20T09:30', 'combinado' => 'sim', 'combinado_para' => '2027-01-10', 'prazo' => '2027-01-02'] + $base);
+$criar('bug sem relato', 'ana', ['titulo' => 'Sem relato', 'tipo' => 'bug'] + $base);
+$criar('sem título', 'ana', ['titulo' => ' '] + $base);
+$criar('sem tipo', 'ana', ['titulo' => 'Sem tipo', 'tipo' => null] + $base);
+$criar('sem sistema', 'ana', ['titulo' => 'Sem sistema', 'sistema' => null] + $base);
+$criar('combinado sem data', 'ana', ['titulo' => 'Sem data', 'combinado' => 'sim'] + $base);
+$criar('sem quem pediu', 'ana', ['titulo' => 'Sem quem', 'pedido_por' => ''] + $base);
+$criar('sem descrição', 'ana', ['titulo' => 'Sem desc', 'resumo' => ''] + $base);
+$criar('título grande demais', 'ana', ['titulo' => str_repeat('a', 256)] + $base);
+$op = $criar('operacional sem sistema, da Agenda', 'ana', ['titulo' => 'Ligar para o cliente', 'tipo' => 'operacional', 'sistema' => null, 'responsavel' => $caio, 'compromisso' => $compromisso] + $base);
+$filha = $criar('subtarefa', 'ana', ['titulo' => 'Parte 1', 'tipo' => 'desenvolvimento', 'mae' => $a, 'responsavel' => $caio, 'sistema' => $sis]);
+$criar('subtarefa de subtarefa', 'ana', ['titulo' => 'Neta', 'tipo' => 'operacional', 'mae' => $filha]);
+$criar('subtarefa de mãe que não existe', 'ana', ['titulo' => 'Órfã', 'tipo' => 'operacional', 'mae' => 99999]);
+$criar('direto no Backlog, sem responsável', 'ana', ['titulo' => 'Rápida no backlog', 'etapa' => 'backlog'] + $base);
+$criar('em Aberta, com responsável', 'ana', ['titulo' => 'Rápida em aberta', 'etapa' => 'aberta', 'responsavel' => $bia] + $base);
+$criar('direto em revisão', 'ana', ['titulo' => 'Pula a fila', 'etapa' => 'em_revisao'] + $base);
+$criar('membro não escolhe a etapa', 'bia', ['titulo' => 'Rápida da Bia', 'etapa' => 'backlog'] + $base);
+$comFoto = $criar('com anexos', 'ana', ['titulo' => 'Com anexos', 'responsavel' => $bia] + $base, [['/srv/grande.png', 'Tela grande.png'], ['/srv/doc.pdf', 'contrato final.pdf']]);
+$criar('anexo que mente o tipo', 'ana', ['titulo' => 'Anexo falso'] + $base, [['/srv/falso.png', 'falso.png']]);
+
+$editar('título e resumo', 'ana', $a, ['titulo' => 'Corrigir o recibo já', 'resumo' => null]);
+$editar('nada muda', 'ana', $a, ['titulo' => 'Corrigir o recibo já']);
+$editar('sem título', 'ana', $a, ['titulo' => '']);
+$editar('prazo e combinado', 'ana', $a, ['prazo' => '2027-03-01', 'combinado_para' => '2027-03-10', 'pedido_por' => 'Dona Z']);
+$editar('tira prazo', 'ana', $a, ['prazo' => null, 'combinado_para' => null]);
+$editar('triagem: direcionar tira da fila', 'ana', $b, ['responsavel' => $caio, 'prioridade' => 'media']);
+$editar('trocar responsável', 'ana', $b, ['responsavel' => $bia]);
+$editar('membro não mexe em prioridade alheia', 'caio', $b, ['prioridade' => 'critica', 'responsavel' => $caio, 'prazo' => '2027-05-05', 'titulo' => 'Pedido da Bia 2']);
+$editar('dono muda o próprio prazo', 'bia', $b, ['prazo' => '2027-05-06']);
+$editar('virar bug sem relato', 'ana', $a, ['tipo' => 'bug']);
+$editar('bug: relato', 'ana', $bug, ['defeito_quem' => 'Aluno W', 'defeito_quando' => '2026-12-21T08:00']);
+$editar('bug: apagar relato', 'ana', $bug, ['defeito_quem' => '']);
+$editar('sistema que não existe', 'ana', $a, ['sistema' => 99999]);
+$editar('tirar o responsável', 'ana', $op, ['responsavel' => null]);
+$editar('devolver o responsável', 'ana', $op, ['responsavel' => $caio]);
+
+$mover('membro não move o alheio', 'caio', $a, 'em_desenvolvimento');
+$mover('dono começa', 'bia', $a, 'em_desenvolvimento');
+$mover('com o quadro velho', 'bia', $a, 'em_revisao', ['de' => 'backlog']);
+$mover('revisão sem entrega', 'bia', $a, 'em_revisao');
+$entrega = ['o_que_foi_feito' => 'Refeito o cálculo', 'como_testar' => 'Emitir um recibo', 'pr_commits' => 'PR 12'];
+$mover('pular para staging', 'bia', $a, 'em_staging', $entrega);
+$mover('revisão com entrega e apontado', 'bia', $a, 'em_revisao', $entrega + ['interlocutor' => $caio]);
+$mensagem('comentar', 'caio', $a, 'Olhando agora');
+$mensagem('a mesma frase de novo', 'caio', $a, 'Olhando agora');
+$mensagem('segunda mensagem junta o aviso', 'caio', $a, 'Já volto');
+$mensagem('perguntar', 'caio', $a, 'E o desconto?', $bia);
+$mensagem('complementar a pergunta', 'caio', $a, 'O de fim de ano', $bia);
+$mensagem('responder', 'bia', $a, 'Também entra');
+$mensagem('2ª rodada', 'caio', $a, 'E o de aniversário?', $bia);
+$mensagem('responder perguntando a outro', 'bia', $a, 'Pergunta para Ana', $ana);
+$mensagem('perguntar a si', 'bia', $a, 'eu?', $bia);
+$mensagem('perguntar a conta desativada', 'ana', $a, 'oi', $davi);
+$mensagem('vazia', 'ana', $a, '   ');
+$mensagem('no limite', 'ana', $a, str_repeat('ç', 4000));
+$mensagem('passou do limite', 'ana', $a, str_repeat('ç', 4001));
+$editar('dá a tarefa a quem não inclui', 'ana', $bug, ['responsavel' => $gente['edu']]);
+$mensagem('quem edita e não inclui', 'edu', $bug, 'posso comentar?');
+$mensagem('quem edita e não inclui, perguntando', 'edu', $bug, 'pode?', $ana);
+$editar('devolve à fila', 'ana', $bug, ['responsavel' => null]);
+$mensagem('quem não participa', 'caio', $b, 'posso?');
+$mensagem('triagem entra na conversa', 'ana', $b, 'Vou acompanhar');
+$chamar = fn (string $n, string $q, int $id, int $p) => $simples("conversa: $n", $q, 'POST', "/chat/$id/participantes", ['user_id' => $p], "/api/conversas/$id/pessoas", ['pessoa' => $p]);
+$chamar('chamar alguém', 'ana', $b, $caio);
+$chamar('chamar de novo', 'ana', $b, $caio);
+$chamar('chamar conta desativada', 'ana', $b, $davi);
+$mensagem('agora participa', 'caio', $b, 'cheguei');
+$c = $ultimoEm('tarefa_comentarios');
+$simples('conversa: corrigir', 'caio', 'PUT', "/chat/mensagens/$c", ['corpo' => 'Cheguei!'], "/api/mensagens/$c", ['texto' => 'Cheguei!']);
+$simples('conversa: corrigir a alheia', 'ana', 'PUT', "/chat/mensagens/$c", ['corpo' => 'x'], "/api/mensagens/$c", ['texto' => 'x']);
+$simples('conversa: apagar a alheia', 'ana', 'DELETE', "/chat/mensagens/$c", [], "/api/mensagens/$c", []);
+$simples('conversa: apagar', 'caio', 'DELETE', "/chat/mensagens/$c", [], "/api/mensagens/$c", []);
+$mensagem('da Ana, para apagar', 'ana', $b, 'errei');
+$c = $ultimoEm('tarefa_comentarios');
+$simples('conversa: apagar a própria', 'ana', 'DELETE', "/chat/mensagens/$c", [], "/api/mensagens/$c", []);
+$simples('conversa: abrir marca lido', 'bia', 'GET', "/chat/$a", [], "/api/conversas/$a", []);
+$simples('conversa: a lista marca entregue', 'ana', 'GET', '/chat/resumo', [], '/api/conversas', []);
+$simples('conversa: tudo lido', 'ana', 'POST', '/chat/lidas', [], '/api/conversas/lidas', []);
+
+$mover('devolver sem motivo', 'ana', $a, 'em_desenvolvimento');
+$mover('devolver com imagens', 'ana', $a, 'em_desenvolvimento', ['motivo' => 'Falta o rodapé'], [['/srv/pequena.png', 'erro.png'], ['/srv/grande.png', 'outra.png']]);
+$mover('devolver com PDF', 'ana', $a, 'backlog', ['motivo' => 'x'], [['/srv/doc.pdf', 'a.pdf']]);
+$mover('sobe de novo: 2ª entrega', 'bia', $a, 'em_revisao', ['interlocutor' => $ana] + $entrega);
+$mover('staging', 'bia', $a, 'em_staging', ['interlocutor' => $caio]);
+$testar('de outra pessoa', 'bia', $a, true);
+$testar('reprovar sem dizer o quê', 'caio', $a, false);
+$testar('reprovar', 'caio', $a, false, 'Quebrou no celular');
+$mover('produção sem aprovação', 'bia', $a, 'em_producao', ['versao' => 'v1']);
+$testar('aprovar', 'caio', $a, true, null);
+$mover('produção sem versão', 'bia', $a, 'em_producao');
+$mover('produção', 'bia', $a, 'em_producao', ['versao' => 'v2026.12.24', 'interlocutor' => $caio]);
+$mover('dono não conclui desenvolvimento', 'bia', $a, 'concluida');
+$mover('concluir sem validar', 'ana', $a, 'concluida');
+$testar('aprovar produção', 'ana', $a, true, 'conferido');
+$mover('concluir com subtarefa aberta', 'ana', $a, 'concluida');
+$mover('cancelar sem motivo', 'ana', $filha, 'cancelada');
+$mover('cancelar a filha', 'ana', $filha, 'cancelada', ['motivo' => 'Não precisa mais']);
+$mover('concluir', 'ana', $a, 'concluida');
+$mensagem('em encerrada', 'bia', $a, 'obrigado');
+$bloquear('encerrada', 'ana', $a, 'x');
+$mover('reabrir sem motivo', 'ana', $a, 'em_desenvolvimento');
+$mover('reabrir', 'ana', $a, 'em_desenvolvimento', ['motivo' => 'Voltou o erro']);
+$mover('reabrir a cancelada', 'ana', $filha, 'aberta');
+$mover('voltar para a fila perde o responsável', 'ana', $a, 'aberta');
+$mover('backlog sem responsável', 'ana', $a, 'backlog');
+
+$mover('triagem salta para staging', 'ana', $bug, 'em_staging', ['interlocutor' => $ana]);
+$mover('aprovar e subir num gesto', 'ana', $bug, 'em_producao', ['aprovado' => true, 'notas' => 'ok', 'versao' => 'v3']);
+$mover('produção volta para staging', 'ana', $bug, 'em_staging', ['motivo' => 'Errado', 'interlocutor' => $bia]);
+$mover('staging volta para revisão', 'ana', $bug, 'em_revisao', ['motivo' => 'Rever']);
+$mover('operacional não tem portão', 'ana', $op, 'em_revisao', $entrega);
+$mover('operacional começa', 'caio', $op, 'em_desenvolvimento');
+$mover('operacional conclui', 'caio', $op, 'concluida');
+$mover('mesma etapa', 'ana', $b, 'backlog');
+$mover('etapa inventada', 'ana', $b, 'lua');
+
+$bloquear('sem motivo', 'caio', $b);
+$bloquear('trava', 'caio', $b, "Esperando o fornecedor\ncom duas linhas");
+$bloquear('destrava', 'ana', $b);
+$bloquear('trava de novo', 'bia', $b, 'x');
+$mover('mover destrava', 'bia', $b, 'em_desenvolvimento');
+
+$item = fn (string $n, string $q, string $m, string $php, string $rust, array $d) => $simples("checklist: $n", $q, $m, $php, $d, $rust, $d);
+$item('novo', 'bia', 'POST', "/tarefas/$b/itens", "/api/tarefas/$b/itens", ['texto' => ' primeiro ']);
+$i1 = $ultimoEm('tarefa_itens');
+$item('segundo', 'bia', 'POST', "/tarefas/$b/itens", "/api/tarefas/$b/itens", ['texto' => 'segundo']);
+$i2 = $ultimoEm('tarefa_itens');
+$item('vazio', 'bia', 'POST', "/tarefas/$b/itens", "/api/tarefas/$b/itens", ['texto' => '']);
+$item('marcar', 'bia', 'PUT', "/tarefas/itens/$i1", "/api/itens/$i1", ['feito' => true]);
+$item('marcar de novo', 'bia', 'PUT', "/tarefas/itens/$i1", "/api/itens/$i1", ['feito' => true]);
+$item('renomear', 'bia', 'PUT', "/tarefas/itens/$i1", "/api/itens/$i1", ['texto' => 'primeiro!']);
+$item('ordenar', 'bia', 'POST', "/tarefas/$b/itens/ordenar", "/api/tarefas/$b/itens/ordenar", ['ordem' => [$i2, $i1, 9999]]);
+$item('apagar', 'ana', 'DELETE', "/tarefas/itens/$i1", "/api/itens/$i1", []);
+
+passo('anexo: um arquivo', 'bia', ['POST', "/tarefas/$b/anexos", [], [['/srv/nota.txt', 'nota.txt'], ['/srv/pequena.png', 'p.png']]], ['POST', "/api/tarefas/$b/anexos", [], [['/srv/nota.txt', 'nota.txt'], ['/srv/pequena.png', 'p.png']]]);
+passo('anexo: nenhum', 'bia', ['POST', "/tarefas/$b/anexos", [], []], ['POST', "/api/tarefas/$b/anexos", [], []]);
+$x = $ultimoEm('tarefa_anexos');
+$simples('anexo: apagar o alheio', 'ana', 'DELETE', "/tarefas/anexos/$x", [], "/api/anexos/$x", []);
+passo('anexo: da Ana', 'ana', ['POST', "/tarefas/$b/anexos", [], [['/srv/grande.png', 'g.png']]], ['POST', "/api/tarefas/$b/anexos", [], [['/srv/grande.png', 'g.png']]]);
+$x = $ultimoEm('tarefa_anexos');
+$simples('anexo: apagar', 'ana', 'DELETE', "/tarefas/anexos/$x", [], "/api/anexos/$x", []);
+
+$posicionar = fn (string $n, string $q, array $ordem) => $simples("ordem: $n", $q, 'POST', '/tarefas/posicionar', ['status' => 'backlog', 'ordem' => $ordem], '/api/quadro/posicionar', ['etapa' => 'backlog', 'ordem' => $ordem]);
+$posicionar('triagem arruma', 'ana', [$comFoto, $a, 9999]);
+$posicionar('membro não arruma', 'bia', [$comFoto]);
+$mover('para uma posição da coluna', 'ana', $b, 'backlog', ['ordem' => [$b, $comFoto]]);
+
+$dup = $criar('para duplicar', 'bia', ['titulo' => 'Recibo errado'] + $base);
+$duplicada = fn (string $n, string $q, int $id, string $o) => $simples("duplicada: $n", $q, 'POST', "/tarefas/$id/duplicada", ['original' => $o], "/api/tarefas/$id/duplicada", ['original' => $o]);
+$duplicada('dela mesma', 'ana', $dup, "#$dup");
+$duplicada('de número que não existe', 'ana', $dup, '#98765');
+$duplicada('membro', 'bia', $dup, "#$b");
+$duplicada('certa', 'ana', $dup, "#$b");
+$duplicada('de uma duplicada', 'ana', $comFoto, "$dup");
+$mover('reabrir a duplicada solta o vínculo', 'ana', $dup, 'aberta');
+
+$arquivar = fn (string $n, string $q, int $id, ?string $m, ?string $nota = null) => $simples("arquivo: $n", $q, 'POST', "/tarefas/$id/arquivar", ['motivo' => $m, 'nota' => $nota], "/api/tarefas/$id/arquivar", ['motivo' => $m, 'nota' => $nota]);
+$arquivar('membro', 'bia', $dup, 'depois');
+$arquivar('sem motivo', 'ana', $dup, null);
+$arquivar('guardar', 'ana', $dup, 'depois', 'Só em março');
+$arquivar('guardar de novo', 'ana', $dup, 'depois');
+$mover('arquivada', 'ana', $dup, 'cancelada', ['motivo' => 'x']);
+$bloquear('arquivada', 'ana', $dup, 'x');
+$simples('arquivo: tirar', 'ana', 'POST', "/tarefas/$dup/desarquivar", [], "/api/tarefas/$dup/desarquivar", []);
+$simples('arquivo: tirar o que não está', 'ana', 'POST', "/tarefas/$dup/desarquivar", [], "/api/tarefas/$dup/desarquivar", []);
+$arquivar('guardar esperando retorno', 'ana', $dup, 'sem_retorno');
+$mensagem('arquivada fecha a conversa de quem não tria', 'bia', $dup, 'Voltei');
+$arquivar('guardar a que a Ana abriu', 'ana', $filha, 'sem_retorno');
+$mensagem('quem abriu responde e ela volta', 'ana', $filha, 'Voltei');
+
+$excluir = fn (string $n, string $q, int $id) => $simples("excluir: $n", $q, 'DELETE', "/tarefas/$id", [], "/api/tarefas/$id", []);
+$excluir('membro', 'bia', $comFoto);
+$excluir('mãe com filha', 'ana', $a);
+$excluir('com anexos', 'ana', $comFoto);
+$excluir('a que não existe', 'ana', 99999);
+
+$simples('som: desligar', 'bia', 'POST', '/notificacoes/som', ['ligado' => false], '/api/som', ['ligado' => false]);
+
+// ---- o que a tela lê ------------------------------------------------------------------------
+$sem = pedir('POST', RUST."/api/tarefas/$b/bloquear", [$login['ana']['cookie'], 'Content-Type: application/json'], '{"motivo":"x"}');
+$fora = pedir('GET', RUST.'/api/quadro', []);
+echo ($sem[0] === 419 && $fora[0] === 401 ? 'ok   ' : 'FALHA')." sem token: {$sem[0]}; sem login: {$fora[0]}\n";
+$falhas += ! ($sem[0] === 419 && $fora[0] === 401);
+echo "\n$passos ações nos dois; $falhas falhas\n";
+exit($falhas ? 1 : 0);

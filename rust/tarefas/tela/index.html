@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Tarefas</title>
+    <link rel="preload" as="fetch" href="api/quadro" crossorigin>
+    <script>
+        // Antes da primeira pintura, senão a tela pisca no tema errado. Mesma chave do sistema.
+        try {
+            var tema = localStorage.getItem('alfamatriz:tema');
+            if (tema === 'claro' || (tema === null && matchMedia('(max-width: 767px)').matches
+                && matchMedia('(prefers-color-scheme: light)').matches)) {
+                document.documentElement.classList.add('theme-light');
+            }
+            if (localStorage.getItem('alfamatriz:quadro-tela-cheia') === '1') document.documentElement.setAttribute('data-tela-cheia', '');
+        } catch (e) {}
+    </script>
+</head>
+<body class="font-sans antialiased">
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

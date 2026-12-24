@@ -1,0 +1,13 @@
+@import '../../../../resources/css/app.css';
+
+/* A mudança que chega ao vivo se anuncia no próprio card, uma vez, e some. */
+@keyframes acabou-de-mudar {
+    from { box-shadow: 0 0 0 2px rgb(var(--brand)); }
+    to { box-shadow: 0 0 0 2px transparent; }
+}
+[data-acabou-de-mudar] {
+    animation: acabou-de-mudar 1.8s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-acabou-de-mudar] { animation-timing-function: step-end; }
+}
