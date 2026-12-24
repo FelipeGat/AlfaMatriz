@@ -2,11 +2,13 @@
     import Icone, { type Desenho } from './Icone.svelte';
     import Marca from './Marca.svelte';
     import MenuMover from './MenuMover.svelte';
+    import { filtros } from './filtros.svelte';
     import { fazer } from './recados.svelte';
     import { arrasto } from './arrasto.svelte';
     import { movimento } from './movimento.svelte';
     import PainelDoMotivo from './PainelDoMotivo.svelte';
     import { quadro } from './quadro.svelte';
+    import Realce from './Realce.svelte';
     import { conversas } from './salas.svelte';
     import { concluirCabe, destinos, motivoParaNaoMover, pedeVeredito, podeValidar } from './regras';
     import { data, dataEHora, diaEMes, diaIso, duracao, nomeCurto, primeiroNome, PRIORIDADES } from './texto';
@@ -37,7 +39,7 @@
         critico: 'background: rgb(var(--warn)); color: rgb(var(--on-brand))',
     };
 
-    let borda = $derived(grave ? `rgb(var(--${prioridade.cor}))` : t.prioridade === 'nao_definida' ? 'var(--btn-line)' : 'var(--line)');
+    let borda = $derived(grave ? `rgb(var(--${prioridade.cor}))` : t.prioridade === 'nao_definida' ? 'var(--btn-line)' : t.prioridade === 'media' ? 'rgb(var(--brand) / 0.4)' : 'var(--line)');
     let hoje = $derived(diaIso(quadro.agora));
     const corDaData = (d: string) => (d < hoje && !noAr ? 'font-semibold text-crit' : 'text-ink-dim');
     let rotuloDoExame = $derived(noAr ? 'Validação com' : t.etapa === 'em_staging' ? 'Teste com' : 'Revisão com');
@@ -55,6 +57,7 @@
     let escrevendo = $state<'resposta' | 'reprovacao' | null>(null);
     let texto = $state('');
     let enviando = $state(false);
+    let achado = $derived(filtros.achadoEm(t));
     let previa = $derived(conversas.previas[t.id]);
     let novas = $derived(conversas.novas.get(t.id) ?? 0);
 
@@ -124,7 +127,7 @@
 <article data-tarefa={t.id} onclick={(e) => clicar(e)} onpointerdown={(e) => (inicio = { x: e.clientX, y: e.clientY })} title={mexe ? motivoParaNaoMover(t) : null} data-acabou-de-mudar={quadro.mudaram.has(t.id) ? '' : null}
          class="rounded-[5px] p-[10px] cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand bg-card-quadro shadow-card {grave ? 'border-2' : 'border'}
                 {t.prioridade === 'nao_definida' ? 'border-dashed' : ''} {ui.selecionado === t.id ? 'ring-1 ring-brand' : ''}"
-         style="border-color: {borda}{t.prioridade === 'critica' ? '; background-image: linear-gradient(var(--crit-tint), var(--crit-tint))' : ''}">
+         data-prioridade={t.prioridade} style="border-color: {borda}">
 
     <div class="flex items-start gap-2">
         <p data-card-titulo title={t.titulo} class="min-w-0 flex-1 line-clamp-3 break-words text-[13.5px] font-medium leading-[1.35] text-ink">
@@ -138,20 +141,22 @@
             {/if}
             <!-- Elemento corrido, e não <button>: botão vira bloco, empurra o título para baixo do número e escapa do corte em 3 linhas. -->
             <span role="button" tabindex="0" class="focus-visible:outline-none"
-                  onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); ui.abrir(t.id); } }}>{t.titulo}</span>
+                  onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); ui.abrir(t.id); } }}><Realce texto={t.titulo} termo={filtros.termo} /></span>
         </p>
         {#if t.tipo !== 'desenvolvimento'}
             <span class="shrink-0 px-1.5 py-0.5 rounded-badge bg-chip text-ink-mute font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em]">
                 {t.tipo === 'bug' ? 'Bug' : 'Oper.'}</span>
         {/if}
         <span class="shrink-0 px-1.5 py-0.5 rounded-badge font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em]"
-              style={prioridade.cor
-                  ? `background: rgb(var(--${prioridade.cor}) / var(--tint-alpha)); color: rgb(var(--${prioridade.cor}))`
-                  : 'background: var(--chip); color: rgb(var(--ink-mute))'}>{prioridade.rotulo}</span>
+              data-selo-prioridade={t.prioridade}>{prioridade.rotulo}</span>
     </div>
 
     {#if t.resumo}
-        <p data-card-detalhe class="mt-[5px] text-[12px] leading-[1.4] text-ink-mute truncate" title={t.resumo}>{t.resumo}</p>
+        <p data-card-detalhe class="mt-[5px] text-[12px] leading-[1.4] text-ink-mute truncate" title={t.resumo}><Realce texto={t.resumo} termo={filtros.termo} /></p>
+    {/if}
+
+    {#if achado}
+        <p data-achado class="mt-[5px] flex items-center gap-1.5 text-[11.5px] leading-[1.4] text-brand-text"><span class="h-3 w-3 shrink-0"><Icone nome="busca" peso={1.9} /></span>Achado {achado}</p>
     {/if}
 
     <p data-card-detalhe class="mt-[5px] flex items-baseline gap-2 text-[11.5px] leading-[1.4] text-ink-faint"

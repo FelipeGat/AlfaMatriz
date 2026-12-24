@@ -29,7 +29,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use crate::acoes::{Acao, Campo, Casa, Erro, Movimento, Nova, regra};
 use crate::anexos::{self, Recebido};
 use crate::ao_vivo::Publicador;
-use crate::banco::{Banco, FiltroDoHistorico, Recorte, marca_enviada};
+use crate::banco::{Achado, Banco, FiltroDoHistorico, Recorte, marca_enviada};
 use crate::demo::Demo;
 use crate::dominio::*;
 use crate::registro::{self, PESSOA};
@@ -505,7 +505,7 @@ struct Busca {
     arquivadas: bool,
 }
 
-async fn busca(State(e): State<Estado>, _l: Ligado, Query(b): Query<Busca>) -> Resposta<Json<Vec<Id>>> {
+async fn busca(State(e): State<Estado>, _l: Ligado, Query(b): Query<Busca>) -> Resposta<Json<Vec<Achado>>> {
     let termo: String = b.q.trim().chars().take(200).collect();
     if termo.is_empty() {
         return Ok(Json(vec![]));

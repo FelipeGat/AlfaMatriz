@@ -109,8 +109,10 @@ async fn le_do_banco_o_mesmo_que_a_tela_do_php_mostra() {
     let lista = banco.conversas(&caio).await.unwrap();
     assert!(lista.conversas.is_empty() && lista.previas.contains_key(&1), "a triagem lê sem entrar na lista");
 
-    assert_eq!(banco.buscar("palavra-rara", &Recorte::Quadro).await.unwrap(), [1]);
-    assert_eq!(banco.buscar("segunda passagem", &Recorte::Quadro).await.unwrap(), [1]);
+    let achado = |onde: &str| [tarefas::banco::Achado { id: 1, onde: onde.into() }];
+    assert_eq!(banco.buscar("palavra-rara", &Recorte::Quadro).await.unwrap(), achado("conversa"));
+    assert_eq!(banco.buscar("segunda passagem", &Recorte::Quadro).await.unwrap(), achado("historico"));
+    assert_eq!(banco.buscar("print.png", &Recorte::Quadro).await.unwrap(), achado("anexo"));
     assert!(banco.buscar("' OR 1=1 -- ", &Recorte::Quadro).await.unwrap().is_empty());
 
     // Alguém grava pelo PHP, e o quadro aberto fica sabendo.

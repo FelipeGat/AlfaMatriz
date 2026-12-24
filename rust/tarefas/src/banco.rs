@@ -384,12 +384,19 @@ impl Banco {
 
     /// A busca funda, nos textos que não viajam com o quadro. Título, resumo, número,
     /// sistema e responsável a tela procura sozinha, na hora.
-    pub async fn buscar(&self, termo: &str, recorte: &Recorte) -> sqlx::Result<Vec<Id>> {
-        let mut q = QueryBuilder::new("SELECT t.id FROM tarefas t WHERE ");
-        q.push(recorte.sql()).push(" AND (");
+    pub async fn buscar(&self, termo: &str, recorte: &Recorte) -> sqlx::Result<Vec<Achado>> {
+        let como = format!("%{termo}%");
+        let mut q = QueryBuilder::new("SELECT t.id, CASE");
+        for (onde, tabela, colunas) in TEXTOS {
+            q.push(" WHEN ");
+            contem(&mut q, tabela, colunas, &como);
+            q.push(" THEN '").push(onde).push("'");
+        }
+        q.push(" END AS onde FROM tarefas t WHERE ").push(recorte.sql()).push(" AND (");
         por_nos_textos(&mut q, termo);
         q.push(")");
-        q.build_query_scalar().fetch_all(&self.pool).await
+        let linhas = q.build().fetch_all(&self.pool).await?;
+        linhas.iter().map(|l| Ok(Achado { id: l.try_get("id")?, onde: l.try_get("onde")? })).collect()
     }
 
     /// As encerradas, vinte por página, da mexida mais recente para a mais antiga.
@@ -478,27 +485,46 @@ impl Banco {
     }
 }
 
-/// Os textos em que a busca procura além do que o card mostra.
+/// Uma tarefa que a busca achou, e em que parte dela. Sem o trecho: nem todos leem cada conversa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Achado {
+    pub id: Id,
+    pub onde: String,
+}
+
+/// Os textos em que a busca procura além do que o card mostra: o lugar, a tabela (vazia é a própria
+/// tarefa) e as colunas. A ordem é a de preferência para dizer onde achou.
+const TEXTOS: [(&str, &str, &[&str]); 11] = [
+    ("descricao", "", &["detalhes"]),
+    ("conversa", "tarefa_comentarios", &["corpo"]),
+    ("checklist", "tarefa_itens", &["texto"]),
+    ("anexo", "tarefa_anexos", &["nome_original"]),
+    ("entrega", "tarefa_entregas", &["o_que_foi_feito", "como_testar", "pr_commits"]),
+    ("bloqueio", "", &["bloqueio_motivo"]),
+    ("retorno", "", &["retorno_motivo"]),
+    ("teste", "tarefa_relatorios_teste", &["notas"]),
+    ("versao", "", &["versao_producao"]),
+    ("arquivo", "", &["arquivamento_nota"]),
+    ("historico", "tarefa_eventos", &["motivo"]),
+];
+
+fn contem(q: &mut QueryBuilder<MySql>, tabela: &str, colunas: &[&str], como: &str) {
+    let dona = if tabela.is_empty() { "t." } else { "x." };
+    if !tabela.is_empty() {
+        q.push("EXISTS (SELECT 1 FROM ").push(tabela).push(" x WHERE x.tarefa_id = t.id AND ");
+    }
+    q.push("(");
+    for (i, coluna) in colunas.iter().enumerate() {
+        q.push(if i == 0 { "" } else { " OR " }).push(dona).push(*coluna).push(" LIKE ").push_bind(como.to_owned());
+    }
+    q.push(if tabela.is_empty() { ")" } else { "))" });
+}
+
 fn por_nos_textos(q: &mut QueryBuilder<MySql>, termo: &str) {
     let como = format!("%{termo}%");
-    for (i, coluna) in
-        ["detalhes", "bloqueio_motivo", "retorno_motivo", "versao_producao", "arquivamento_nota"].iter().enumerate()
-    {
-        q.push(if i == 0 { "t." } else { " OR t." }).push(*coluna).push(" LIKE ").push_bind(como.clone());
-    }
-    for (tabela, colunas) in [
-        ("tarefa_comentarios", &["corpo"][..]),
-        ("tarefa_itens", &["texto"]),
-        ("tarefa_eventos", &["motivo"]),
-        ("tarefa_relatorios_teste", &["notas"]),
-        ("tarefa_anexos", &["nome_original"]),
-        ("tarefa_entregas", &["o_que_foi_feito", "como_testar", "pr_commits"]),
-    ] {
-        q.push(" OR EXISTS (SELECT 1 FROM ").push(tabela).push(" x WHERE x.tarefa_id = t.id AND (");
-        for (i, coluna) in colunas.iter().enumerate() {
-            q.push(if i == 0 { "x." } else { " OR x." }).push(*coluna).push(" LIKE ").push_bind(como.clone());
-        }
-        q.push("))");
+    for (i, (_, tabela, colunas)) in TEXTOS.iter().enumerate() {
+        q.push(if i == 0 { "" } else { " OR " });
+        contem(q, tabela, colunas, &como);
     }
 }
 

@@ -1,7 +1,7 @@
 <script lang="ts">
+    import { NATUREZAS } from './texto';
     import type { Sistema } from './tipos';
     let { sistemas }: { sistemas: Sistema[] } = $props();
-    const NATUREZAS: Record<string, string> = { produto: 'Produto', interno: 'Sistema interno', vixcard: 'Produto VixCard' };
     let grupos = $derived([...Map.groupBy(sistemas, (s) => s.natureza)]);
 </script>
 

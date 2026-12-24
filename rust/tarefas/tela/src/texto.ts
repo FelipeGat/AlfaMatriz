@@ -61,6 +61,33 @@ export const iniciais = (nome: string) =>
 export const achatar = (texto: string) =>
     texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
+/** Parte o texto onde o termo aparece, sem ligar para acento nem maiúscula. */
+export function realcar(texto: string, termo: string): { texto: string; achou: boolean }[] {
+    const letras = [...texto];
+    // Letra por letra: sem os acentos, o texto inteiro mudaria de tamanho e a marca cairia fora do lugar.
+    const chatas = letras.map(achatar);
+    const alvo = achatar(termo.trim());
+    const corrido = chatas.join('');
+    if (!alvo || !corrido.includes(alvo)) return [{ texto, achou: false }];
+    const onde: number[] = [];
+    let n = 0;
+    for (const c of chatas) { onde.push(n); n += c.length; }
+    const letra = (posicao: number) => { const i = onde.findIndex((o) => o >= posicao); return i < 0 ? letras.length : i; };
+    const partes: { texto: string; achou: boolean }[] = [];
+    const por = (de: number, ate: number, achou: boolean) => { if (ate > de) partes.push({ texto: letras.slice(de, ate).join(''), achou }); };
+    let fim = 0;
+    for (let i = corrido.indexOf(alvo); i >= 0; i = corrido.indexOf(alvo, i + alvo.length)) {
+        const [a, b] = [letra(i), letra(i + alvo.length)];
+        por(fim, a, false);
+        por(a, b, true);
+        fim = b;
+    }
+    por(fim, letras.length, false);
+    return partes;
+}
+
+export const NATUREZAS: Record<string, string> = { produto: 'Produto', interno: 'Sistema interno', vixcard: 'Produto VixCard' };
+
 export const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 export function tamanho(bytes: number): string {

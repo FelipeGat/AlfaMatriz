@@ -6,6 +6,7 @@ use chrono::{Days, TimeZone};
 use chrono_tz::America::Sao_Paulo;
 
 use crate::ao_vivo::Publicador;
+use crate::banco::Achado;
 use crate::detalhe::{Comentario, Detalhe, Evento, Item};
 use crate::dominio::*;
 use crate::sessao::Quem;
@@ -266,21 +267,26 @@ impl Demo {
         Some(Detalhe { tarefa: quadro.tarefas.get(&id).cloned(), conversa: true, ..achado })
     }
 
-    pub fn buscar(&self, termo: &str) -> Vec<Id> {
+    pub fn buscar(&self, termo: &str) -> Vec<Achado> {
         let termo = termo.to_lowercase();
         let tem = |texto: &str| texto.to_lowercase().contains(&termo);
         let d = self.0.lock().unwrap();
         d.fichas
             .iter()
-            .filter(|f| {
-                f.detalhe.detalhes.as_deref().is_some_and(tem)
-                    || f.detalhe.itens.iter().any(|i| tem(&i.texto))
-                    || f.detalhe.comentarios.iter().any(|c| tem(&c.texto))
-                    || f.tarefa.bloqueio.as_ref().is_some_and(|b| tem(&b.motivo))
-                    || f.tarefa.retorno.as_ref().and_then(|r| r.motivo.as_deref()).is_some_and(tem)
-                    || f.tarefa.versao.as_deref().is_some_and(tem)
+            .filter_map(|f| {
+                let onde = [
+                    ("descricao", f.detalhe.detalhes.as_deref().is_some_and(tem)),
+                    ("conversa", f.detalhe.comentarios.iter().any(|c| tem(&c.texto))),
+                    ("checklist", f.detalhe.itens.iter().any(|i| tem(&i.texto))),
+                    ("bloqueio", f.tarefa.bloqueio.as_ref().is_some_and(|b| tem(&b.motivo))),
+                    ("retorno", f.tarefa.retorno.as_ref().and_then(|r| r.motivo.as_deref()).is_some_and(tem)),
+                    ("versao", f.tarefa.versao.as_deref().is_some_and(tem)),
+                ]
+                .into_iter()
+                .find(|(_, achou)| *achou)?
+                .0;
+                Some(Achado { id: f.tarefa.id, onde: onde.into() })
             })
-            .map(|f| f.tarefa.id)
             .collect()
     }
 

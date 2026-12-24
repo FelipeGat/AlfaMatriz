@@ -11,3 +11,28 @@
 @media (prefers-reduced-motion: reduce) {
     [data-acabou-de-mudar] { animation-timing-function: step-end; }
 }
+
+/*
+ * A prioridade é o fundo do card (pedido do dono em 24/12/2026): a coluna se lê de longe, sem
+ * procurar o selo. "Baixa" fica no fundo neutro de propósito — se tudo tem cor, nada chama.
+ */
+article[data-prioridade] { --cor: var(--card-quadro); background-color: var(--card-quadro); }
+article[data-prioridade=critica] { --cor: rgb(var(--crit) / 0.24); }
+article[data-prioridade=alta] { --cor: rgb(var(--amber) / 0.17); }
+article[data-prioridade=media] { --cor: rgb(var(--brand) / 0.14); }
+article[data-prioridade=nao_definida] { --cor: rgb(var(--triagem) / 0.10); }
+.theme-light article[data-prioridade=critica] { --cor: rgb(var(--crit) / 0.15); }
+.theme-light article[data-prioridade=alta] { --cor: rgb(var(--amber) / 0.17); }
+article[data-prioridade]:not([data-prioridade=baixa]) {
+    background-image: linear-gradient(var(--cor), var(--cor));
+    /* Sobre fundo com cor, os cinzas mais claros perdem leitura: sobem um tom. */
+    --ink-mute: var(--ink-dim);
+    --ink-faint: var(--ink-dim);
+}
+[data-selo-prioridade] { background: var(--chip); color: rgb(var(--ink-mute)); }
+[data-selo-prioridade=critica] { background: rgb(var(--crit)); color: #fff; }
+/* Um pouco mais escuro que o âmbar da borda: o branco do tema claro precisa dele para ler. */
+[data-selo-prioridade=alta] { background: color-mix(in srgb, rgb(var(--amber)) 88%, #000); color: rgb(var(--on-brand)); }
+[data-selo-prioridade=media] { background: rgb(var(--brand) / 0.2); color: rgb(var(--brand-text)); }
+/* Prazo vencido: o vermelho do tema escuro some sobre fundo com cor. */
+:root:not(.theme-light) article[data-prioridade]:not([data-prioridade=baixa]) .text-crit { color: color-mix(in srgb, rgb(var(--crit)) 55%, #fff); }

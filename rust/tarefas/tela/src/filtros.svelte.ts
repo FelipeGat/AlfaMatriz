@@ -1,15 +1,15 @@
 import { pedir } from './api';
 import { quadro } from './quadro.svelte';
-import { achatar, PRIORIDADES, TIPOS } from './texto';
+import { achatar } from './texto';
 import type { Etapa, Prioridade, Tarefa } from './tipos';
 import { ui } from './ui.svelte';
 
 export const SITUACOES = {
-    esperando_mim: 'Só as que esperam por você',
-    travadas: 'Só as travadas',
-    em_curso: 'Só as em curso',
-    prontas: 'Só as prontas p/ subir',
-    para_arquivar: 'Só as paradas (p/ arquivar)',
+    esperando_mim: 'Esperando você',
+    travadas: 'Travadas',
+    em_curso: 'Não travadas',
+    prontas: 'Prontas p/ subir',
+    para_arquivar: 'Paradas (p/ arquivar)',
 } as const;
 export type Situacao = keyof typeof SITUACOES;
 export type Raias = 'nenhuma' | 'responsavel' | 'sistema';
@@ -20,6 +20,13 @@ export const naSituacao: Record<Situacao, (t: Tarefa) => boolean> = {
     em_curso: (t) => !t.bloqueio,
     prontas: (t) => t.etapa === 'em_staging' && !!t.veredito?.aprovado,
     para_arquivar: (t) => t.parada,
+};
+
+/** Onde o servidor achou o termo, quando ele não está à vista no card. */
+const LUGARES: Record<string, string> = {
+    descricao: 'na descrição', bloqueio: 'no motivo do bloqueio', retorno: 'no motivo da devolução', versao: 'na versão',
+    arquivo: 'na nota do arquivamento', conversa: 'na conversa', checklist: 'no checklist', historico: 'no histórico da tarefa',
+    teste: 'no relatório de teste', anexo: 'no nome de um anexo', entrega: 'na entrega',
 };
 
 export interface Faixa {
@@ -49,7 +56,10 @@ class Filtros {
     /** Raias com filtro viram tabela. Aqui a pessoa pediu o quadro mesmo assim. */
     comoQuadro = $state(false);
     /** O que só o servidor acha: comentário, checklist, motivo, anexo. */
-    #doServidor = $state.raw<ReadonlySet<number>>(new Set());
+    #doServidor = $state.raw<ReadonlyMap<number, string>>(new Map());
+    /** Quantas encerradas o mesmo recorte acharia no Histórico. */
+    encerradas = $state(0);
+    termo = $derived(this.busca.trim());
     #procurado = '';
 
     constructor() {
@@ -70,23 +80,11 @@ class Filtros {
         this.comoQuadro = p.get('vista') === 'quadro';
     }
 
-    /** O que está recortando a tela, e como tirar cada um. */
-    recortes = $derived.by((): { chave: string; rotulo: string; tirar: () => void }[] => {
-        const lista: { chave: string; rotulo: string; tirar: () => void }[] = [];
-        const por = (chave: string, rotulo: string, tirar: () => void) => lista.push({ chave, rotulo, tirar });
-        if (this.busca.trim()) por('busca', `"${this.busca.trim()}"`, () => (this.busca = ''));
-        if (this.sistema) por('sistema', this.sistema === 'sem' ? 'Sem sistema' : quadro.sistema(Number(this.sistema))?.nome ?? 'Sistema', () => (this.sistema = ''));
-        if (this.responsavel) por('responsavel', this.responsavel === 'sem' ? 'Sem responsável' : quadro.nome(Number(this.responsavel)) ?? 'Responsável', () => (this.responsavel = ''));
-        if (this.tipo) por('tipo', TIPOS[this.tipo as keyof typeof TIPOS] ?? this.tipo, () => (this.tipo = ''));
-        for (const p of this.prioridades) por(`prioridade-${p}`, PRIORIDADES[p]?.rotulo ?? p, () => (this.prioridades = this.prioridades.filter((x) => x !== p)));
-        if (this.situacao && ui.aba === 'quadro') por('situacao', SITUACOES[this.situacao], () => (this.situacao = ''));
-        if (this.motivo && ui.aba === 'arquivadas') por('motivo', quadro.motivosDoArquivo.find(([m]) => m === this.motivo)?.[1] ?? this.motivo, () => (this.motivo = ''));
-        if (this.desfecho && ui.aba === 'historico') por('desfecho', this.desfecho === 'concluida' ? 'Concluída' : 'Cancelada', () => (this.desfecho = ''));
-        return lista;
-    });
-    get quantos() {
-        return this.recortes.length;
-    }
+    /** Quantos recortes valem agora, a busca inclusive. */
+    quantos = $derived(
+        [this.termo, this.sistema, this.responsavel, this.tipo, ui.aba === 'quadro' && this.situacao,
+            ui.aba === 'arquivadas' && this.motivo, ui.aba === 'historico' && this.desfecho].filter(Boolean).length + this.prioridades.length,
+    );
 
     limpar() {
         this.busca = this.sistema = this.responsavel = this.tipo = this.situacao = this.motivo = this.desfecho = '';
@@ -131,21 +129,34 @@ class Filtros {
         const arquivadas = ui.aba === 'arquivadas';
         // Quando o quadro muda, a mesma busca é refeita sem esconder o que já tinha achado.
         const chave = `${arquivadas} ${termo}`;
-        if (chave !== this.#procurado) this.#doServidor = new Set();
+        if (chave !== this.#procurado) this.#doServidor = new Map();
         this.#procurado = chave;
+        if (!termo || ui.aba !== 'quadro') this.encerradas = 0;
         if (termo.length < 2 || ui.aba === 'historico') return () => {};
         const desistir = new AbortController();
         const espera = setTimeout(async () => {
-            try {
-                this.#doServidor = new Set(await pedir<number[]>('GET', `api/busca?q=${encodeURIComponent(termo)}${arquivadas ? '&arquivadas=true' : ''}`, undefined, desistir.signal));
-            } catch {
-                // Sem o servidor, fica valendo o que a tela já achou sozinha.
+            // Sem o servidor, fica valendo o que a tela já achou sozinha.
+            pedir<{ id: number; onde: string }[]>('GET', `api/busca?q=${encodeURIComponent(termo)}${arquivadas ? '&arquivadas=true' : ''}`, undefined, desistir.signal)
+                .then((l) => (this.#doServidor = new Map(l.map((a) => [a.id, a.onde]))), () => {});
+            if (ui.aba === 'quadro') {
+                pedir<{ total: number }>('GET', `api/historico?${this.paraOHistorico}`, undefined, desistir.signal)
+                    .then((h) => (this.encerradas = h.total), () => (this.encerradas = 0));
             }
         }, 200);
         return () => {
             clearTimeout(espera);
             desistir.abort();
         };
+    }
+
+    /** Por que esta tarefa apareceu, quando o termo não está no que o card mostra. */
+    achadoEm(t: Tarefa): string | null {
+        const termo = achatar(this.termo);
+        const tem = (texto?: string) => !!texto && achatar(texto).includes(termo);
+        if (!termo || tem(t.titulo) || tem(t.resumo) || termo.replace('#', '') === String(t.id)) return null;
+        if (tem(quadro.nome(t.responsavel))) return 'no responsável';
+        if (tem(quadro.sistema(t.sistema)?.nome)) return 'no sistema';
+        return LUGARES[this.#doServidor.get(t.id) ?? ''] ?? null;
     }
 
     #passa = $derived.by(() => {
@@ -192,7 +203,7 @@ class Filtros {
     );
 
     /** Agrupado e filtrado, o que se quer é uma lista: a grade ficaria quase toda vazia. */
-    comoTabela = $derived(this.agrupado && this.recortes.length > 0 && !this.comoQuadro);
+    comoTabela = $derived(this.agrupado && this.quantos > 0 && !this.comoQuadro);
 
     faixas = $derived.by((): Faixa[] => {
         if (!this.agrupado) return [{ chave: 'todas', titulo: null, colunas: this.colunas, sobrecarga: false }];

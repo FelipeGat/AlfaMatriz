@@ -25,6 +25,7 @@
     import Sessao from './Sessao.svelte';
     import SinoBotao from './SinoBotao.svelte';
     import TabelaDeRaias from './TabelaDeRaias.svelte';
+    import { plural } from './texto';
     import TituloDaFaixa from './TituloDaFaixa.svelte';
     import type { PaginaDoHistorico } from './tipos';
     import { ui, type Aba } from './ui.svelte';
@@ -62,6 +63,7 @@
     $effect(() => filtros.guardarNoEndereco());
     $effect(() => {
         void filtros.busca;
+        void filtros.paraOHistorico;
         void ui.aba;
         void quadro.noticias;
         return untrack(() => filtros.procurarNoServidor());
@@ -136,6 +138,10 @@
     const primario = 'shrink-0 px-3 rounded-control bg-brand text-on-brand font-semibold text-[12.5px] whitespace-nowrap hover:bg-brand-bright transition';
 </script>
 
+{#snippet noHistorico()}
+    <button type="button" onclick={() => trocarAba('historico')} class="{pequeno} px-2.5 border-brand text-brand-text whitespace-nowrap"><span class="h-3 w-3"><Icone nome="relogio" /></span>{plural(filtros.encerradas, 'encerrada', 'encerradas')} no Histórico</button>
+{/snippet}
+
 <!-- O ponteiro só volta a se mexer depois que o arrasto acaba: é a rede para quando o card some no meio. -->
 <svelte:window onkeydown={aoTeclar} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }} />
 
@@ -200,9 +206,10 @@
                         {#if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[28px]">+ Nova tarefa</button>{/if}
                     </div>
                     <div data-chips-do-quadro class="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto">
-                        {#each filtros.recortes as r (r.chave)}
-                            <button type="button" onclick={r.tirar} data-tirar-filtro={r.chave} title="Tirar este filtro" class="{pequeno} px-2.5 max-w-[240px] border-line text-ink-dim"><span class="h-3 w-3 shrink-0"><Icone nome="fechar" /></span><span class="truncate">{r.rotulo}</span></button>
-                        {/each}
+                        {#if filtros.termo}
+                            <p role="status" class="shrink-0 max-w-[320px] truncate text-[12.5px] text-ink-dim"><span class="tabular font-semibold text-ink">{filtros.visiveis}</span> com “{filtros.termo}”</p>
+                            {#if filtros.encerradas && filtros.visiveis}{@render noHistorico()}{/if}
+                        {/if}
                         {#if filtros.agrupado && filtros.quantos}
                             <button type="button" onclick={() => (filtros.comoQuadro = !filtros.comoQuadro)} class="{pequeno} px-2.5 border-line text-ink-dim whitespace-nowrap"><span class="h-3 w-3"><Icone nome={filtros.comoQuadro ? 'lista' : 'grade'} /></span>{filtros.comoQuadro ? 'ver como lista' : 'ver como quadro'}</button>
                         {/if}
@@ -217,6 +224,14 @@
 
                 {#if ui.aba === 'arquivadas' && !quadro.arquivadas}
                     <p role="status" class="py-10 text-center text-[13px] text-ink-mute">Carregando as arquivadas…</p>
+                {:else if filtros.quantos && !filtros.visiveis}
+                    <div data-nada-achado class="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
+                        <p class="text-[14px] text-ink-dim break-words max-w-[420px]">Nenhuma tarefa {ui.aba === 'arquivadas' ? 'arquivada' : 'em curso'} {filtros.termo ? `com “${filtros.termo}”` : 'com estes filtros'}{filtros.termo && filtros.quantos > 1 ? ' e estes filtros' : ''}.</p>
+                        <div class="flex flex-wrap justify-center gap-2">
+                            {#if filtros.encerradas}{@render noHistorico()}{/if}
+                            <button type="button" onclick={() => filtros.limpar()} class="{pequeno} px-3 border-btn-line text-ink-dim">Ver todas</button>
+                        </div>
+                    </div>
                 {:else if filtros.comoTabela}
                     <TabelaDeRaias />
                 {:else}

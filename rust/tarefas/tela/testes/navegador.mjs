@@ -48,6 +48,10 @@ async function pagina(url, { viewport = COMPUTADOR, claro = false, ...resto } = 
     return p;
 }
 
+const filtrar = async (p, chave, ...opcoes) => {
+    await p.locator(`[data-filtro=${chave}]`).click();
+    for (const nome of opcoes) await p.getByRole('option', { name: nome, exact: true }).click();
+};
 const testes = {
     async 'abre com as 6 colunas e os totais do servidor'() {
         const p = await pagina(NORMAL);
@@ -79,14 +83,23 @@ const testes = {
         await p.keyboard.type('avisar o suporte');
         await p.waitForFunction(() => document.querySelectorAll('article').length > 0 && location.search.includes('busca='));
         await p.getByText(/^\d+ de 123 em curso$/).waitFor();
-        await p.getByRole('button', { name: 'Limpar' }).click();
-        await p.getByRole('button', { name: 'Filtros' }).click();
-        await p.getByLabel('Sistema', { exact: true }).selectOption({ label: 'AlfaGym' });
-        await p.getByRole('button', { name: 'Todas as prioridades' }).click();
-        await p.getByLabel('Alta', { exact: true }).check();
-        await p.getByLabel('Média', { exact: true }).check();
+        await p.getByText(/^\d+ com “avisar o suporte”$/).waitFor();
+        igual(await p.locator('article:not(:has(mark)):not(:has([data-achado]))').count(), 0, 'todo card diz por que apareceu');
+        await p.locator('[data-achado]').first().waitFor();
+        await p.foto('04-busca');
+        await p.getByRole('button', { name: 'Limpar a busca' }).click();
+        await p.getByText('123 em curso', { exact: true }).waitFor();
+        await filtrar(p, 'sistema', 'AlfaGym');
+        await filtrar(p, 'prioridade', 'Alta', 'Média');
         await p.foto('04-filtros');
         await p.keyboard.press('Escape');
+        await p.getByRole('option').first().waitFor({ state: 'detached' });
+        // Pelo teclado: abre, anda até a letra e escolhe; Esc fecha sem mexer no quadro.
+        await p.locator('[data-filtro=tipo]').focus(); await p.keyboard.press('Enter');
+        await p.getByRole('listbox', { name: 'Tipo' }).waitFor();
+        await p.keyboard.press('b'); await p.keyboard.press('Enter');
+        await p.locator('[data-filtro=tipo]').getByText('Bug').waitFor();
+        await p.locator('[data-tirar-filtro=tipo]').click();
         const q = await (await fetch(NORMAL + 'api/quadro')).json();
         const gym = q.sistemas.find((s) => s.nome === 'AlfaGym').id;
         const total = q.tarefas.filter((t) => t.sistema === gym && ['alta', 'media'].includes(t.prioridade)).length;
@@ -94,8 +107,10 @@ const testes = {
         await p.reload();
         await p.getByText(`${total} de 123 em curso`).waitFor();
         await p.goto(NORMAL + '?busca=zzzz');
-        await p.getByText('Nada no recorte').first().waitFor({ state: 'attached' });
+        await p.getByText('Nenhuma tarefa em curso com “zzzz”.').waitFor();
         await p.foto('05-nada-no-recorte');
+        await p.getByRole('button', { name: 'Ver todas' }).click();
+        await p.getByText('123 em curso', { exact: true }).waitFor();
         igual(p.erros, [], 'erros');
     },
     async 'chip de situação liga e desliga'() {
@@ -110,7 +125,7 @@ const testes = {
     },
     async 'raias por responsável e por sistema'() {
         const p = await pagina(NORMAL);
-        await p.getByRole('button', { name: 'Responsável', exact: true }).click();
+        await filtrar(p, 'raias', 'Responsável');
         await p.getByRole('heading', { name: 'Sem responsável' }).waitFor({ state: 'attached' });
         await p.foto('06-raias');
         igual(await p.locator('article').count(), 123, 'cards somando as raias');
@@ -187,6 +202,15 @@ const testes = {
         await p.semVazar('celular');
         igual(await p.locator('section[data-status]:visible').count(), 1, 'colunas à vista');
         await p.goto(NORMAL + '?busca=zzzz');
+        await p.getByText('Nenhuma tarefa em curso com “zzzz”.').waitFor();
+        await p.goto(NORMAL + '?busca=avisar+o+suporte');
+        await p.getByRole('button', { name: 'Filtros' }).click();
+        await p.locator('[data-filtro=raias]').click();
+        await p.getByRole('option', { name: 'Sistema' }).waitFor();
+        await p.semVazar('celular com os filtros abertos');
+        await p.foto('13-celular-filtros');
+        await p.keyboard.press('Escape');
+        await p.getByRole('button', { name: /^Em revisão 0/ }).click();
         await p.getByText('Nada no recorte').locator('visible=true').waitFor();
         certo((await p.locator('section[data-status]:visible').boundingBox()).width > 300, 'coluna vazia virou uma tira no celular');
         await p.goto(NORMAL);
