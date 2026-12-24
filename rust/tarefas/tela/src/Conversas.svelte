@@ -57,7 +57,7 @@
                         <p class="text-[11px] tabular">#{sala}{atual ? ` · ${quadro.etapa(atual.etapa).rotulo}` : ''}</p>
                         <h2 class="truncate text-[12.5px] font-semibold group-hover:underline">{atual?.titulo ?? quadro.tarefas.get(sala)?.titulo ?? ''}</h2>
                     </button>
-                    <button type="button" onclick={irParaATarefa} class="shrink-0 max-md:min-h-11 text-[12px] font-semibold hover:underline">Abrir tarefa</button>
+                    <button type="button" onclick={irParaATarefa} class="shrink-0 h-7 max-md:h-11 rounded-control bg-panel px-2.5 text-[12px] font-semibold text-ink shadow-sm hover:bg-panel-raised transition">Abrir tarefa</button>
                 {:else}
                     <h2 class="flex-1 font-display text-[13.5px] font-semibold">Conversas das tarefas</h2>
                     <button type="button" onclick={() => conversas.trocarSom()} aria-pressed={conversas.som} class={botao}

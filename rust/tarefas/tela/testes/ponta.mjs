@@ -402,6 +402,10 @@ const testes = {
         await bia.getByRole('button', { name: 'Abrir as conversas das tarefas' }).click();
         await bia.foto('51-previa-na-lista');
         await bia.locator(`[data-conversa="${id}"]`).click();
+        await bia.getByRole('region', { name: 'Conversas das tarefas' }).getByRole('button', { name: 'Abrir tarefa' }).waitFor();
+        await bia.foto('52-conversa-aberta');
+        await bia.evaluate(() => document.documentElement.classList.add('theme-light')); await bia.waitForTimeout(200);
+        await bia.foto('53-conversa-aberta-claro'); await bia.evaluate(() => document.documentElement.classList.remove('theme-light'));
         await bia.getByRole('region', { name: 'Conversas das tarefas' }).getByRole('heading', { name: 'Prévia no card' }).click();
         await bia.painel.getByText(`#${id}`, { exact: true }).first().waitFor();
         igual(await bia.painel.getByLabel('Mensagem', { exact: true }).count(), 0, 'abre na tarefa, e não na conversa');
