@@ -17,10 +17,10 @@ export function irParaOLogin(endereco?: string) {
 }
 
 /** Sair é do AlfaMatriz: o login é o dele. */
-export function sair() {
+export function sair(por = '/sessao/encerrar') {
     const form = document.createElement('form');
     form.method = 'POST';
-    form.action = `${ligacao.casa}/sessao/encerrar`;
+    form.action = ligacao.casa + por;
     const campo = document.createElement('input');
     campo.name = '_token';
     campo.value = ligacao.token;
@@ -51,7 +51,12 @@ export async function pedir<T = Record<string, never>>(
         if (sinal?.aborted) throw e;
         throw new Recusa('Sem conexão com o servidor. Tente de novo.');
     }
-    const dados = await r.json().catch(() => ({}));
+    const dados = await r.json().catch((e) => {
+        // Desistiu ou caiu no meio da resposta: metade de uma resposta não é resposta.
+        if (sinal?.aborted) throw e;
+        if (r.ok) throw new Recusa('A resposta do servidor chegou pela metade. Tente de novo.');
+        return {};
+    });
     if (r.ok) return dados;
     if (r.status === 401) {
         irParaOLogin(dados.entrar);

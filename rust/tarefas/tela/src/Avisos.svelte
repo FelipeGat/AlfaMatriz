@@ -5,7 +5,7 @@
     import Icone from './Icone.svelte';
 </script>
 
-<div class="fixed z-[60] left-1/2 -translate-x-1/2 bottom-[max(16px,env(safe-area-inset-bottom))] w-[min(440px,calc(100vw-24px))] flex flex-col gap-2" aria-live="polite">
+<div class="fixed z-[60] left-1/2 -translate-x-1/2 bottom-4 max-md:bottom-[calc(84px+env(safe-area-inset-bottom))] w-[min(440px,calc(100vw-24px))] flex flex-col gap-2" aria-live="polite">
     {#each avisos as a (a.id)}
         <div role={a.erro ? 'alert' : 'status'} transition:fly={{ y: 8, duration: prefersReducedMotion.current ? 0 : 150 }}
              class="flex items-start gap-2.5 rounded-control border bg-panel-raised px-3 py-2.5 text-[13px] leading-[1.45] text-ink shadow-xl"

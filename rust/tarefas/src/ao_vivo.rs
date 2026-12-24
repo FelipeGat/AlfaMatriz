@@ -13,9 +13,11 @@ use tokio::sync::watch;
 
 use crate::banco::Banco;
 use crate::dominio::Quadro;
+use crate::moldura::Sinos;
 
 pub struct Publicador {
     tx: watch::Sender<Arc<Quadro>>,
+    sinos: watch::Sender<Arc<Sinos>>,
     /// Muda a cada vez que o servidor sobe, para uma versão antiga nunca parecer atual.
     partida: i64,
     contador: AtomicU64,
@@ -27,6 +29,7 @@ impl Publicador {
     pub fn novo(quadro: Quadro) -> Self {
         let p = Publicador {
             tx: watch::channel(Arc::new(Quadro::default())).0,
+            sinos: watch::channel(Arc::default()).0,
             partida: Utc::now().timestamp_millis(),
             contador: AtomicU64::new(0),
             fila: tokio::sync::Mutex::new(()),
@@ -55,6 +58,24 @@ impl Publicador {
         Ok(())
     }
 
+    /// O sino de cada pessoa. Sem ninguém olhando, nem pergunta ao banco.
+    pub async fn atualizar_sinos(&self, banco: &Banco) -> sqlx::Result<()> {
+        if self.sinos.receiver_count() == 0 {
+            return Ok(());
+        }
+        let novos = Arc::new(banco.sinos().await?);
+        self.sinos.send_if_modified(|atuais| {
+            let mudou = **atuais != *novos;
+            *atuais = novos;
+            mudou
+        });
+        Ok(())
+    }
+
+    pub fn assinar_sinos(&self) -> watch::Receiver<Arc<Sinos>> {
+        self.sinos.subscribe()
+    }
+
     pub fn atual(&self) -> Arc<Quadro> {
         self.tx.borrow().clone()
     }
@@ -78,6 +99,10 @@ pub async fn vigiar(banco: Banco, publicador: Arc<Publicador>) {
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
         desde_a_leitura += 1;
+
+        if let Err(e) = publicador.atualizar_sinos(&banco).await {
+            eprintln!("quadro: não leu os avisos ({e})");
+        }
 
         let marca = match banco.assinatura().await {
             Ok(m) => m,

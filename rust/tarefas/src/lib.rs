@@ -9,6 +9,7 @@ pub mod conversa;
 pub mod demo;
 pub mod detalhe;
 pub mod dominio;
+pub mod moldura;
 pub mod registro;
 pub mod regras;
 pub mod servidor;

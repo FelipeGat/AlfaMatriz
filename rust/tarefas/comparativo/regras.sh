@@ -24,9 +24,17 @@ P
 export ADMIN_EMAIL=ana@teste.local ADMIN_PASSWORD; ADMIN_PASSWORD=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
 php -r '(new PDO("mysql:host=".getenv("DB_HOST").";port=".getenv("DB_PORT"), getenv("DB_USERNAME"), getenv("DB_PASSWORD")))->exec("CREATE DATABASE rust CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");'
 php artisan key:generate --force -q; php artisan package:discover -q
-( php artisan migrate --force && php artisan db:seed --force ) > "$LOG/php" 2>&1 & A=$!
-( DB_DATABASE=rust php artisan migrate --force ) > "$LOG/rust" 2>&1 & B=$!
-wait $A || falhou php; wait $B || falhou rust
+( php artisan migrate --force && php artisan db:seed --force ) > "$LOG/php" 2>&1 || falhou php
+# O segundo banco copia a estrutura do primeiro, com as mesmas chaves: migrar de novo levaria o dobro.
+cat > "$LOG/copia.php" <<'P'
+<?php $p = new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT'), getenv('DB_USERNAME'), getenv('DB_PASSWORD'));
+$p->exec('USE rust'); $p->exec('SET FOREIGN_KEY_CHECKS=0');
+foreach ($p->query("SHOW FULL TABLES FROM teste WHERE Table_type='BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN) as $t) {
+    $p->exec($p->query("SHOW CREATE TABLE teste.`$t`")->fetch(PDO::FETCH_NUM)[1]);
+}
+P
+php "$LOG/copia.php" > "$LOG/rust" 2>&1 || falhou rust
+echo "bancos prontos em ${SECONDS}s"
 ( cd public && PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php ) > "$LOG/servidor-php" 2>&1 &
 APP_KEY=$(sed -n 's/^APP_KEY=//p' .env)
 ( cd /srv; env APP_KEY="$APP_KEY" APP_NAME=AlfaMatriz APP_URL=http://127.0.0.1:8001 SESSION_LIFETIME=40 DB_DATABASE=rust \

@@ -11,8 +11,11 @@ e o `/mcp` continuam gravando tarefa pelo PHP.
 - `src/sessao.rs`: lê o cookie e a sessão do Laravel. O login continua sendo do PHP.
 - `src/banco.rs`, `src/detalhe.rs`: leituras. O Laravel grava hora de São Paulo sem fuso; a conversão mora aqui.
 - `src/ao_vivo.rs`: avisa cada tela aberta só do que mudou, venha a mudança daqui ou do PHP.
+- `src/moldura.rs`: o menu lateral e o sino, com as portas e as permissões de `layouts/navigation.blade.php`.
+  As outras telas continuam no PHP: o menu leva até elas. Item novo lá precisa entrar aqui também; se esquecer,
+  `comparativo/regras.php` acusa.
 - `src/demo.rs`: tarefas fictícias, no volume da produção.
-- `tela/`: Svelte, com as cores e as medidas do AlfaMatriz. Compilada, vai dentro do programa.
+- `tela/`: Svelte, com as cores, as medidas, a marca e os ícones do AlfaMatriz, lidos de lá ao compilar. Compilada, vai dentro do programa.
 
 ## Rodar
 

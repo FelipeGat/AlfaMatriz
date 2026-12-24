@@ -1,6 +1,8 @@
 //! Quem está do outro lado. O login continua sendo o do AlfaMatriz: aqui só se confere o
 //! cookie dele, na mesma tabela `sessions` que o Laravel usa. Não há senha neste programa.
 
+use std::collections::BTreeSet;
+
 use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -30,6 +32,7 @@ pub struct Chaveiro {
 pub struct Quem {
     pub id: Id,
     pub nome: String,
+    pub email: String,
     pub ler: bool,
     pub incluir: bool,
     pub editar: bool,
@@ -41,6 +44,12 @@ pub struct Quem {
     pub exibicao: bool,
     #[serde(skip)]
     pub agenda: bool,
+    /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
+    #[serde(skip)]
+    pub leituras: BTreeSet<String>,
+    /// Tem ao menos uma pasta de documentos, dela ou compartilhada.
+    #[serde(skip)]
+    pub documentos: bool,
     #[serde(skip)]
     pub ip: Option<String>,
     #[serde(skip)]
@@ -48,6 +57,10 @@ pub struct Quem {
 }
 
 impl Quem {
+    pub fn le(&self, recurso: &str) -> bool {
+        self.leituras.contains(recurso)
+    }
+
     /// Transformar um compromisso da Agenda em tarefa mexe nas duas telas.
     pub fn vira_compromisso(&self) -> bool {
         self.incluir && self.agenda
@@ -162,7 +175,9 @@ impl Chaveiro {
     ) -> sqlx::Result<Option<Sessao>> {
         let agora = Utc::now().timestamp();
         let Some(l) = sqlx::query(
-            "SELECT s.payload, s.last_activity, u.id, u.name
+            "SELECT s.payload, s.last_activity, u.id, u.name, u.email,
+                    EXISTS (SELECT 1 FROM documento_pastas p WHERE p.user_id = u.id)
+                    OR EXISTS (SELECT 1 FROM documento_pasta_acessos a WHERE a.user_id = u.id) AS documentos
                FROM sessions s JOIN users u ON u.id = s.user_id
               WHERE s.id = ? AND s.last_activity >= ? AND u.ativo = 1 AND u.deleted_at IS NULL
                 AND u.revenda_id IS NULL AND u.primeiro_acesso = 0",
@@ -176,7 +191,15 @@ impl Chaveiro {
         };
         let Some(token) = token_da_sessao(&l.try_get::<String, _>("payload")?) else { return Ok(None) };
 
-        let mut quem = Quem { id: l.try_get("id")?, nome: l.try_get("name")?, ip, agente, ..Quem::default() };
+        let mut quem = Quem {
+            id: l.try_get("id")?,
+            nome: l.try_get("name")?,
+            email: l.try_get("email")?,
+            documentos: l.try_get::<i64, _>("documentos")? != 0,
+            ip,
+            agente,
+            ..Quem::default()
+        };
         permissoes(pool, &mut quem).await?;
 
         // Quem está com o quadro aberto está usando o sistema. Uma gravação por minuto basta.
@@ -197,7 +220,7 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
         "SELECT pf.slug, pf.nao_expira_por_ociosidade AS exibicao, p.recurso, pp.ler, pp.incluir, pp.editar, pp.excluir
            FROM perfil_user pu JOIN perfis pf ON pf.id = pu.perfil_id
            LEFT JOIN perfil_permissao pp ON pp.perfil_id = pf.id
-           LEFT JOIN permissoes p ON p.id = pp.permissao_id AND p.recurso IN ('tarefas','tarefas_triagem','agenda')
+           LEFT JOIN permissoes p ON p.id = pp.permissao_id
           WHERE pu.user_id = ?",
     )
     .bind(quem.id)
@@ -209,7 +232,13 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
         let pode = |coluna: &str| -> sqlx::Result<bool> {
             Ok(l.try_get::<Option<bool>, _>(coluna)?.unwrap_or(false))
         };
-        match l.try_get::<Option<String>, _>("recurso")?.as_deref() {
+        let recurso = l.try_get::<Option<String>, _>("recurso")?;
+        if let Some(r) = &recurso
+            && pode("ler")?
+        {
+            quem.leituras.insert(r.clone());
+        }
+        match recurso.as_deref() {
             Some("tarefas") => {
                 quem.ler |= pode("ler")?;
                 quem.incluir |= pode("incluir")?;

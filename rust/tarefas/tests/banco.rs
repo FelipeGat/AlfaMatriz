@@ -10,16 +10,22 @@ use tarefas::banco::{Banco, Recorte};
 use tarefas::dominio::*;
 use tarefas::sessao::Quem;
 
-async fn preparar() -> Option<Banco> {
+/// Cada teste no seu banco: rodam ao mesmo tempo.
+async fn preparar(nome: &str) -> Option<Banco> {
     let host = std::env::var("DB_HOST").ok()?;
     let env = |n: &str| std::env::var(n).unwrap();
     let opcoes = MySqlConnectOptions::new()
         .host(&host)
         .port(env("DB_PORT").parse().unwrap())
-        .database(&env("DB_DATABASE"))
         .username(&env("DB_USERNAME"))
         .password(&env("DB_PASSWORD"));
-    let banco = Banco::ligar(opcoes).await.unwrap();
+    let nome = format!("{}_{nome}", env("DB_DATABASE"));
+    let raiz = Banco::ligar(opcoes.clone()).await.unwrap();
+    raiz.pool()
+        .execute(AssertSqlSafe(format!("CREATE DATABASE IF NOT EXISTS `{nome}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")))
+        .await
+        .unwrap();
+    let banco = Banco::ligar(opcoes.database(&nome)).await.unwrap();
     // As chaves estrangeiras apontam para tabelas que não importam aqui.
     let mut c = banco.pool().acquire().await.unwrap();
     c.execute("SET FOREIGN_KEY_CHECKS=0").await.unwrap();
@@ -57,7 +63,7 @@ const ENTROU: Instante = 1_797_852_600;
 
 #[tokio::test]
 async fn le_do_banco_o_mesmo_que_a_tela_do_php_mostra() {
-    let Some(banco) = preparar().await else {
+    let Some(banco) = preparar("quadro").await else {
         eprintln!("PULADO: sem MySQL");
         return;
     };
@@ -114,4 +120,43 @@ async fn le_do_banco_o_mesmo_que_a_tela_do_php_mostra() {
     tokio::time::timeout(Duration::from_secs(5), rx.changed()).await.expect("o aviso não chegou").unwrap();
     eprintln!("aviso do banco até o quadro: {:?}", gravou.elapsed());
     assert_eq!(rx.borrow().tarefas[&1].veredito, Some(Veredito { aprovado: true, por: Some(2) }));
+}
+
+#[tokio::test]
+async fn o_sino_de_cada_pessoa() {
+    let Some(banco) = preparar("sino").await else {
+        eprintln!("PULADO: sem MySQL");
+        return;
+    };
+    banco
+        .pool()
+        .execute(sqlx::raw_sql(
+            "INSERT INTO notificacoes (id,destinatario_id,tipo,nivel,sonora,icone,titulo,meta,rota,tarefa_id,lida_em,created_at) VALUES
+               (1,1,'pergunta','atencao',1,'duvida','Bia perguntou','#1','https://velho/tarefas',1,NULL,'2026-12-21 08:30:00'),
+               (2,1,'prazo','critico',0,'clock','Dois prazos hoje','','https://velho/tarefas?esperando=1',NULL,NOW(),NOW()),
+               (3,2,'x','marca',0,'bell','De outra pessoa',NULL,NULL,NULL,NULL,NOW()),
+               (4,1,'cobranca','marca',0,'bell','Outra tela',NULL,'https://velho/cobrancas',NULL,NULL,NOW())",
+        ))
+        .await
+        .unwrap();
+    let mut ana = Quem { id: 1, ler: true, ..Quem::default() };
+    let s = banco.sino(&ana).await.unwrap();
+    assert_eq!((s.nao_lidos, s.ultimo, s.ultimo_sonoro), (2, 4, 1));
+    let [outra, prazo, pergunta] = &s.avisos[..] else { panic!("esperava 3 avisos") };
+    // O que é do quadro se resolve aqui; o resto, no AlfaMatriz.
+    assert_eq!((outra.caminho.as_deref(), outra.tarefa), (Some("/notificacoes/4/abrir"), None));
+    assert_eq!((prazo.caminho.as_deref(), prazo.espera, prazo.lido, prazo.tom), (None, true, true, "crit"));
+    assert_eq!((pergunta.tarefa, pergunta.em, pergunta.meta.as_deref()), (Some(1), Some(ENTROU), Some("#1")));
+
+    ana.leituras.insert("secretario".into());
+    let s = banco.sino(&ana).await.unwrap();
+    assert_eq!(s.avisos[2].caminho.as_deref(), Some("/secretario/acompanhamentos?notificacao=1#notificacoes"));
+
+    assert!(!banco.dar_por_lido(1, Some(3)).await.unwrap(), "o de outra pessoa não existe para ela");
+    assert!(banco.dar_por_lido(1, Some(1)).await.unwrap());
+    assert!(banco.dar_por_lido(1, Some(1)).await.unwrap(), "de novo não é erro");
+    assert_eq!(banco.sinos().await.unwrap()[&1], (1, 4));
+    banco.dar_por_lido(1, None).await.unwrap();
+    let sinos = banco.sinos().await.unwrap();
+    assert_eq!((sinos[&1], sinos[&2]), ((0, 4), (1, 3)));
 }

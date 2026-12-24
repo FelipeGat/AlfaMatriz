@@ -11,6 +11,7 @@ class Conversas {
     total = $derived(this.lista.reduce((n, c) => n + c.novas, 0));
     #vistas: Map<number, number> | null = null;
     #audio: AudioContext | undefined;
+    #tocou = 0;
 
     async bater() {
         if (quadro.demo) return;
@@ -21,7 +22,7 @@ class Conversas {
             const chegou = this.#vistas && conversas.some((c) => c.tarefa !== this.aberta && c.novas > (this.#vistas!.get(c.tarefa) ?? 0));
             this.#vistas = new Map(conversas.map((c) => [c.tarefa, c.novas]));
             this.lista = conversas;
-            if (chegou && som) this.#tocar();
+            if (chegou && som) this.tocar();
         } catch {
             // Sem rede, fica o que já estava; a próxima batida tenta de novo.
         }
@@ -40,9 +41,11 @@ class Conversas {
         } catch { /* Sem áudio, o número no botão continua avisando. */ }
     }
 
-    #tocar() {
+    /** A mesma mensagem avisa no sino e na conversa: vale um toque só. */
+    tocar() {
         const a = this.#audio;
-        if (a?.state !== 'running') return;
+        if (a?.state !== 'running' || Date.now() - this.#tocou < 3000) return;
+        this.#tocou = Date.now();
         for (const [nota, quando] of [[523, 0], [659, 0.14]] as const) {
             const som = a.createOscillator();
             const volume = a.createGain();

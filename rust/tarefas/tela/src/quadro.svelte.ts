@@ -1,8 +1,8 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { irParaOLogin, ligacao, pedir } from './api';
-import type { Completo, Etapa, EtapaNaTela, Eu, Mudanca, Ordem, Pessoa, Sistema, Tarefa, Tipo } from './tipos';
+import type { Completo, Etapa, EtapaNaTela, Eu, Menu, Mudanca, Ordem, Pessoa, Sino, Sistema, Tarefa, Tipo } from './tipos';
 
-const NINGUEM: Eu = { id: 0, nome: '', incluir: false, editar: false, excluir: false, triar: false, admin: false, exibicao: false };
+const NINGUEM: Eu = { id: 0, nome: '', email: '', incluir: false, editar: false, excluir: false, triar: false, admin: false, exibicao: false };
 
 /** O quadro que o servidor mandou, mantido em dia pela conexão ao vivo. */
 class Quadro {
@@ -12,6 +12,9 @@ class Quadro {
     agora = $state(Math.floor(Date.now() / 1000));
     eu = $state.raw<Eu>(NINGUEM);
     casa = $state('');
+    menu = $state.raw<Menu | null>(null);
+    /** Quem recebe os avisos da pessoa, que vêm pela mesma conexão. */
+    aoTocarOSino: (sino: Sino) => void = () => {};
     minutos = $state<number | null>(null);
     demo = $state(false);
     hoje = $state(0);
@@ -130,6 +133,7 @@ class Quadro {
         this.hoje = q.hoje;
         this.eu = q.eu;
         this.casa = ligacao.casa = q.casa;
+        this.menu = q.menu;
         this.minutos = q.minutos;
         ligacao.token = q.token;
         this.demo = q.demo;
@@ -159,6 +163,7 @@ class Quadro {
         this.#conexao = c;
         c.addEventListener('quadro', (e) => this.#trocar(JSON.parse(e.data)));
         c.addEventListener('mudou', (e) => this.#aplicar(JSON.parse(e.data)));
+        c.addEventListener('sino', (e) => this.aoTocarOSino(JSON.parse(e.data)));
         c.addEventListener('sair', (e) => {
             c.close();
             irParaOLogin(e.data);

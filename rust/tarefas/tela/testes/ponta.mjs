@@ -25,9 +25,10 @@ for (const [, t] of estrutura.matchAll(/CREATE TABLE `(\w+)`/g)) await sql(`DROP
 await sql(estrutura);
 await sql(`INSERT INTO users (id,name,email,password,primeiro_acesso) VALUES (1,'Ana Lima','ana@x','x',0),(2,'Bia Souza','bia@x','x',0),(3,'Caio Reis','caio@x','x',0),(4,'Painel','p@x','x',0);
     INSERT INTO perfis (id,nome,slug,nao_expira_por_ociosidade) VALUES (1,'Admin','admin',0),(2,'Membro','membro',0),(3,'Exibição','exibicao',1);
-    INSERT INTO permissoes (id,recurso,descricao) VALUES (1,'tarefas','x'),(2,'tarefas_triagem','x'),(3,'agenda','x');
+    INSERT INTO permissoes (id,recurso,descricao) VALUES (1,'tarefas','x'),(2,'tarefas_triagem','x'),(3,'agenda','x'),(4,'secretario','x'),(5,'central_ia','x'),(6,'dashboard','x'),(7,'revendas','x'),(8,'financeiro','x'),(9,'cobrancas','x'),(10,'manutencao','x'),(11,'usuarios','x'),(12,'relatorios','x'),(13,'leads','x'),(14,'monitor','x');
     INSERT INTO perfil_user (user_id,perfil_id) VALUES (1,1),(2,2),(3,2),(4,3);
     INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,1,1,1,1,1),(1,2,1,1,1,1),(1,3,1,1,1,1),(2,1,1,1,1,0),(3,1,1,0,0,0);
+    INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) SELECT 1,id,1 FROM permissoes WHERE id>3;
     INSERT INTO sistemas (id,nome,slug,natureza) VALUES (7,'AlfaGym','alfagym','produto'),(8,'AlfaMatriz','alfamatriz','interno');`);
 /** A hora que o Laravel gravaria: a de São Paulo, sem fuso. */
 const AGORA = '(UTC_TIMESTAMP() - INTERVAL 3 HOUR)';
@@ -38,6 +39,7 @@ const nasceu = async (titulo, c = {}) => {
     await sql(`INSERT INTO tarefa_eventos SET ?, entrou_em=${AGORA}-INTERVAL 3 HOUR`, [{ tarefa_id: insertId, user_id: 1, para_status: t.status, apontado_id: apontado ?? null }]);
     return insertId;
 };
+const avisou = async (pessoa, titulo, c = {}) => (await sql(`INSERT INTO notificacoes SET ?, created_at=${AGORA}, updated_at=${AGORA}`, [{ destinatario_id: pessoa, tipo: 'pergunta', nivel: 'atencao', sonora: 1, icone: 'duvida', titulo, meta: 'AlfaGym', rota: 'http://velho/tarefas', ...c }])).insertId;
 const linha = async (id) => (await sql('SELECT * FROM tarefas WHERE id=?', [id]))[0];
 const etapa = async (id) => (await linha(id)).status;
 
@@ -92,7 +94,7 @@ async function como(pessoa, { onde = '', viewport = COMPUTADOR, claro = false, a
     const p = await contexto.newPage();
     if (relogio) await p.clock.install();
     p.sessao = s.id;
-    p.on('pageerror', (e) => erros.push(e.message));
+    p.on('pageerror', (e) => erros.push(e.stack ?? e.message));
     // Recusa do servidor é resposta esperada; o resto do que cai no console é defeito.
     p.on('console', (m) => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && erros.push(m.text()));
     p.on('response', async (r) => (r.status() >= 500 || (r.status() >= 400 && r.status() !== 401 && r.request().method() === 'GET')) && erros.push(`${r.status()} ${r.url()} ${(await r.text().catch(() => '')).slice(0, 200)}`));
@@ -467,6 +469,32 @@ const testes = {
         await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
         await chega('saiu da tela cheia', () => p.evaluate(() => document.documentElement.hasAttribute('data-tela-cheia')), false);
     },
+    async 'reler a tarefa no meio da resposta anterior não quebra o painel'() {
+        const id = await nasceu('Relida depressa', { responsavel_id: 1 });
+        const p = await como(1);
+        // Segura o corpo da resposta: é quando a releitura desiste da anterior.
+        await p.evaluate((alvo) => {
+            const pedir = window.fetch;
+            window.fetch = async (u, o) => {
+                const r = await pedir(u, o);
+                if (o?.method === 'PUT') await new Promise((f) => setTimeout(f, 200));
+                if (!String(u).endsWith(`api/tarefas/${alvo}`) || (o?.method ?? 'GET') !== 'GET') return r;
+                const texto = await r.text();
+                return new Response(new ReadableStream({ start(c) {
+                    let acabou = false;
+                    const t = setTimeout(() => { acabou = true; c.enqueue(new TextEncoder().encode(texto)); c.close(); }, 500);
+                    o.signal.addEventListener('abort', () => { if (acabou) return; clearTimeout(t); window.desistiu = true; c.error(new DOMException('x', 'AbortError')); });
+                } }), r);
+            };
+        }, id);
+        await p.abrir(id);
+        await p.painel.getByRole('heading', { name: 'Histórico' }).waitFor();
+        // Gravar relê a tarefa, e o card que mudou manda reler também: uma desiste da outra.
+        await p.painel.getByLabel('Sistema').selectOption('8');
+        await chega('gravou', async () => (await linha(id)).sistema_id, 8);
+        await chega('uma leitura desistiu no meio', () => p.evaluate(() => !!window.desistiu), true);
+        await p.painel.getByRole('heading', { name: 'Histórico' }).waitFor();
+    },
     async 'raias viram lista quando há recorte'() {
         const id = await nasceu('Na lista de raias', { responsavel_id: 3 });
         const p = await como(1, { onde: '?raias=responsavel&busca=Na+lista+de+raias' });
@@ -542,6 +570,132 @@ const testes = {
         await p.getByText('Sua sessão está prestes a expirar').waitFor({ state: 'detached' });
         await p.clock.fastForward('31:00');
         await p.getByText('matriz POST /sessao/encerrar').waitFor();
+    },
+    async 'menu: as portas de cada um, recolher, grupos e conta'() {
+        const p = await como(1);
+        const menu = p.getByRole('navigation', { name: 'Menu principal' });
+        const casa = `http://127.0.0.1:${8190 + parte}`;
+        igual(await menu.getByRole('link', { name: 'Caixa' }).getAttribute('href'), `${casa}/contas-financeiras`, 'endereço');
+        igual(await menu.getByRole('link', { name: 'Tarefas' }).getAttribute('aria-current'), 'page', 'ativo');
+        await p.foto('40-menu');
+        await menu.getByRole('button', { name: 'Financeiro' }).click();
+        await menu.getByRole('link', { name: 'Caixa' }).waitFor({ state: 'hidden' });
+        const largura = () => p.locator('aside').evaluate((e) => e.offsetWidth);
+        const aberto = await largura();
+        await p.getByRole('button', { name: 'Recolher ou expandir o menu' }).click();
+        await chega('recolhido', largura, 60);
+        // Recolhido não há título de grupo: o ícone volta.
+        await menu.getByRole('link', { name: 'Caixa' }).waitFor();
+        await p.reload();
+        await menu.getByRole('link', { name: 'Caixa' }).waitFor();
+        igual(await largura(), 60, 'continua recolhido depois do F5');
+        await p.foto('41-menu-recolhido');
+        await p.getByRole('button', { name: 'Conta de Ana Lima' }).click();
+        await p.getByText('ana@x').waitFor();
+        const [conta, sino] = [await p.getByRole('group', { name: 'Conta' }).boundingBox(), await p.locator('aside').getByRole('button', { name: /^Notificações/ }).boundingBox()];
+        certo(conta.x >= sino.x + sino.width, 'a conta não cobre o sino');
+        await p.foto('42-conta-recolhida');
+        await p.keyboard.press('Escape');
+        await p.getByText('ana@x').waitFor({ state: 'detached' });
+        await p.getByRole('button', { name: 'Recolher ou expandir o menu' }).click();
+        await chega('aberto', largura, aberto);
+        igual(await menu.getByRole('button', { name: 'Financeiro' }).getAttribute('aria-expanded'), 'false', 'grupo fechado guardado');
+        await p.getByRole('button', { name: 'Tela cheia' }).click();
+        certo(await p.evaluate(() => !document.elementFromPoint(20, 300).closest('aside')), 'a tela cheia cobre o menu');
+        await p.keyboard.press('Escape');
+        await p.getByRole('button', { name: 'Conta de Ana Lima' }).click();
+        await p.getByRole('button', { name: 'Sair' }).click();
+        await p.getByText('matriz POST /logout').waitFor();
+
+        const b = await como(2, { claro: true });
+        igual((await b.getByRole('navigation', { name: 'Menu principal' }).getByRole('link').allInnerTexts()).map((t) => t.trim()), ['Projetos', 'Tarefas'], 'portas da Bia');
+        await b.foto('43-menu-membro-claro');
+        const t = await como(4);
+        igual(await t.getByRole('button', { name: /^Notificações/ }).count(), 0, 'o telão não tem sino');
+    },
+    async 'sino: chega na hora, chama, toca uma vez e abre a tarefa'() {
+        const id = await nasceu('A do aviso');
+        await sql('DELETE FROM notificacoes WHERE destinatario_id=2; UPDATE users SET aviso_sonoro=1 WHERE id=2');
+        await avisou(2, 'Aviso antigo');
+        const p = await como(2);
+        const sino = p.getByRole('button', { name: /^Notificações/ });
+        const numero = () => p.locator('[data-sino-numero]').first().innerText().catch(() => '');
+        await chega('o que já havia', numero, '1');
+        await p.evaluate(() => { window.toques = 0; const o = AudioContext.prototype.createOscillator; AudioContext.prototype.createOscillator = function () { window.toques++; return o.call(this); }; });
+        await sino.click();
+        await p.locator('[data-sino-chama]').waitFor({ state: 'detached' });
+        await p.keyboard.press('Escape');
+        const outra = await como(2);
+        const n = await avisou(2, 'Ana perguntou em «A do aviso» se o relatório já pode ir para o cliente ainda hoje', { tarefa_id: id });
+        await chega('chegou sem recarregar', numero, '2');
+        await p.locator('[data-sino-chama]').first().waitFor({ state: 'attached' });
+        // Duas notas, um toque.
+        await chega('tocou', () => p.evaluate(() => window.toques), 2);
+        await avisou(3, 'De outra pessoa');
+        await avisou(2, 'Tarefa concluída', { sonora: 0, nivel: 'marca', icone: 'check-circle', meta: null });
+        await avisou(2, 'Prazo vence hoje', { sonora: 0, nivel: 'critico', icone: 'clock', rota: 'http://velho/tarefas?esperando=1' });
+        await chega('mais dois', numero, '4');
+        await sino.click();
+        const painel = p.getByRole('region', { name: 'Notificações' });
+        igual(await painel.locator('[data-aviso]').count(), 4, 'só os dela');
+        await p.foto('44-sino');
+        await painel.getByRole('button', { name: 'Marcar como lida: Aviso antigo' }).click();
+        await chega('marcou um', numero, '3');
+        await chega('a outra aba acompanha', () => outra.locator('[data-sino-numero]').first().innerText(), '3');
+        await painel.locator(`[data-aviso="${n}"] a`).click();
+        await p.painel.getByText(`#${id}`, { exact: true }).first().waitFor();
+        await chega('abrir dá por lido', () => um('SELECT lida_em IS NOT NULL FROM notificacoes WHERE id=?', [n]), 1);
+        await p.keyboard.press('Escape');
+        await p.painel.waitFor({ state: 'detached' });
+        await sino.click();
+        await painel.getByRole('button', { name: 'Marcar lidas' }).click();
+        await chega('nenhum', () => p.locator('[data-sino-numero]').count(), 0);
+        igual(await um('SELECT COUNT(*) FROM notificacoes WHERE destinatario_id=3 AND lida_em IS NULL AND titulo="De outra pessoa"'), 1, 'o da outra pessoa fica');
+        igual(await p.evaluate(() => window.toques), 2, 'mudo não toca');
+        // Mudou pelo PHP: volta a não lido, e o número volta.
+        await sql('UPDATE notificacoes SET lida_em=NULL WHERE id=?', [n]);
+        await chega('pelo PHP', numero, '1');
+    },
+    async 'sino: quem tem Acompanhamentos trata lá'() {
+        await sql('DELETE FROM notificacoes WHERE destinatario_id=1');
+        const n = await avisou(1, 'Revisar a proposta');
+        const p = await como(1, { claro: true });
+        await p.getByRole('button', { name: 'Notificações: 1 não lida' }).click();
+        const painel = p.getByRole('region', { name: 'Notificações' });
+        await painel.getByText('Tratar uma a uma em Acompanhamentos · 1').waitFor();
+        await p.foto('45-sino-claro');
+        await painel.getByRole('link', { name: /Revisar a proposta/ }).click();
+        await p.getByText(`matriz GET /secretario/acompanhamentos?notificacao=${n}`).waitFor();
+        igual(await um('SELECT lida_em FROM notificacoes WHERE id=?', [n]), null, 'ir até lá não dá por lido');
+    },
+    async 'celular: abas, Mais e sino'() {
+        for (let i = 0; i < 14; i++) await avisou(1, `Aviso ${i} com um título comprido que não cabe na largura do celular`);
+        const p = await como(1, { viewport: CELULAR });
+        const abas = p.getByRole('navigation', { name: 'Abas' });
+        igual((await abas.getByRole('link').allInnerTexts()).map((t) => t.trim()), ['Hoje', 'Tarefas', 'Agenda', 'Central IA'], 'abas');
+        const cabe = async (onde) => certo(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${onde}: passa da largura`);
+        await cabe('quadro'); await p.foto('46-celular-abas');
+        const conversas = p.getByRole('button', { name: 'Abrir as conversas das tarefas' });
+        const [c, a] = [await conversas.boundingBox(), await abas.boundingBox()];
+        certo(c.y + c.height <= a.y, 'as conversas ficam acima das abas');
+        await p.locator('main').getByRole('button', { name: /^Notificações/ }).click();
+        await p.getByRole('region', { name: 'Notificações' }).waitFor();
+        igual(await p.locator('[data-aviso]').count(), 12, 'os 12 mais novos');
+        await cabe('sino'); await p.foto('47-celular-sino');
+        await p.keyboard.press('Escape');
+        await abas.getByRole('button', { name: 'Mais' }).click();
+        const menu = p.getByRole('navigation', { name: 'Menu principal' });
+        await menu.getByRole('heading', { name: 'Mais' }).waitFor();
+        await p.waitForTimeout(300);
+        await cabe('Mais'); await p.foto('48-celular-mais');
+        await abas.getByRole('link', { name: 'Tarefas' }).click();
+        await menu.waitFor({ state: 'hidden' });
+        await p.setViewportSize({ width: 900, height: 800 });
+        await p.getByRole('button', { name: 'Recolher ou expandir o menu' }).click();
+        await p.waitForTimeout(300);
+        await p.foto('49-tablet-gaveta');
+        await p.mouse.click(700, 400);
+        await menu.waitFor({ state: 'hidden' });
     },
     async 'celular: criar, mover, conversar, tudo cabe'() {
         const id = await nasceu('No celular '.repeat(8).trim(), { status: 'em_desenvolvimento', responsavel_id: 1, prioridade: 'critica' });

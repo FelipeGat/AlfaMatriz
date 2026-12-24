@@ -9,7 +9,7 @@ $db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
 const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
     'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos'];
 const COPIA = [...COMPARA, 'users', 'sistemas', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
-    'suporte_atendimentos', 'sessions'];
+    'suporte_atendimentos', 'documento_pastas', 'documento_pasta_acessos', 'sessions'];
 
 function copiar(array $tabelas): void
 {
@@ -158,12 +158,31 @@ $editor = por('perfis', ['nome' => 'Editor', 'slug' => 'editor']);
 por('perfil_permissao', ['perfil_id' => $editor, 'permissao_id' => $tarefas, 'ler' => 1, 'incluir' => 0, 'editar' => 1, 'excluir' => 0]);
 $gente['edu'] = por('users', ['name' => 'Edu', 'email' => 'edu@teste.local', 'password' => password_hash($senha, PASSWORD_BCRYPT), 'ativo' => 1, 'primeiro_acesso' => 0]);
 por('perfil_user', ['user_id' => $gente['edu'], 'perfil_id' => $editor]);
+// Para o menu: alguém que lê tudo e tem pasta de documentos, alguém só com o painel, e o telão.
+$perfil = function (string $n, array $recursos, array $extra = []) use (&$gente, $senha, $db) {
+    $p = por('perfis', ['nome' => $n, 'slug' => $n] + $extra);
+    foreach ($db->query('SELECT id, recurso FROM teste.permissoes')->fetchAll(PDO::FETCH_KEY_PAIR) as $id => $r) {
+        if (! $recursos || in_array($r, $recursos, true)) {
+            por('perfil_permissao', ['perfil_id' => $p, 'permissao_id' => $id, 'ler' => 1, 'incluir' => 0, 'editar' => 0, 'excluir' => 0]);
+        }
+    }
+    $gente[$n] = por('users', ['name' => ucfirst($n), 'email' => "$n@teste.local", 'password' => password_hash($senha, PASSWORD_BCRYPT), 'ativo' => 1, 'primeiro_acesso' => 0]);
+    por('perfil_user', ['user_id' => $gente[$n], 'perfil_id' => $p]);
+};
+$perfil('tudo', []);
+$perfil('gestor', ['tarefas', 'dashboard', 'monitor']);
+$perfil('telao', ['tarefas'], ['nao_expira_por_ociosidade' => 1]);
+$pasta = por('documento_pastas', ['user_id' => $ana, 'nome' => 'Contratos']);
+por('documento_pasta_acessos', ['pasta_id' => $pasta, 'user_id' => $gente['tudo']]);
 $db->exec('DELETE FROM teste.auditorias');
 ['bia' => $bia, 'caio' => $caio, 'davi' => $davi] = $gente;
 $sis = (int) um('SELECT MIN(id) FROM teste.sistemas');
 $compromisso = por('compromissos', ['titulo' => 'Reunião', 'descricao' => 'combinar', 'data' => '2027-01-05', 'hora' => '10:00', 'data_fim' => '2027-01-05', 'hora_fim' => '11:00', 'criado_por_id' => $ana]);
 
 $login = ['ana' => entrar('ana@teste.local', getenv('ADMIN_PASSWORD')), 'bia' => entrar('bia@teste.local', $senha), 'caio' => entrar('caio@teste.local', $senha), 'edu' => entrar('edu@teste.local', $senha)];
+foreach (['tudo', 'gestor', 'telao'] as $n) {
+    $login[$n] = entrar("$n@teste.local", $senha);
+}
 $db->exec('DELETE FROM teste.auditorias');
 copiar(COPIA);
 $falhas = $passos = 0;
@@ -173,6 +192,47 @@ foreach ($login as $n => $l) {
     $ok = $s === 200 && $q['eu']['id'] === $gente[$n] && $q['token'] === $l['token'] && $q['eu']['triar'] === ($n === 'ana');
     echo $ok ? "ok    login de $n vale no Rust\n" : 'FALHA login de '.$n.": $s ".substr($corpo, 0, 200)."\n";
     $falhas += ! $ok;
+}
+
+// ---- o menu ---------------------------------------------------------------------------------
+function confere(string $nome, $php, $rust): void
+{
+    global $falhas;
+    $ok = $php === $rust;
+    $falhas += ! $ok;
+    echo ($ok ? 'ok    ' : 'FALHA ').$nome.($ok ? '' : "\n        PHP=".json_encode($php, JSON_UNESCAPED_UNICODE)."\n        RUST=".json_encode($rust, JSON_UNESCAPED_UNICODE))."\n";
+}
+function achar(string $html, string $xpath): array
+{
+    $d = new DOMDocument;
+    @$d->loadHTML('<?xml encoding="utf-8">'.$html);
+
+    return iterator_to_array((new DOMXPath($d))->query($xpath));
+}
+$caminho = fn (?string $u) => str_replace(PHP_, '', $u ?? '');
+$limpo = fn ($n) => trim(preg_replace('/\s+/u', ' ', $n->textContent));
+$desenhos = (function () {
+    preg_match_all("/^\s+'([a-z0-9-]+)' => '([^']+)'/m", file_get_contents('/srv/app/resources/views/components/nav-icon.blade.php'), $m);
+
+    return array_combine($m[1], $m[2]);
+})();
+$porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
+$daqui = fn (array $i) => [$i['rotulo'], $i['caminho'] ?? '/tarefas', $desenhos[$i['icone']]];
+foreach ($login as $n => $l) {
+    $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
+    $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
+    $php = [];
+    foreach (achar($html, '//nav[@id="menu-principal"]/button') as $i => $g) {
+        $php[$limpo($g)] = array_map($porta, achar($html, "//div[@id='menu-grupo-$i']/a"));
+    }
+    confere("menu de $n (".array_sum(array_map('count', $php)).' portas)', $php, array_combine(array_column($menu['grupos'], 'nome'), array_map(fn ($g) => array_map($daqui, $g['itens']), $menu['grupos'])));
+    confere("abas do celular de $n", array_map($porta, achar($html, '//nav[@aria-label="Abas"]/a')), array_map($daqui, $menu['abas']));
+    confere("início, conta e rodapé do sino de $n", [
+        $caminho(achar($html, '//aside//a')[0]->getAttribute('href')),
+        $caminho(achar($html, '//a[@role="menuitem"]')[0]->getAttribute('href')),
+        ($r = achar($html, '//div[@id="sino-lista"]/following-sibling::footer//a')) ? [explode(' · ', $limpo($r[0]))[0], $caminho($r[0]->getAttribute('href'))] : null,
+        str_contains($html, 'window.__sino'),
+    ], [$menu['inicio'] ?? '/tarefas', $menu['conta'], $menu['rodape'] ? [$menu['rodape']['rotulo'], $menu['rodape']['caminho']] : null, $menu['sino']]);
 }
 
 // ---- os passos ------------------------------------------------------------------------------
@@ -462,6 +522,39 @@ $excluir('membro', 'bia', $comFoto);
 $excluir('mãe com filha', 'ana', $a);
 $excluir('com anexos', 'ana', $comFoto);
 $excluir('a que não existe', 'ana', 99999);
+
+// O sino: a mesma lista, e dar por lido grava igual.
+$sino = function (string $q) use ($login, $caminho, $limpo, $desenhos, $gente) {
+    $cab = [$login[$q]['cookie'], 'X-CSRF-TOKEN: '.$login[$q]['token'], 'Accept: application/json'];
+    $lido = um("SELECT MAX(id) FROM teste.notificacoes WHERE destinatario_id={$gente[$q]} AND lida_em IS NOT NULL");
+    $rust = json_decode(pedir('POST', RUST."/api/avisos/$lido/lido", $cab, '')[1], true);
+    $r = json_decode(pedir('GET', PHP_.'/notificacoes/resumo', $cab)[1], true);
+    $php = [];
+    foreach (achar(pedir('GET', PHP_.'/notificacoes/lista', $cab)[1], '//a') as $a) {
+        $href = $caminho($a->getAttribute('href'));
+        if (preg_match('~/(\d+)/abrir$~', $href, $m) && str_contains((string) um("SELECT rota FROM teste.notificacoes WHERE id=$m[1]"), '/tarefas')) {
+            $href = 'tarefa '.um("SELECT tarefa_id FROM teste.notificacoes WHERE id=$m[1]");
+        }
+        $s = $a->getElementsByTagName('span');
+        preg_match('/--(crit|warn|brand)/', $s[0]->getAttribute('style'), $tom);
+        // O fim da linha é o "há 3 min", que aqui não interessa.
+        $meta = implode(' · ', array_slice(explode(' · ', $limpo($s[4])), 0, -1)) ?: null;
+        $php[] = [$href, trim($s[3]->textContent), $meta, $tom[1], $a->getElementsByTagName('path')[0]->getAttribute('d'), $a->getElementsByTagName('button')->length === 0];
+    }
+    confere("sino de $q: ".count($php).' avisos, '.$r['nao_lidas'].' não lidos', [$r['nao_lidas'], $r['ultimo_id'], $r['ultimo_sonoro_id'], $php],
+        [$rust['nao_lidos'], $rust['ultimo'], $rust['ultimo_sonoro'], array_map(fn ($a) => [$a['caminho'] ?? "tarefa {$a['tarefa']}", $a['titulo'], $a['meta'] === null ? null : preg_replace('/\s+/u', ' ', $a['meta']), $a['tom'], $desenhos[$a['icone']] ?? $desenhos['tag'], $a['lido']], $rust['avisos'])]);
+};
+$dela = fn (string $q) => (int) um("SELECT MAX(id) FROM teste.notificacoes WHERE destinatario_id={$gente[$q]} AND lida_em IS NULL");
+foreach (['ana', 'bia', 'caio', 'edu'] as $q) {
+    $n = $dela($q);
+    $simples("sino: $q dá um por lido", $q, 'POST', "/notificacoes/$n/lida", [], "/api/avisos/$n/lido", []);
+    $simples("sino: $q, o mesmo de novo", $q, 'POST', "/notificacoes/$n/lida", [], "/api/avisos/$n/lido", []);
+    $sino($q);
+}
+$n = $dela('ana');
+$simples('sino: o de outra pessoa', 'bia', 'POST', "/notificacoes/$n/lida", [], "/api/avisos/$n/lido", []);
+$simples('sino: marcar todos', 'ana', 'POST', '/notificacoes/lidas', [], '/api/avisos/lidos', []);
+$sino('ana');
 
 $simples('som: desligar', 'bia', 'POST', '/notificacoes/som', ['ligado' => false], '/api/som', ['ligado' => false]);
 

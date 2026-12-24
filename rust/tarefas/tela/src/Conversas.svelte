@@ -4,6 +4,7 @@
     import Conversa from './Conversa.svelte';
     import { conversas } from './salas.svelte';
     import Icone from './Icone.svelte';
+    import { moldura } from './moldura.svelte';
     import { quadro } from './quadro.svelte';
     import { ui } from './ui.svelte';
 
@@ -39,10 +40,10 @@
 
 <svelte:window onpointerdown={() => conversas.acordar()} onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && ui.conversas) { if (sala) sala = null; else minimizar(); } }} />
 
-<div class="fixed right-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-[45]">
+<div class="fixed right-3 bottom-3 max-md:bottom-[calc(84px+env(safe-area-inset-bottom))] z-[45] {moldura.gaveta ? 'max-lg:hidden' : ''}">
     {#if ui.conversas}
         <section aria-label="Conversas das tarefas"
-                 class="w-[380px] max-w-[calc(100vw-24px)] h-[540px] max-h-[calc(100dvh-90px)] rounded-panel border border-brand bg-panel shadow-xl overflow-hidden flex flex-col">
+                 class="w-[380px] max-w-[calc(100vw-24px)] h-[540px] max-h-[calc(100dvh-90px)] max-md:max-h-[calc(100dvh-160px)] rounded-panel border border-brand bg-panel shadow-xl overflow-hidden flex flex-col">
             <header class="shrink-0 min-h-[42px] flex items-center gap-2 pl-3 pr-1.5 py-1 bg-brand text-on-brand">
                 {#if sala}
                     <button type="button" onclick={() => (sala = null)} aria-label="Voltar para a lista" class={botao}><span class="h-4 w-4"><Icone nome="anterior" peso={2} /></span></button>

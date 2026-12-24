@@ -33,7 +33,8 @@
     let noQuadro = $derived(quadro.tarefas.get(id));
     $effect(() => {
         void noQuadro;
-        untrack(() => ficha.ler());
+        // A que está sendo excluída some do quadro antes de o painel fechar: não há mais o que ler.
+        untrack(() => { if (excluindo !== 'indo') ficha.ler(); });
         return () => ficha.parar();
     });
 

@@ -15,10 +15,15 @@
     import Formulario from './Formulario.svelte';
     import Historico from './Historico.svelte';
     import Icone, { type Desenho } from './Icone.svelte';
+    import IconeDoSistema from './IconeDoSistema.svelte';
+    import Menu from './Menu.svelte';
+    import { moldura } from './moldura.svelte';
     import { movimento } from './movimento.svelte';
     import OQueEspera from './OQueEspera.svelte';
+    import PainelDoSino from './PainelDoSino.svelte';
     import { quadro } from './quadro.svelte';
     import Sessao from './Sessao.svelte';
+    import SinoBotao from './SinoBotao.svelte';
     import TabelaDeRaias from './TabelaDeRaias.svelte';
     import TituloDaFaixa from './TituloDaFaixa.svelte';
     import type { PaginaDoHistorico } from './tipos';
@@ -33,6 +38,7 @@
     let espera = $derived(quadro.estado === 'pronto' && !quadro.eu.exibicao ? pendencias().length : 0);
 
     onMount(() => {
+        quadro.aoTocarOSino = (sino) => moldura.receber(sino);
         quadro.abrir().then(chegar);
         const relogio = setInterval(() => quadro.tique(), 20_000);
         return () => clearInterval(relogio);
@@ -73,7 +79,10 @@
     function aoTeclar(e: KeyboardEvent) {
         if (e.defaultPrevented || ui.janelas.length || quadro.estado !== 'pronto') return;
         if (e.key === 'Escape') {
-            if (movimento.pendente) movimento.pendente = null;
+            if (moldura.conta) moldura.conta = false;
+            else if (moldura.painel) moldura.painel = false;
+            else if (moldura.gaveta) moldura.gaveta = false;
+            else if (movimento.pendente) movimento.pendente = null;
             else if (ui.menu !== null) ui.menu = null;
             else if (ui.filtros) ui.filtros = false;
             else if (ui.conversas) return;
@@ -130,10 +139,13 @@
 <!-- O ponteiro só volta a se mexer depois que o arrasto acaba: é a rede para quando o card some no meio. -->
 <svelte:window onkeydown={aoTeclar} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }} />
 
-<main data-altura-da-janela class="h-dvh flex flex-col gap-3 p-4 max-md:p-3 max-md:pb-20">
+<div class="flex">
+{#if !quadro.demo}<Menu />{/if}
+<main data-altura-da-janela class="flex-1 min-w-0 h-dvh flex flex-col gap-3 p-4 max-md:p-3 max-md:pt-[calc(12px+env(safe-area-inset-top))] max-md:pb-[calc(96px+env(safe-area-inset-bottom))]">
     <header class="shrink-0 flex items-center gap-2">
-        {#if quadro.casa}
-            <a href={quadro.casa} title="Voltar ao AlfaMatriz" aria-label="Voltar ao AlfaMatriz" class="{botao} w-[34px] max-md:w-11 border-btn-line text-ink-mute"><span class="h-4 w-4"><Icone nome="anterior" /></span></a>
+        {#if quadro.menu}
+            <button type="button" onclick={() => moldura.trocarMenu()} aria-controls="menu-principal" aria-label="Recolher ou expandir o menu" title={moldura.aberto ? 'Recolher o menu' : 'Expandir o menu'}
+                    class="{botao} max-md:hidden w-[34px] border-btn-line text-ink-mute"><span class="h-4 w-4"><IconeDoSistema nome="panel-left" peso={1.5} /></span></button>
         {/if}
         <h1 class="font-display text-[20px] font-semibold">Tarefas</h1>
         {#if quadro.estado === 'pronto'}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{contexto}</p>{/if}
@@ -143,8 +155,9 @@
                         style={espera ? 'border-color: var(--warn-line); background: var(--warn-tint)' : 'border-color: var(--btn-line)'}>
                     <span class="h-4 w-4"><Icone nome="alerta" /></span><span class="max-lg:hidden">O que espera você ·</span><span class="tabular">{espera}</span></button>
             {/if}
-            <button type="button" onclick={() => ui.trocarTema()} aria-label={ui.claro ? 'Usar tema escuro' : 'Usar tema claro'} title={ui.claro ? 'Tema escuro' : 'Tema claro'}
-                    class="{botao} w-[34px] max-md:w-11 border-btn-line text-ink-mute"><span class="h-4 w-4"><Icone nome={ui.claro ? 'lua' : 'sol'} /></span></button>
+            {#if quadro.menu?.sino}<SinoBotao classe="md:hidden h-11 w-11 shrink-0 rounded-full text-ink-dim flex items-center justify-center" />{/if}
+            {#if quadro.demo}<button type="button" onclick={() => ui.trocarTema()} aria-label={ui.claro ? 'Usar tema escuro' : 'Usar tema claro'} title={ui.claro ? 'Tema escuro' : 'Tema claro'}
+                    class="{botao} w-[34px] max-md:w-11 border-btn-line text-ink-mute"><span class="h-4 w-4"><Icone nome={ui.claro ? 'lua' : 'sol'} /></span></button>{/if}
             {#if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[34px] max-md:h-11">+ Nova tarefa</button>{/if}
         </div>
     </header>
@@ -236,9 +249,11 @@
         {/if}
     {/if}
 </main>
+</div>
 
 {#if quadro.estado === 'pronto'}
     {#if !quadro.eu.exibicao && !quadro.demo}<Conversas />{/if}
+    {#if moldura.painel}<PainelDoSino />{/if}
     {#if ui.tarefa !== null}{#key ui.tarefa}<Detalhe id={ui.tarefa} />{/key}{/if}
     {#if ui.espera}<OQueEspera />{/if}
     {#if ui.ajuda}<Ajuda />{/if}

@@ -51,7 +51,7 @@
             <h2 class="font-display text-[16px] font-semibold">Sua sessão está prestes a expirar</h2>
             <p class="mt-2 text-[13.5px] leading-[1.5] text-ink-dim">Por segurança, você será desconectado em <strong class="tabular text-ink">{plural(Math.max(0, faltam), 'segundo', 'segundos')}</strong>. O que estiver aberto e não salvo será perdido.</p>
             <div class="mt-4 flex justify-end gap-2.5">
-                <button type="button" onclick={sair} class="{botao} border border-btn-line text-ink-dim hover:text-ink">Sair agora</button>
+                <button type="button" onclick={() => sair()} class="{botao} border border-btn-line text-ink-dim hover:text-ink">Sair agora</button>
                 <button type="button" onclick={continuar} {@attach (el) => el.focus()} class="{botao} bg-brand text-on-brand hover:bg-brand-bright">Continuar conectado</button>
             </div>
         </div>

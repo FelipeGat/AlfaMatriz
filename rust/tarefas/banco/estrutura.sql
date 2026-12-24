@@ -437,4 +437,31 @@ CREATE TABLE `suporte_atendimentos` (
   CONSTRAINT `suporte_atendimentos_gestor_registrado_por_foreign` FOREIGN KEY (`gestor_registrado_por`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `suporte_atendimentos_tarefa_id_foreign` FOREIGN KEY (`tarefa_id`) REFERENCES `tarefas` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `documento_pastas` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `nome` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `maquina` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `lido_em` timestamp NULL DEFAULT NULL,
+  `arquivos` int unsigned NOT NULL DEFAULT '0',
+  `bytes` bigint unsigned NOT NULL DEFAULT '0',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `subpastas` json DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `doc_pastas_dono_nome` (`user_id`,`nome`),
+  CONSTRAINT `doc_pastas_user_fk` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `documento_pasta_acessos` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `pasta_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `doc_acessos_unico` (`pasta_id`,`user_id`),
+  KEY `doc_acessos_user_fk` (`user_id`),
+  CONSTRAINT `doc_acessos_pasta_fk` FOREIGN KEY (`pasta_id`) REFERENCES `documento_pastas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `doc_acessos_user_fk` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET FOREIGN_KEY_CHECKS=1;

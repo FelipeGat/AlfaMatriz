@@ -21,6 +21,7 @@ export interface Progresso { feitos: number; total: number }
 export interface Eu {
     id: number;
     nome: string;
+    email: string;
     incluir: boolean;
     editar: boolean;
     excluir: boolean;
@@ -70,6 +71,7 @@ export interface Completo {
     eu: Eu;
     token: string;
     casa: string;
+    menu: Menu | null;
     minutos: number | null;
     vira_compromisso: boolean;
     demo: boolean;
@@ -82,6 +84,31 @@ export interface Completo {
     ordem: Ordem;
     hoje: number;
 }
+/** Sem `caminho`, é este quadro. */
+export interface ItemDoMenu { rotulo: string; caminho?: string; icone: string }
+export interface Menu {
+    grupos: { nome: string; itens: ItemDoMenu[] }[];
+    abas: ItemDoMenu[];
+    inicio: string | null;
+    conta: string;
+    rodape: { rotulo: string; caminho: string; conta: boolean } | null;
+    sino: boolean;
+}
+export interface AvisoDoSino {
+    id: number;
+    icone: string;
+    titulo: string;
+    meta: string | null;
+    tom: 'crit' | 'warn' | 'brand';
+    em: number | null;
+    lido: boolean;
+    /** Aonde leva no AlfaMatriz. Sem ele, o aviso se resolve neste quadro. */
+    caminho: string | null;
+    tarefa: number | null;
+    espera: boolean;
+}
+export interface Sino { nao_lidos: number; ultimo: number; ultimo_sonoro: number; avisos: AvisoDoSino[] }
+
 export interface Mudanca {
     versao: string;
     agora: number;

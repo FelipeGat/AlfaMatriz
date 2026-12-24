@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Tarefas</title>
+    <link rel="icon" href="../../../public/icon-matriz-solid.svg" type="image/svg+xml">
     <link rel="preload" as="fetch" href="api/quadro" crossorigin>
     <script>
         // Antes da primeira pintura, senão a tela pisca no tema errado. Mesma chave do sistema.
@@ -13,6 +14,7 @@
                 && matchMedia('(prefers-color-scheme: light)').matches)) {
                 document.documentElement.classList.add('theme-light');
             }
+            if (localStorage.getItem('alfamatriz:rail') === 'fechado') document.documentElement.classList.add('rail-fechado');
             if (localStorage.getItem('alfamatriz:quadro-tela-cheia') === '1') document.documentElement.setAttribute('data-tela-cheia', '');
         } catch (e) {}
     </script>

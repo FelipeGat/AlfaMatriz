@@ -14,7 +14,7 @@ export interface Rascunho {
     mae?: { id: number; titulo: string; tipo: string; sistema?: number };
 }
 
-function ler(chave: string): string | null {
+export function ler(chave: string): string | null {
     try { return localStorage.getItem(chave); } catch { return null; }
 }
 /** Navegação anônima e cota cheia derrubam o guardado: aí a escolha vale só até fechar a página. */

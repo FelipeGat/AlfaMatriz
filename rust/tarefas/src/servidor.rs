@@ -33,6 +33,7 @@ use crate::banco::{Banco, FiltroDoHistorico, Recorte, marca_enviada};
 use crate::demo::Demo;
 use crate::dominio::*;
 use crate::registro::{self, PESSOA};
+use crate::moldura::{self, Menu};
 use crate::regras;
 use crate::sessao::{Chaveiro, Quem, Sessao, iguais};
 
@@ -193,6 +194,12 @@ impl Escrita {
         Ok(Acao::nova(&self.banco, self.quem.clone(), self.casa.clone()).await?)
     }
 
+    async fn tocar_sinos(&self) {
+        if let Err(e) = self.publicador.atualizar_sinos(&self.banco).await {
+            eprintln!("quadro: não leu os avisos ({e})");
+        }
+    }
+
     /// Confirma no banco e só responde depois de o quadro de todo mundo já ter mudado.
     async fn valer(&self, acao: Acao) -> Result<(), Falha> {
         acao.valer().await?;
@@ -200,6 +207,7 @@ impl Escrita {
             // Já está gravado: o aviso atrasado sai pela vigia, um segundo depois.
             eprintln!("quadro: gravou, mas não releu ({e})");
         }
+        self.tocar_sinos().await;
         Ok(())
     }
 }
@@ -244,6 +252,8 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/conversas/{id}", get(conversa).post(enviar))
         .route("/api/conversas/{id}/pessoas", post(chamar))
         .route("/api/mensagens/{id}", put(corrigir).delete(apagar))
+        .route("/api/avisos/lidos", post(avisos_lidos))
+        .route("/api/avisos/{id}/lido", post(aviso_lido))
         .route("/api/som", post(som))
         .route("/api/espera/aviso", post(espera_aviso))
         .route("/api/espera/visto", post(espera_visto))
@@ -291,6 +301,8 @@ struct Completo<'a> {
     token: &'a str,
     /// O AlfaMatriz em volta: menu, login e sair.
     casa: &'a str,
+    /// Na demonstração não há AlfaMatriz em volta.
+    menu: Option<Menu>,
     /// Quanto tempo parada a sessão aguenta. Sem isso, não expira.
     minutos: Option<i64>,
     vira_compromisso: bool,
@@ -318,6 +330,7 @@ fn completo(q: &Quadro, fonte: &Fonte, s: &Sessao) -> String {
         eu: &s.quem,
         token: &s.token,
         casa,
+        menu: (!demo).then(|| moldura::menu(&s.quem)),
         minutos,
         vira_compromisso: s.quem.vira_compromisso(),
         etapas: etapas(),
@@ -382,6 +395,12 @@ async fn transmitir(
             return;
         }
     }
+    // O sino é de cada pessoa: vem à parte do quadro, e o primeiro vai assim que ela liga.
+    let mut sinos = e.publicador.assinar_sinos();
+    let mut meu = None;
+    if !mandar_sino(&e, &sessao, &tx).await {
+        return;
+    }
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -399,6 +418,12 @@ async fn transmitir(
                 }
                 ultimo = novo;
             }
+            _ = sinos.changed() => {
+                let novo = sinos.borrow_and_update().get(&sessao.quem.id).copied().unwrap_or_default();
+                if meu.replace(novo) != Some(novo) && !mandar_sino(&e, &sessao, &tx).await {
+                    return;
+                }
+            }
             // A conexão dura horas: quem saiu, foi desativado ou perdeu a permissão não
             // pode continuar recebendo.
             _ = ronda.tick() => {
@@ -410,7 +435,7 @@ async fn transmitir(
                             sessao = s;
                             let tudo = completo(&ultimo, &e.fonte, &sessao);
                             let evento = Event::default().event("quadro").id(&ultimo.versao).data(tudo);
-                            if tx.send(Ok(evento)).await.is_err() {
+                            if tx.send(Ok(evento)).await.is_err() || !mandar_sino(&e, &sessao, &tx).await {
                                 return;
                             }
                         }
@@ -422,6 +447,24 @@ async fn transmitir(
                     Err(erro) => eprintln!("quadro: não conferiu a sessão ({erro})"),
                 }
             }
+        }
+    }
+}
+
+/// Devolve se a tela ainda está ligada. Banco fora do ar não desliga ninguém.
+async fn mandar_sino(e: &Estado, s: &Sessao, tx: &tokio::sync::mpsc::Sender<Result<Event, Infallible>>) -> bool {
+    let Fonte::Banco { banco, .. } = &e.fonte else { return true };
+    if s.quem.exibicao {
+        return true;
+    }
+    match banco.sino(&s.quem).await {
+        Ok(sino) => {
+            let dados = serde_json::to_string(&sino).expect("o sino sempre vira JSON");
+            tx.send(Ok(Event::default().event("sino").data(dados))).await.is_ok()
+        }
+        Err(erro) => {
+            eprintln!("quadro: não leu os avisos ({erro})");
+            true
         }
     }
 }
@@ -856,6 +899,23 @@ async fn preferencia(w: &Escrita, coluna: &'static str, valor: registro::Valor) 
     registro::alterar(&mut tx, &w.quem, &PESSOA, w.quem.id, vec![(coluna, valor)]).await?;
     tx.commit().await?;
     Ok(())
+}
+
+async fn aviso_lido(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    dar_por_lido(w, Some(id)).await
+}
+
+async fn avisos_lidos(w: Escrita) -> Resposta {
+    dar_por_lido(w, None).await
+}
+
+async fn dar_por_lido(w: Escrita, aviso: Option<Id>) -> Resposta {
+    if !w.banco.dar_por_lido(w.quem.id, aviso).await? {
+        return Err(Erro::NaoAchou("Este aviso não existe mais.").into());
+    }
+    // As outras abas da mesma pessoa também mudam.
+    w.tocar_sinos().await;
+    Ok(Json(json!(w.banco.sino(&w.quem).await?)))
 }
 
 /// Liga ou desliga o som dos avisos. É a mesma escolha do sino do AlfaMatriz.
