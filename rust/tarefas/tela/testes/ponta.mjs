@@ -1274,6 +1274,165 @@ const testes = {
         igual((await bia.request.get(`${URL_}api/manutencao/erros`)).status(), 403, 'api');
         await sql('DELETE FROM vigia_erros; DELETE FROM vigia_ignorados');
     },
+    async 'funil: cadastrar, editar, mover, perder, virar cliente e excluir'() {
+        await sql("UPDATE perfil_permissao SET incluir=1,editar=1,excluir=1 WHERE perfil_id=1 AND permissao_id=13; INSERT INTO revendas (id,nome,ativo) VALUES (3,'Revenda Sul',1),(4,'Revenda Parada',0)");
+        const p = await como(1);
+        await p.getByRole('link', { name: 'Funil de Vendas' }).first().click();
+        await p.getByText('Nenhum lead cadastrado').waitFor();
+        igual(new URL(p.url()).pathname, '/funil', 'endereço');
+        const lead = async (nome) => ({ ...(await sql('SELECT * FROM leads WHERE nome=?', [nome]))[0] });
+        const card = (id) => p.locator(`article[data-lead="${id}"]`);
+        const coluna = (e) => p.locator(`section[data-estagio=${e}]`);
+
+        await p.getByRole('button', { name: '+ Novo lead' }).first().click();
+        const f = p.getByRole('dialog');
+        await f.getByLabel('Nome da empresa ou pessoa').fill('Academia Nova');
+        await f.getByLabel('Sistema').selectOption('7');
+        igual(await f.getByLabel('Revenda').locator('option').allInnerTexts(), ['Venda direta', 'Revenda Sul'], 'só as revendas ativas');
+        igual(await f.getByLabel('Sistema').locator('option').allInnerTexts(), ['Ainda não sei', 'AlfaGym'], 'só produtos');
+        await f.getByLabel('Revenda').selectOption('3');
+        await f.getByLabel('Como chegou').selectOption('Indicação');
+        await f.getByLabel('Valor estimado, em reais').fill('1.234,5');
+        await f.getByLabel('Telefone').fill('00912345678');
+        await f.getByLabel('E-mail').fill('dono@nova.exemplo');
+        await f.getByLabel('Próximo passo').fill('Ligar amanhã');
+        await f.getByRole('button', { name: 'Cadastrar' }).click();
+        await f.waitFor({ state: 'detached' });
+        let l = await lead('Academia Nova');
+        const { id } = l;
+        igual([l.valor_estimado, l.telefone, l.email, l.revenda_id, l.sistema_id, l.tipo_interesse, l.origem, l.estagio, l.vendedor_id, l.proximo_passo], ['1234.50', '(00) 91234-5678', 'dono@nova.exemplo', 3, 7, 'saas', 'Indicação', 'lead', 1, 'Ligar amanhã'], 'cadastro');
+        await card(id).getByText('R$ 1.234,50').waitFor();
+
+        // Pelo painel, cada campo grava ao sair dele.
+        await card(id).locator('h3').click();
+        const d = p.getByRole('dialog');
+        await d.getByRole('button', { name: /^Próximo passo/ }).click();
+        await d.getByLabel('Próximo passo').fill('Mandar proposta');
+        await d.getByRole('heading', { name: 'Observações' }).click();
+        await chega('próximo passo', async () => (await lead('Academia Nova')).proximo_passo, 'Mandar proposta');
+        await d.getByLabel('Valor').fill('R$ 2.000');
+        await d.getByLabel('Valor').press('Enter');
+        await chega('valor', async () => (await lead('Academia Nova')).valor_estimado, '2000.00');
+        await d.getByLabel('CPF ou CNPJ').fill('12345678000199');
+        await d.getByLabel('CPF ou CNPJ').press('Enter');
+        await chega('documento', async () => (await lead('Academia Nova')).cpf_cnpj, '12.345.678/0001-99');
+        await d.getByLabel('E-mail').fill('errado');
+        await d.getByLabel('E-mail').press('Enter');
+        await p.getByText('Este e-mail não parece válido.').waitFor();
+        await chega('recusado volta ao gravado', () => d.getByLabel('E-mail').inputValue(), 'dono@nova.exemplo');
+        await p.getByRole('alert').getByRole('button', { name: 'Fechar o aviso' }).click();
+        await d.getByLabel('Novo comentário').fill('Falei com o dono');
+        await d.getByRole('button', { name: 'Comentar' }).click();
+        await d.getByText('Falei com o dono').last().waitFor();
+        await d.getByLabel('Anexar arquivo').setInputFiles(`${prints}/print.png`);
+        await d.getByRole('link', { name: /print\.png/ }).waitFor();
+        const baixa = await p.request.get(`${URL_}${await d.getByRole('link', { name: /print\.png/ }).getAttribute('href')}`);
+        igual([baixa.status(), (await baixa.body()).equals(png)], [200, true], 'o arquivo volta igual');
+        await p.foto('44-funil-painel');
+        await d.getByRole('button', { name: 'Remover print.png' }).click();
+        await d.getByRole('button', { name: 'Remover', exact: true }).click();
+        await d.getByText('Nenhum arquivo.').waitFor();
+        igual(await um('SELECT COUNT(*) FROM lead_anexos WHERE lead_id=?', [id]), 0, 'anexo removido');
+        await p.keyboard.press('Escape');
+        await d.waitFor({ state: 'detached' });
+
+        // Arrastar até uma coluna vazia, que está recolhida.
+        const puxar = async (para) => {
+            const [c, alvo] = [await card(id).boundingBox(), await coluna(para).boundingBox()];
+            await p.mouse.move(c.x + 60, c.y + 12);
+            await p.mouse.down();
+            await p.mouse.move(c.x + 70, c.y + 20, { steps: 3 });
+            await p.waitForTimeout(80);
+            await p.mouse.move(alvo.x + 20, alvo.y + 160, { steps: 12 });
+            await p.waitForTimeout(80);
+            await p.mouse.move(alvo.x + 21, alvo.y + 160);
+            await p.mouse.up();
+        };
+        await puxar('proposta');
+        await chega('arrastou', async () => (await lead('Academia Nova')).estagio, 'proposta');
+        await coluna('proposta').locator(`[data-lead="${id}"]`).waitFor();
+        igual(await p.getByRole('dialog').count(), 0, 'soltar não abre o lead');
+        await puxar('perdido');
+        await p.getByRole('dialog', { name: 'Motivo da perda' }).getByRole('button', { name: 'Preço' }).click();
+        await chega('perdeu', async () => { const x = await lead('Academia Nova'); return [x.estagio, x.motivo_perda]; }, ['perdido', 'preco']);
+        await coluna('perdido').getByText('Preço').waitFor();
+
+        // Outra pessoa moveu enquanto a tela estava velha: não passa por cima.
+        await p.route('**/api/funil', (r) => r.abort());
+        await p.route('**/ao-vivo*', (r) => r.abort());
+        await sql("UPDATE leads SET estagio='contrato',motivo_perda=NULL WHERE id=?", [id]);
+        const r = await p.evaluate(async (x) => { const q = await (await fetch('api/quadro')).json(); const v = await fetch(`api/funil/${x}/mover`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': q.token }, body: JSON.stringify({ de: 'perdido', para: 'lead' }) }); return (await v.json()).erro; }, id);
+        igual(r, 'Alguém já moveu este lead: ele está em Contrato.', 'recusa');
+        await p.unroute('**/api/funil');
+        await p.reload();
+        erros.length = 0;
+
+        // Virar cliente pergunta, cria o cadastro uma vez só e avisa quem acompanha o comercial.
+        const virar = async () => {
+            await card(id).getByRole('button', { name: /^Mover/ }).click();
+            await card(id).getByRole('button', { name: 'Cliente Ativo' }).click();
+        };
+        await coluna('contrato').locator(`[data-lead="${id}"]`).waitFor();
+        await virar();
+        await p.getByRole('dialog', { name: 'Virar cliente' }).waitFor();
+        await p.foto('45-funil-virar-cliente');
+        igual(await um('SELECT COUNT(*) FROM clientes'), 0, 'ainda não criou');
+        await p.getByRole('dialog').getByRole('button', { name: 'Virar cliente' }).click();
+        await p.getByText('Academia Nova convertido em cliente!').waitFor();
+        const c = (await sql('SELECT * FROM clientes'))[0];
+        igual([c.nome, c.revenda_id, c.cpf_cnpj, (await lead('Academia Nova')).cliente_id], ['Academia Nova', 3, '12.345.678/0001-99', c.id], 'cliente');
+        await card(id).getByRole('button', { name: /^Mover/ }).click();
+        await card(id).getByRole('button', { name: 'Implantação' }).click();
+        await coluna('implantacao').locator(`[data-lead="${id}"]`).waitFor();
+        await virar();
+        await coluna('cliente_ativo').locator(`[data-lead="${id}"]`).waitFor();
+        igual(await um('SELECT COUNT(*) FROM clientes'), 1, 'não duplicou');
+
+        // Gravação por fora aparece sozinha.
+        await sql(`INSERT INTO leads (nome,tipo_interesse,estagio,created_at,updated_at) VALUES ('Veio do PHP','site','qualificacao',${AGORA},${AGORA})`);
+        await coluna('qualificacao').getByText('Veio do PHP').waitFor();
+
+        await card(id).locator('h3').click();
+        await p.getByRole('dialog').getByRole('button', { name: 'Mais ações' }).click();
+        await p.getByRole('dialog').getByRole('button', { name: 'Excluir lead' }).click();
+        igual(await um('SELECT COUNT(*) FROM leads WHERE deleted_at IS NOT NULL'), 0, 'o primeiro clique só pergunta');
+        await p.getByRole('dialog').getByRole('button', { name: 'Confirmar exclusão' }).click();
+        await card(id).waitFor({ state: 'detached' });
+        certo((await lead('Academia Nova')).deleted_at, 'fica guardado no banco');
+        await sql('DELETE FROM leads; DELETE FROM clientes');
+    },
+    async 'funil: quem só lê, quem não vê e quem só tem o funil'() {
+        await sql(`INSERT INTO leads (id,nome,tipo_interesse,estagio,vendedor_id,created_at,updated_at) VALUES (901,'Da Ana','site','lead',1,${AGORA},${AGORA}),(902,'Do Caio','site','lead',3,${AGORA},${AGORA})`);
+        const bia = await como(2);
+        igual(await bia.getByRole('link', { name: 'Funil de Vendas' }).count(), 0, 'item do menu');
+        igual((await bia.request.get(`${URL_}api/funil`)).status(), 403, 'api');
+        await bia.goto(`${URL_}funil?lead=901`);
+        await bia.getByRole('navigation', { name: 'Tarefas' }).waitFor();
+        igual(new URL(bia.url()).pathname, '/', 'cai no quadro');
+        // O financeiro: vê o funil inteiro, e nada de tarefas.
+        await sql("INSERT INTO perfis (id,nome,slug,nao_expira_por_ociosidade) VALUES (9,'Financeiro','financeiro',0); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (9,13,1),(9,6,1); DELETE FROM perfil_user WHERE user_id=3; INSERT INTO perfil_user (user_id,perfil_id) VALUES (3,9)");
+        const s = await login(3);
+        const contexto = await navegador.newContext({ viewport: COMPUTADOR });
+        abertos.push(contexto);
+        await contexto.addCookies([{ name: COOKIE, value: s.cookie, url: DENTRO }]);
+        const p = await contexto.newPage();
+        p.on('pageerror', (e) => erros.push(e.message));
+        await p.goto(DENTRO);
+        await p.locator('article[data-lead="901"]').waitFor();
+        igual(new URL(p.url()).pathname, '/quadro/funil', 'entra direto no funil');
+        igual([await p.getByRole('button', { name: /espera você|conversas das tarefas/ }).count(), await p.getByRole('button', { name: /Novo lead|^Mover/ }).count(), await p.locator('article').count()], [0, 0, 2], 'sem tarefas e sem mexer');
+        await p.screenshot({ path: `${prints}/p-46-funil-financeiro.png` });
+        const q = await (await p.request.get(`${DENTRO}api/quadro`)).json();
+        igual([q.tarefas.length, q.eu.ler], [0, false], 'nenhuma tarefa vai na resposta');
+        igual((await p.request.get(`${DENTRO}api/busca?q=a`)).status(), 403, 'busca de tarefas');
+        // Sem o painel financeiro, só a própria carteira.
+        await sql('DELETE FROM perfil_permissao WHERE perfil_id=9 AND permissao_id=6');
+        await p.reload();
+        await p.getByText('1 lead da sua carteira').waitFor();
+        igual(await p.locator('article').evaluateAll((l) => l.map((e) => e.dataset.lead)), ['902'], 'carteira');
+        igual((await p.request.get(`${DENTRO}api/funil/901`)).status(), 403, 'o lead do outro');
+        await sql('DELETE FROM leads; DELETE FROM perfil_user WHERE user_id=3; INSERT INTO perfil_user (user_id,perfil_id) VALUES (3,2); DELETE FROM perfil_permissao WHERE perfil_id=9; DELETE FROM perfis WHERE id=9');
+    },
     async 'página fechada no meio do pedido não prende o banco'() {
         const ana = await login(1);
         const fim = Date.now() + 5000;

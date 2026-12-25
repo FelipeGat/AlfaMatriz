@@ -184,6 +184,50 @@ pub const IGNORADO: Modelo = Modelo {
     textos: &["padrao"],
 };
 
+pub const LEAD: Modelo = Modelo {
+    tabela: "leads",
+    classe: "App\\Models\\Lead",
+    recurso: "leads",
+    nome: "nome",
+    corta_o_nome: false,
+    inteiros: &["revenda_id", "sistema_id", "vendedor_id", "cliente_id"],
+    textos: &[
+        "nome", "cpf_cnpj", "email", "telefone", "tipo_interesse", "origem", "estagio", "estagio_atualizado_em",
+        "valor_estimado", "motivo_perda", "observacoes", "proximo_passo",
+    ],
+};
+
+pub const LEAD_COMENTARIO: Modelo = Modelo {
+    tabela: "lead_comentarios",
+    classe: "App\\Models\\LeadComentario",
+    recurso: "leads",
+    nome: "CONCAT('comentário em ', (SELECT l.nome FROM leads l WHERE l.id = lead_comentarios.lead_id))",
+    corta_o_nome: false,
+    inteiros: &["lead_id", "autor_id"],
+    textos: &["texto"],
+};
+
+pub const LEAD_ANEXO: Modelo = Modelo {
+    tabela: "lead_anexos",
+    classe: "App\\Models\\LeadAnexo",
+    recurso: "leads",
+    nome: "nome_original",
+    corta_o_nome: false,
+    inteiros: &["lead_id", "autor_id", "tamanho"],
+    textos: &["nome_original", "nome_arquivo", "mime", "caminho"],
+};
+
+/// Daqui ele só nasce, quando o lead fecha.
+pub const CLIENTE: Modelo = Modelo {
+    tabela: "clientes",
+    classe: "App\\Models\\Cliente",
+    recurso: "clientes",
+    nome: "nome",
+    corta_o_nome: false,
+    inteiros: &["revenda_id"],
+    textos: &["nome", "razao_social", "cpf_cnpj", "tipo_pessoa"],
+};
+
 /// `ordem` é posição na tela, não conteúdo.
 fn fora_da_auditoria(campo: &str) -> bool {
     matches!(campo, "id" | "created_at" | "updated_at" | "deleted_at" | "ordem")
@@ -302,6 +346,25 @@ pub async fn regravar(c: &mut MySqlConnection, tabela: &'static str, id: Id, cam
 
 /// Apaga de vez, guardando na auditoria como a linha era.
 pub async fn excluir(c: &mut MySqlConnection, quem: &Quem, m: &Modelo, id: Id) -> sqlx::Result<()> {
+    auditar_exclusao(c, quem, m, id).await?;
+    let mut q = QueryBuilder::new("DELETE FROM ");
+    q.push(m.tabela).push(" WHERE id = ").push_bind(id);
+    q.build().execute(c).await?;
+    Ok(())
+}
+
+/// Tira da vista sem apagar: é a exclusão das tabelas que têm `deleted_at`.
+pub async fn descartar(c: &mut MySqlConnection, quem: &Quem, m: &Modelo, id: Id) -> sqlx::Result<()> {
+    auditar_exclusao(c, quem, m, id).await?;
+    let hora = agora();
+    let mut q = QueryBuilder::new("UPDATE ");
+    q.push(m.tabela).push(" SET deleted_at = ").push_bind(hora).push(", updated_at = ").push_bind(hora);
+    q.push(" WHERE id = ").push_bind(id);
+    q.build().execute(c).await?;
+    Ok(())
+}
+
+async fn auditar_exclusao(c: &mut MySqlConnection, quem: &Quem, m: &Modelo, id: Id) -> sqlx::Result<()> {
     let colunas: Vec<&'static str> = m.inteiros.iter().chain(m.textos).copied().collect();
     let mut q = QueryBuilder::new("SELECT ");
     for (i, campo) in colunas.iter().enumerate() {
@@ -313,11 +376,7 @@ pub async fn excluir(c: &mut MySqlConnection, quem: &Quem, m: &Modelo, id: Id) -
     for (i, campo) in colunas.iter().enumerate() {
         era.insert((*campo).into(), json!({"de": lido(m, campo, linha.try_get(i)?), "para": null}));
     }
-    auditar(c, quem, m, id, "excluiu", Some(era)).await?;
-    let mut q = QueryBuilder::new("DELETE FROM ");
-    q.push(m.tabela).push(" WHERE id = ").push_bind(id);
-    q.build().execute(c).await?;
-    Ok(())
+    auditar(c, quem, m, id, "excluiu", Some(era)).await
 }
 
 fn lido(m: &Modelo, campo: &str, valor: Option<String>) -> Value {

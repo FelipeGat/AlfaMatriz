@@ -10,6 +10,8 @@ pub mod conversa;
 pub mod demo;
 pub mod detalhe;
 pub mod dominio;
+pub mod funil;
+pub mod funil_demo;
 pub mod manutencao;
 pub mod manutencao_demo;
 pub mod moldura;

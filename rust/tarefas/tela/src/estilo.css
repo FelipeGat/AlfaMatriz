@@ -78,3 +78,9 @@ html[data-puxando='dias'] * { cursor: ew-resize !important; }
     [data-tabela] thead { display: table-header-group; }
     [data-tabela] tr, .numeros { break-inside: avoid; }
 }
+
+/* No celular o funil mostra um estágio por vez, escolhido na tira de cima. */
+[data-funil] > section { display: flex; }
+@media (max-width: 1023px) {
+    [data-funil] > section:not([data-aberto]) { display: none; }
+}

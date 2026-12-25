@@ -21,7 +21,7 @@ pub struct Item {
     pub rotulo: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caminho: Option<&'static str>,
-    /// Qual das telas daqui: "tarefas", "agenda", "manutencao" ou "monitor".
+    /// Qual das telas daqui: "tarefas", "agenda", "manutencao", "monitor" ou "funil".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tela: Option<&'static str>,
     pub icone: &'static str,
@@ -42,6 +42,8 @@ const TAREFAS: Item = daqui("Tarefas", "tarefas", "view-grid");
 const AGENDA: Item = daqui("Agenda", "agenda", "calendar");
 const MANUTENCAO: Item = daqui("Manutenção e atualizações", "manutencao", "wrench");
 const MONITOR: Item = daqui("Monitor", "monitor", "signal");
+const FUNIL: Item =
+    Item { rotulo: "Funil de Vendas", caminho: None, tela: Some("funil"), icone: "view-grid", recurso: Some("leads") };
 const DOCUMENTOS: Item =
     Item { rotulo: "Documentos", caminho: Some("/comercial/documentos"), tela: None, icone: "document", recurso: None };
 
@@ -71,7 +73,7 @@ const GRUPOS: [(&str, &[Item]); 6] = [
     (
         "Comercial",
         &[
-            item("Funil de Vendas", "/leads", "leads", "view-grid"),
+            FUNIL,
             item("Revendas e clientes", "/revendas", "revendas", "building"),
             item("Produtos", "/produtos", "sistemas", "cube-outline"),
             item("Faturamento", "/faturamento", "faturamento", "repeat"),
@@ -149,7 +151,12 @@ fn acompanha(q: &Quem) -> bool {
 
 pub fn menu(q: &Quem) -> Menu {
     let abre = |i: &Item| i.recurso.map_or(q.documentos, |r| q.le(r));
-    let dos = |itens: &[Item]| itens.iter().copied().filter(abre).collect::<Vec<_>>();
+    // Sem as tarefas, a Agenda é a do AlfaMatriz.
+    let onde = |i: Item| match i.tela {
+        Some("agenda") if !q.ler => Item { caminho: Some("/agenda"), tela: None, ..i },
+        _ => i,
+    };
+    let dos = |itens: &[Item]| itens.iter().copied().filter(abre).map(onde).collect::<Vec<_>>();
     Menu {
         grupos: GRUPOS
             .iter()

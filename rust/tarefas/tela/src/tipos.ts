@@ -22,6 +22,8 @@ export interface Eu {
     id: number;
     nome: string;
     email: string;
+    /** Vê as tarefas. Quem só tem outra tela entra direto nela. */
+    ler: boolean;
     incluir: boolean;
     editar: boolean;
     excluir: boolean;
@@ -30,6 +32,8 @@ export interface Eu {
     exibicao: boolean;
     /** O que pode na Agenda, que tem permissão própria. */
     agenda: { ler: boolean; incluir: boolean; editar: boolean };
+    /** Sem o painel financeiro, a pessoa vê só a própria carteira. */
+    funil: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean; so_os_meus: boolean };
     monitor: { ler: boolean; exportar: boolean; hostinger: boolean };
     /** Editar é mexer no que o vigia ignora. */
     manutencao: { ler: boolean; editar: boolean };
@@ -90,7 +94,7 @@ export interface Completo {
     hoje: number;
 }
 /** As telas que moram aqui; as outras ainda são páginas do AlfaMatriz. */
-export type Tela = 'tarefas' | 'agenda' | 'manutencao' | 'monitor';
+export type Tela = 'tarefas' | 'agenda' | 'funil' | 'manutencao' | 'monitor';
 export interface ItemDoMenu { rotulo: string; caminho?: string; tela?: Tela; icone: string }
 export interface Menu {
     grupos: { nome: string; itens: ItemDoMenu[] }[];

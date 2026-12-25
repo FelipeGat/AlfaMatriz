@@ -105,7 +105,7 @@ impl Ficha {
 }
 
 /// Campo que pode faltar (não mexe) ou vir vazio (apaga).
-fn presente<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+pub(crate) fn presente<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
 }
 
@@ -187,16 +187,23 @@ pub(crate) struct Aviso {
     esperando: bool,
     /// Leva a este dia da Agenda, e não ao quadro.
     dia: Option<NaiveDate>,
+    /// Leva a esta tela do AlfaMatriz, e não ao quadro.
+    caminho: Option<&'static str>,
     tarefa: Option<Id>,
 }
 
 impl Aviso {
     fn novo(tipo: &'static str, nivel: &'static str, icone: &'static str, tarefa: Id, titulo: String) -> Self {
-        Aviso { tipo, nivel, icone, titulo, meta: None, sonora: None, esperando: false, dia: None, tarefa: Some(tarefa) }
+        Aviso { tipo, nivel, icone, titulo, meta: None, sonora: None, esperando: false, dia: None, caminho: None, tarefa: Some(tarefa) }
     }
     pub(crate) fn da_agenda(titulo: String, dia: NaiveDate, tarefa: Option<Id>) -> Self {
         let aviso = Aviso::novo("compromisso", "neutro", "calendar", 0, titulo);
         Aviso { dia: Some(dia), tarefa, ..aviso }
+    }
+    /// O lead que virou cliente: o aviso leva aos clientes.
+    pub(crate) fn do_funil(titulo: String, meta: String) -> Self {
+        let aviso = Aviso::novo("lead_convertido", "marca", "trending-up", 0, titulo).meta(meta);
+        Aviso { caminho: Some("/clientes"), tarefa: None, ..aviso }
     }
     pub(crate) fn meta(mut self, meta: impl Into<String>) -> Self {
         self.meta = Some(meta.into());
@@ -328,9 +335,10 @@ impl Acao {
             }
             format!("{}…", t.chars().take(254).collect::<String>().trim_end())
         };
-        let rota = match a.dia {
-            Some(dia) => format!("{}/agenda?em={dia}", self.casa.url),
-            None => self.casa.rota() + if a.esperando { "?esperando=1" } else { "" },
+        let rota = match (a.dia, a.caminho) {
+            (Some(dia), _) => format!("{}/agenda?em={dia}", self.casa.url),
+            (_, Some(caminho)) => format!("{}{caminho}", self.casa.url),
+            _ => self.casa.rota() + if a.esperando { "?esperando=1" } else { "" },
         };
         registro::inserir_sem_auditoria(
             &mut self.tx,

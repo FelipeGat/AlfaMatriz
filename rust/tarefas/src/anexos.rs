@@ -1,4 +1,4 @@
-//! Os arquivos das tarefas, na mesma pasta pública do Laravel. O tipo é decidido pelo
+//! Os arquivos das tarefas e dos leads, na mesma pasta pública do Laravel. O tipo é decidido pelo
 //! conteúdo, nunca pelo nome que a pessoa mandou.
 
 use std::path::{Component, Path, PathBuf};
@@ -12,6 +12,28 @@ use crate::registro::agora;
 pub const TETO: usize = 12 * 1024 * 1024;
 pub const POR_VEZ: usize = 3;
 const LADO: u32 = 320;
+
+/// De quem é o arquivo: cada um tem a sua pasta e a sua frase.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Dono {
+    Tarefa,
+    Lead,
+}
+
+impl Dono {
+    fn pasta(self) -> &'static str {
+        match self {
+            Dono::Tarefa => "imagens/tarefas",
+            Dono::Lead => "lead-anexos",
+        }
+    }
+    fn recusa(self) -> &'static str {
+        match self {
+            Dono::Tarefa => "A tarefa aceita imagem, PDF, texto ou log, CSV e planilha do Excel.",
+            Dono::Lead => "O lead aceita imagem, PDF, texto, CSV e planilha do Excel.",
+        }
+    }
+}
 
 pub struct Recebido {
     pub nome: String,
@@ -56,11 +78,16 @@ fn reconhecer(nome: &str, b: &[u8]) -> Option<(&'static str, &'static str)> {
 }
 
 /// Print colado chega sem nome de verdade; o resto perde o que não cabe num nome de arquivo.
-fn nome_de_exibicao(original: &str, extensao: &str) -> String {
+/// No lead o nome fica como veio: é uma proposta ou um contrato, e o acento faz falta.
+fn nome_de_exibicao(original: &str, extensao: &str, dono: Dono) -> String {
     let base = original.rsplit(['/', '\\']).next().unwrap_or_default();
     let sem_extensao = base.rsplit_once('.').map_or(base, |(n, _)| n);
     if matches!(sem_extensao, "" | "image" | "blob") {
         return format!("captura-{}.{extensao}", agora().format("%Y-%m-%d-%H%M%S"));
+    }
+    if dono == Dono::Lead {
+        let nome: Vec<char> = base.chars().filter(|c| !c.is_control()).collect();
+        return nome[nome.len().saturating_sub(200)..].iter().collect();
     }
     let limpo: String =
         base.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
@@ -99,7 +126,7 @@ fn miniatura(bytes: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Confere tudo antes de gravar qualquer um.
-pub fn conferir(arquivos: &[Recebido], so_imagem: bool) -> Feito<()> {
+pub fn conferir(arquivos: &[Recebido], so_imagem: bool, dono: Dono) -> Feito<()> {
     if arquivos.len() > POR_VEZ {
         return regra(if so_imagem { "Até três imagens por devolução." } else { "Até três arquivos por vez." });
     }
@@ -110,16 +137,16 @@ pub fn conferir(arquivos: &[Recebido], so_imagem: bool) -> Feito<()> {
         match reconhecer(&a.nome, &a.bytes) {
             Some((_, mime)) if !so_imagem || mime.starts_with("image/") => {}
             _ if so_imagem => return regra("A devolução aceita imagem — JPG, PNG, GIF ou WebP."),
-            _ => return regra("A tarefa aceita imagem, PDF, texto ou log, CSV e planilha do Excel."),
+            _ => return regra(dono.recusa()),
         }
     }
     Ok(())
 }
 
 /// Ou entram todos, ou nenhum: o que já foi escrito sai da pasta se um deles falhar.
-pub async fn gravar(pasta: &Path, arquivos: Vec<Recebido>) -> Feito<Vec<ArquivoPronto>> {
+pub async fn gravar(pasta: &Path, arquivos: Vec<Recebido>, dono: Dono) -> Feito<Vec<ArquivoPronto>> {
     let mut prontos = vec![];
-    match escrever(pasta, arquivos, &mut prontos).await {
+    match escrever(pasta, arquivos, dono, &mut prontos).await {
         Ok(()) => Ok(prontos),
         Err(e) => {
             apagar_prontos(pasta, &prontos).await;
@@ -128,19 +155,19 @@ pub async fn gravar(pasta: &Path, arquivos: Vec<Recebido>) -> Feito<Vec<ArquivoP
     }
 }
 
-async fn escrever(pasta: &Path, arquivos: Vec<Recebido>, prontos: &mut Vec<ArquivoPronto>) -> Feito<()> {
-    tokio::fs::create_dir_all(pasta.join("imagens/tarefas")).await?;
+async fn escrever(pasta: &Path, arquivos: Vec<Recebido>, dono: Dono, prontos: &mut Vec<ArquivoPronto>) -> Feito<()> {
+    tokio::fs::create_dir_all(pasta.join(dono.pasta())).await?;
     for (i, a) in arquivos.into_iter().enumerate() {
         let Some((extensao, mime)) = reconhecer(&a.nome, &a.bytes) else {
-            return regra("A tarefa aceita imagem, PDF, texto ou log, CSV e planilha do Excel.");
+            return regra(dono.recusa());
         };
         let relogio = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         let base = format!("{:x}{i:x}_{}", relogio.as_nanos(), relogio.as_secs());
         let nome_arquivo = format!("{base}.{extensao}");
-        let caminho = format!("imagens/tarefas/{nome_arquivo}");
+        let caminho = format!("{}/{nome_arquivo}", dono.pasta());
         // Entra na lista antes de ir para a pasta: meio arquivo também precisa sair.
         prontos.push(ArquivoPronto {
-            nome_original: nome_de_exibicao(&a.nome, extensao),
+            nome_original: nome_de_exibicao(&a.nome, extensao, dono),
             nome_arquivo,
             mime: mime.into(),
             caminho: caminho.clone(),
@@ -148,12 +175,12 @@ async fn escrever(pasta: &Path, arquivos: Vec<Recebido>, prontos: &mut Vec<Arqui
             tamanho: a.bytes.len() as u64,
         });
         tokio::fs::write(pasta.join(&caminho), &a.bytes).await?;
-        if mime.starts_with("image/") {
+        if dono == Dono::Tarefa && mime.starts_with("image/") {
             let bytes = a.bytes;
             // Reduzir foto grande leva tempo: fora da fila que atende todo mundo.
             let pequena = tokio::task::spawn_blocking(move || miniatura(&bytes)).await.ok().flatten();
             if let Some(p) = pequena {
-                let destino = format!("imagens/tarefas/{base}-min.jpg");
+                let destino = format!("{}/{base}-min.jpg", dono.pasta());
                 prontos[i].miniatura = Some(destino.clone());
                 tokio::fs::write(pasta.join(&destino), p).await?;
             }
@@ -209,9 +236,10 @@ mod testes {
 
     #[test]
     fn o_nome_nao_leva_caminho_nem_caractere_estranho() {
-        assert_eq!(nome_de_exibicao("../../etc/relatório final.pdf", "pdf"), "relat_rio_final.pdf");
-        assert!(nome_de_exibicao("image.png", "png").starts_with("captura-2"));
-        assert!(nome_de_exibicao("", "png").ends_with(".png"));
+        assert_eq!(nome_de_exibicao("../../etc/relatório final.pdf", "pdf", Dono::Tarefa), "relat_rio_final.pdf");
+        assert_eq!(nome_de_exibicao("C:\\Proposta José.pdf", "pdf", Dono::Lead), "Proposta José.pdf");
+        assert!(nome_de_exibicao("image.png", "png", Dono::Lead).starts_with("captura-2"));
+        assert!(nome_de_exibicao("", "png", Dono::Tarefa).ends_with(".png"));
     }
 
     #[test]

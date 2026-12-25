@@ -1,5 +1,6 @@
 import { agenda } from './compromissos.svelte';
 import { pedir } from './api';
+import { funil } from './funil/estado.svelte';
 import { manutencao } from './manutencao/estado.svelte';
 import { monitor } from './monitor/estado.svelte';
 import { quadro } from './quadro.svelte';
@@ -102,8 +103,8 @@ class Moldura {
         if (!item.tela || e.ctrlKey || e.metaKey || e.shiftKey) return;
         e.preventDefault();
         this.gaveta = false;
-        // O menu sempre abre no começo, inclusive para quem está num cliente do Monitor ou em outra aba da Manutenção.
-        const doComeco = { monitor, manutencao }[item.tela as string];
+        // O menu sempre abre no começo, inclusive para quem está num cliente do Monitor ou com o Funil filtrado.
+        const doComeco = { funil, monitor, manutencao }[item.tela as string];
         if (doComeco) doComeco.ir({});
         if (item.tela === ui.tela) return;
         if (doComeco) ui.tela = item.tela;

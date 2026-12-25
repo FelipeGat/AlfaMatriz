@@ -15,6 +15,8 @@
     import { pendencias } from './espera';
     import { filtros } from './filtros.svelte';
     import Formulario from './Formulario.svelte';
+    import { funil } from './funil/estado.svelte';
+    import Funil from './funil/Funil.svelte';
     import Historico from './Historico.svelte';
     import Icone, { type Desenho } from './Icone.svelte';
     import IconeDoSistema from './IconeDoSistema.svelte';
@@ -45,21 +47,25 @@
     let naAgenda = $derived(ui.tela === 'agenda' && quadro.eu.agenda.ler);
     let noMonitor = $derived(ui.tela === 'monitor' && quadro.eu.monitor.ler);
     let naManutencao = $derived(ui.tela === 'manutencao' && quadro.eu.manutencao.ler);
-    let noQuadro = $derived(!naAgenda && !noMonitor && !naManutencao);
+    let noFunil = $derived(ui.tela === 'funil' && quadro.eu.funil.ler);
+    let noQuadro = $derived(!naAgenda && !noMonitor && !naManutencao && !noFunil);
     /** As que buscam os próprios dados: têm hora e botão de atualizar. */
     let retrato = $derived(noMonitor ? monitor : naManutencao ? manutencao : null);
-    let cheia = $derived(ui.telaCheia && ui.aba !== 'historico' && noQuadro);
+    let cheia = $derived(noFunil ? funil.telaCheia : ui.telaCheia && ui.aba !== 'historico' && noQuadro);
+    /** Quem não vê as tarefas tem só as outras telas: nada aqui fala delas. */
+    let veTarefas = $derived(quadro.estado === 'pronto' && quadro.eu.ler);
     let campoDeBusca = $state<HTMLInputElement>();
     let simulado = $state('');
     let simulando = $state(false);
     let historico = $state.raw<PaginaDoHistorico>();
-    let espera = $derived(quadro.estado === 'pronto' && !quadro.eu.exibicao ? pendencias().length : 0);
+    let espera = $derived(veTarefas && !quadro.eu.exibicao ? pendencias().length : 0);
 
     onMount(() => {
         quadro.aoTocarOSino = (sino) => moldura.receber(sino);
         quadro.aoMudarAAgenda = (marca) => { agenda.receber(marca); manutencao.mudouAAgenda(); };
         quadro.aoAlertar = () => monitor.receber();
         quadro.aoMexerNaManutencao = () => manutencao.receber();
+        quadro.aoMexerNoFunil = (marca) => funil.receber(marca);
         quadro.abrir().then(chegar);
         const relogio = setInterval(() => quadro.tique(), 20_000);
         return () => clearInterval(relogio);
@@ -75,7 +81,18 @@
             ui.voltar();
             monitor.lerEndereco();
         }
+        const { eu } = quadro;
+        if (!eu.ler && noQuadro) {
+            // Entrou pelo quadro sem poder vê-lo: vai para a primeira tela que é dela.
+            const tela = (['funil', 'monitor', 'manutencao'] as const).find((t) => eu[t].ler);
+            if (tela) {
+                ui.tela = tela;
+                history.replaceState(null, '', tela);
+            }
+            return;
+        }
         if (ui.tela !== 'tarefas' && noQuadro) ui.irPara('tarefas');
+        if (!eu.ler) return;
         if (tarefa) ui.abrir(tarefa);
         if (compromisso && quadro.eu.incluir) {
             await agenda.virarTarefa(compromisso);
@@ -87,7 +104,7 @@
     }
 
     $effect(() => { if (ui.tela === 'tarefas') filtros.guardarNoEndereco(); });
-    $effect(() => { document.title = naAgenda ? 'Agenda' : naManutencao ? 'Manutenção e atualizações' : noMonitor ? (monitor.titulo === 'Monitor' ? 'Monitor' : `${monitor.titulo} · Monitor`) : 'Tarefas'; });
+    $effect(() => { document.title = naAgenda ? 'Agenda' : noFunil ? 'Funil de Vendas' : naManutencao ? 'Manutenção e atualizações' : noMonitor ? (monitor.titulo === 'Monitor' ? 'Monitor' : `${monitor.titulo} · Monitor`) : 'Tarefas'; });
     $effect(() => {
         void filtros.busca;
         void filtros.paraOHistorico;
@@ -118,7 +135,9 @@
             else if (movimento.pendente) movimento.pendente = null;
             else if (ui.menu !== null) ui.menu = null;
             else if (ui.conversas) return;
-            else if (ui.telaCheia) ui.trocarTelaCheia();
+            else if (noFunil && funil.menu !== null) funil.menu = null;
+            else if (noFunil && funil.telaCheia) funil.trocarTelaCheia();
+            else if (noQuadro && ui.telaCheia) ui.trocarTelaCheia();
             return;
         }
         const alvo = e.target as HTMLElement;
@@ -174,7 +193,7 @@
 {/snippet}
 
 <!-- O ponteiro só volta a se mexer depois que o arrasto acaba: é a rede para quando o card some no meio. -->
-<svelte:window onkeydown={aoTeclar} onpopstate={() => { ui.voltar(); if (ui.tela === 'agenda') agenda.lerEndereco(); else if (ui.tela === 'monitor') monitor.lerEndereco(); else if (ui.tela === 'manutencao') manutencao.lerEndereco(); }} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }}
+<svelte:window onkeydown={aoTeclar} onpopstate={() => { ui.voltar(); if (ui.tela === 'agenda') agenda.lerEndereco(); else if (ui.tela === 'monitor') monitor.lerEndereco(); else if (ui.tela === 'manutencao') manutencao.lerEndereco(); else if (ui.tela === 'funil') funil.lerEndereco(); }} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }}
     onbeforeprint={() => document.documentElement.classList.add('theme-light')} onafterprint={() => document.documentElement.classList.toggle('theme-light', ui.claro)} />
 
 <div class="flex">
@@ -190,10 +209,10 @@
                 {#each monitor.migalhas as [nome, para] (nome)}<Ir {para} classe="hover:text-brand-text">{nome}</Ir><span aria-hidden="true" class="h-3 w-3"><Icone nome="proxima" /></span>{/each}
             </nav>
         {/if}
-        <h1 class="font-display text-[20px] font-semibold {retrato ? 'min-w-0 truncate' : ''} {naManutencao ? 'max-md:text-[17px]' : ''}" title={retrato?.titulo}>{#if naManutencao}Manutenção<span class="max-md:hidden">&nbsp;e atualizações</span>{:else}{naAgenda ? 'Agenda' : retrato?.titulo ?? 'Tarefas'}{/if}</h1>
-        {#if quadro.estado === 'pronto' && !naAgenda}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{retrato?.contexto ?? contexto}</p>{/if}
+        <h1 class="font-display text-[20px] font-semibold {retrato ? 'min-w-0 truncate' : ''} {naManutencao ? 'max-md:text-[17px]' : ''}" title={retrato?.titulo}>{#if naManutencao}Manutenção<span class="max-md:hidden">&nbsp;e atualizações</span>{:else if noFunil}Funil<span class="max-md:hidden">&nbsp;de Vendas</span>{:else}{naAgenda ? 'Agenda' : retrato?.titulo ?? 'Tarefas'}{/if}</h1>
+        {#if quadro.estado === 'pronto' && !naAgenda}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{noFunil ? funil.contexto : retrato?.contexto ?? contexto}</p>{/if}
         <div class="ml-auto flex items-center gap-2">
-            {#if quadro.estado === 'pronto' && !quadro.eu.exibicao}
+            {#if veTarefas && !quadro.eu.exibicao}
                 <button type="button" onclick={() => (ui.espera = 'lista')} data-espera-botao aria-label="O que espera você: {espera}" class="{botao} px-3 gap-1.5 text-[12.5px] whitespace-nowrap {espera ? 'font-semibold !text-warn' : 'text-ink-mute'}"
                         style={espera ? 'border-color: var(--warn-line); background: var(--warn-tint)' : 'border-color: var(--btn-line)'}>
                     <span class="h-4 w-4"><Icone nome="alerta" /></span><span class="max-lg:hidden">O que espera você ·</span><span class="tabular">{espera}</span></button>
@@ -208,13 +227,15 @@
                 <button type="button" onclick={() => retrato?.carregar()} disabled={retrato.carregando} aria-label="Atualizar" title={retrato.hora}
                         class="{botao} px-3 gap-1.5 border-btn-line text-[12.5px] font-semibold text-ink-dim disabled:opacity-60"><span class="h-3.5 w-3.5 {retrato.carregando ? 'animate-spin motion-reduce:animate-none' : ''}"><IconeDoSistema nome="repeat" /></span><span class="max-md:hidden">Atualizar</span></button>
                 {#if naManutencao && manutencao.aba === 'programadas' && quadro.eu.agenda.incluir}<button type="button" onclick={() => agenda.novo({ categoria: 'deploy' })} class="{primario} h-[34px] max-md:h-11" aria-label="Marcar janela">+ Marcar<span class="max-md:hidden">&nbsp;janela</span></button>{/if}
+            {:else if noFunil}
+                {#if quadro.eu.funil.incluir && funil.dados}<button type="button" onclick={() => (funil.criando = true)} class="{primario} h-[34px] max-md:h-11">+ Novo lead</button>{/if}
             {:else if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[34px] max-md:h-11">+ Nova tarefa</button>{/if}
         </div>
     </header>
 
     {#if quadro.demo}
         <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-ink-dim">
-            <span>Demonstração com tarefas fictícias.</span>
+            <span>Demonstração com dados fictícios.</span>
             <button type="button" onclick={simular} disabled={simulando} class="{botao} px-3 font-semibold border-btn-line text-ink-dim">Simular alguém mexendo</button>
             <span role="status" class="min-w-0">{simulado}</span>
         </div>
@@ -233,6 +254,8 @@
         <Monitor />
     {:else if naManutencao}
         <Manutencao />
+    {:else if noFunil}
+        <Funil />
     {:else}
         <nav aria-label="Tarefas" class="shrink-0 flex gap-1 border-b border-line">
             {#each ABAS as [aba, nome, icone] (aba)}
@@ -318,7 +341,7 @@
 </div>
 
 {#if quadro.estado === 'pronto'}
-    {#if !quadro.eu.exibicao && !quadro.demo}<Conversas />{/if}
+    {#if veTarefas && !quadro.eu.exibicao && !quadro.demo}<Conversas />{/if}
     {#if moldura.painel}<PainelDoSino />{/if}
     {#if ui.tarefa !== null}{#key ui.tarefa}<Detalhe id={ui.tarefa} />{/key}{/if}
     {#if ui.espera}<OQueEspera />{/if}

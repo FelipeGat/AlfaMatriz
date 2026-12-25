@@ -133,3 +133,17 @@ async fn a_manutencao_da_demonstracao() {
         assert_eq!(r.status().as_u16(), status, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn o_funil_da_demonstracao() {
+    let app = app();
+    let f = json(&app, "/api/funil").await;
+    let leads = f["leads"].as_array().unwrap();
+    assert!(leads.len() > 40 && f["estagios"].as_array().unwrap().len() == 7);
+    let com = leads.iter().find(|l| l["comentarios"].as_i64() > Some(1)).unwrap();
+    let h = json(&app, &format!("/api/funil/{}", com["id"])).await;
+    assert_eq!(h["comentarios"].as_array().unwrap().len() as i64, com["comentarios"].as_i64().unwrap());
+    // A demonstração não grava: diz isso em vez de fingir.
+    let r = app.oneshot(Request::delete(format!("/api/funil/{}", com["id"])).body(Body::empty()).unwrap()).await.unwrap();
+    assert!(r.status().is_client_error(), "{}", r.status());
+}

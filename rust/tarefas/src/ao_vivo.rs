@@ -24,6 +24,8 @@ pub struct Publicador {
     monitor: watch::Sender<Option<Id>>,
     /// A marca da Manutenção: o vigia trouxe erro, alguém mexeu nas regras ou saiu um changelog.
     manutencao: watch::Sender<Option<String>>,
+    /// A marca do Funil de Vendas.
+    funil: watch::Sender<Option<String>>,
     /// Muda a cada vez que o servidor sobe, para uma versão antiga nunca parecer atual.
     partida: i64,
     contador: AtomicU64,
@@ -39,6 +41,7 @@ impl Publicador {
             agenda: watch::channel(String::new()).0,
             monitor: watch::channel(None).0,
             manutencao: watch::channel(None).0,
+            funil: watch::channel(None).0,
             partida: Utc::now().timestamp_millis(),
             contador: AtomicU64::new(0),
             fila: tokio::sync::Mutex::new(()),
@@ -137,6 +140,25 @@ impl Publicador {
         self.manutencao.subscribe()
     }
 
+    /// Sem ninguém olhando, nem pergunta ao banco.
+    pub async fn atualizar_funil(&self, banco: &Banco) -> sqlx::Result<()> {
+        if self.funil.receiver_count() == 0 {
+            return Ok(());
+        }
+        let nova = Some(banco.marca_do_funil().await?);
+        // Como no Monitor, a primeira leitura também avisa.
+        self.funil.send_if_modified(|atual| {
+            let mudou = *atual != nova;
+            atual.clone_from(&nova);
+            mudou
+        });
+        Ok(())
+    }
+
+    pub fn assinar_funil(&self) -> watch::Receiver<Option<String>> {
+        self.funil.subscribe()
+    }
+
     pub fn atual(&self) -> Arc<Quadro> {
         self.tx.borrow().clone()
     }
@@ -172,6 +194,9 @@ pub async fn vigiar(banco: Banco, publicador: Arc<Publicador>) {
         }
         if let Err(e) = publicador.atualizar_manutencao(&banco).await {
             eprintln!("quadro: não leu a manutenção ({e})");
+        }
+        if let Err(e) = publicador.atualizar_funil(&banco).await {
+            eprintln!("quadro: não leu o funil ({e})");
         }
 
         let marca = match banco.assinatura().await {

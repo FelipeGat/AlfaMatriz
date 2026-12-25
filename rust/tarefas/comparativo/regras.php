@@ -8,14 +8,15 @@ $db = new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT').';chars
 $db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
 const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
     'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes',
-    'vigia_erros', 'vigia_ignorados'];
+    'vigia_erros', 'vigia_ignorados', 'leads', 'lead_comentarios', 'lead_anexos', 'clientes', 'cliente_emails', 'cliente_telefones', 'cliente_sistema'];
 const COPIA = [...COMPARA, 'users', 'sistemas', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
-    'suporte_atendimentos', 'clientes', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
+    'suporte_atendimentos', 'revendas', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
     'vigia_erros_horas', 'atualizacoes', 'atualizacao_tarefa'];
 
 function copiar(array $tabelas): void
 {
-    global $db;
+    global $db, $desalinhado;
+    $desalinhado = true;
     foreach ($tabelas as $t) {
         $db->exec("DELETE FROM rust.$t");
         $db->exec("INSERT INTO rust.$t SELECT * FROM teste.$t");
@@ -24,8 +25,11 @@ function copiar(array $tabelas): void
 /** Os números novos nascem iguais nos dois, mesmo depois de uma ação desfeita. */
 function alinhar(): void
 {
-    global $db;
-    foreach (COMPARA as $t) {
+    global $db, $desalinhado;
+    // São dezenas de ALTER: só depois do que pode ter gasto um número. As leituras da conversa gastam sempre.
+    $quais = $desalinhado ? COMPARA : ['chat_leituras'];
+    $desalinhado = false;
+    foreach ($quais as $t) {
         foreach (['teste', 'rust'] as $b) {
             $db->exec("ALTER TABLE $b.$t AUTO_INCREMENT = 1");
         }
@@ -67,7 +71,7 @@ function normal($v, string $campo = '')
     }
 
     // O nome sorteado de cada arquivo gravado.
-    return preg_replace('/[0-9a-f]{13,}_\d{10}/', 'NOME', $v);
+    return preg_replace(['/[0-9a-f]{13,}_\d{10}/', '/\b[A-Za-z0-9]{40}(?=\.\w+$)/'], 'NOME', $v);
 }
 function linhas(string $banco): array
 {
@@ -174,6 +178,11 @@ $perfil = function (string $n, array $recursos, array $extra = []) use (&$gente,
 $perfil('tudo', []);
 $perfil('gestor', ['tarefas', 'dashboard', 'monitor']);
 $perfil('telao', ['tarefas'], ['nao_expira_por_ociosidade' => 1]);
+// Quem vende: mexe em tudo dos próprios leads, e não tem o painel financeiro.
+$perfil('vendas', ['tarefas', 'leads', 'dashboard_comercial']);
+$db->exec("UPDATE teste.perfil_permissao pp JOIN teste.perfis f ON f.id=pp.perfil_id JOIN teste.permissoes p ON p.id=pp.permissao_id SET incluir=1, editar=1, excluir=1 WHERE f.slug='vendas' AND p.recurso='leads'");
+$revenda = por('revendas', ['nome' => 'Revenda Sul', 'ativo' => 1]);
+por('revendas', ['nome' => 'Revenda parada', 'ativo' => 0]);
 $pasta = por('documento_pastas', ['user_id' => $ana, 'nome' => 'Contratos']);
 por('documento_pasta_acessos', ['pasta_id' => $pasta, 'user_id' => $gente['tudo']]);
 $db->exec('DELETE FROM teste.auditorias');
@@ -182,7 +191,7 @@ $sis = (int) um('SELECT MIN(id) FROM teste.sistemas');
 $compromisso = por('compromissos', ['titulo' => 'Reunião', 'descricao' => 'combinar', 'data' => '2027-01-05', 'hora' => '10:00', 'data_fim' => '2027-01-05', 'hora_fim' => '11:00', 'criado_por_id' => $ana]);
 
 $login = ['ana' => entrar('ana@teste.local', getenv('ADMIN_PASSWORD')), 'bia' => entrar('bia@teste.local', $senha), 'caio' => entrar('caio@teste.local', $senha), 'edu' => entrar('edu@teste.local', $senha)];
-foreach (['tudo', 'gestor', 'telao'] as $n) {
+foreach (['tudo', 'gestor', 'telao', 'vendas'] as $n) {
     $login[$n] = entrar("$n@teste.local", $senha);
 }
 $db->exec('DELETE FROM teste.auditorias');
@@ -225,7 +234,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -246,7 +255,7 @@ foreach ($login as $n => $l) {
 // ---- os passos ------------------------------------------------------------------------------
 function passo(string $nome, string $quem, array $php, array $rust): void
 {
-    global $login, $falhas, $passos;
+    global $login, $falhas, $passos, $desalinhado;
     $passos++;
     alinhar();
     $cab = [$login[$quem]['cookie'], 'X-CSRF-TOKEN: '.$login[$quem]['token'], 'Accept: application/json', 'X-Requested-With: XMLHttpRequest'];
@@ -295,6 +304,7 @@ function passo(string $nome, string $quem, array $php, array $rust): void
         $d[] = "resposta  PHP=$sp «{$frasePhp}»  RUST=$sr «{$fraseRust}»";
     }
     $jeito = $recusaPhp ? 'recusou' : 'gravou ';
+    $desalinhado = $desalinhado || $recusaPhp || $sr >= 400 || $rust[0] === 'DELETE';
     if ($d) {
         $falhas++;
         echo "FALHA $jeito $nome\n        ".implode("\n        ", array_map(fn ($x) => mb_substr($x, 0, 700), array_slice($d, 0, 12)))."\n";
@@ -868,6 +878,157 @@ foreach ($login as $q => $l) {
     foreach (['erros', 'atualizacoes', 'programadas'] as $o) {
         confere("manutenção: $q lê $o ($n)", $n, pedir('GET', RUST."/api/manutencao/$o", [$l['cookie']])[0]);
     }
+}
+
+// ---- o funil de vendas -----------------------------------------------------------------------
+const CAMPOS_DO_LEAD = ['revenda' => 'revenda_id', 'sistema' => 'sistema_id', 'interesse' => 'tipo_interesse', 'valor' => 'valor_estimado'];
+$doPhp = function (array $d) {
+    $s = [];
+    foreach ($d as $k => $v) {
+        $s[CAMPOS_DO_LEAD[$k] ?? $k] = $k === 'valor' && $v !== null ? number_format($v / 100, 2, '.', '') : $v;
+    }
+
+    return $s;
+};
+$lead = ['nome' => 'Padaria do Bairro', 'interesse' => 'saas'];
+$cheio = ['nome' => '  Mercado Exemplo ', 'cpf_cnpj' => '12.345.678/0001-90', 'email' => 'contato@exemplo.com', 'telefone' => '(27) 99999-0000', 'revenda' => $revenda,
+    'sistema' => $sis, 'interesse' => 'saas', 'origem' => 'Indicação', 'valor' => 129990, 'observacoes' => "Veio da feira.\nQuer começar logo.", 'proximo_passo' => 'Ligar na segunda'];
+$cadastrar = function (string $nome, string $q, array $d) use ($simples, $doPhp, $ultimoEm) {
+    $simples("funil: cadastrar $nome", $q, 'POST', '/leads', $doPhp($d), '/api/funil', $d);
+
+    return $ultimoEm('leads');
+};
+// Lá vai o formulário inteiro; aqui, só o que mudou.
+$corrigir = fn (string $nome, string $q, int $id, array $antes, array $muda) => $simples("funil: corrigir $nome", $q, 'PUT', "/leads/$id", $doPhp($muda + $antes), "/api/funil/$id", $muda);
+$andar = fn (string $nome, string $q, int $id, string $para, ?string $motivo = null) => $simples("funil: mover $nome", $q, 'POST', "/leads/$id/mover", ['estagio' => $para, 'motivo_perda' => $motivo],
+    "/api/funil/$id/mover", ['de' => um("SELECT estagio FROM teste.leads WHERE id=$id") ?: 'lead', 'para' => $para, 'motivo' => $motivo]);
+$anotar = fn (string $nome, string $q, int $id, ?string $t) => $simples("funil: comentar $nome", $q, 'POST', "/leads/$id/comentarios", ['texto' => $t], "/api/funil/$id/comentarios", ['texto' => $t]);
+$guardar = fn (string $nome, string $q, int $id, array $arq) => passo("funil: anexar $nome", $q, ['POST', "/leads/$id/anexos", [], $arq], ['POST', "/api/funil/$id/anexos", [], $arq]);
+
+$l1 = $cadastrar('com o mínimo', 'ana', $lead);
+$l2 = $cadastrar('com tudo', 'ana', $cheio);
+$l3 = $cadastrar('de quem vende', 'vendas', ['nome' => 'Loja da Esquina', 'interesse' => 'site', 'valor' => 5, 'email' => 'loja@exemplo.com', 'sistema' => $sis] + $lead);
+$l4 = $cadastrar('com valor zero', 'ana', ['valor' => 0, 'origem' => 'Outra feira'] + $lead);
+$l5 = $cadastrar('de 255 letras', 'ana', ['nome' => str_repeat('ã', 255), 'interesse' => 'outro']);
+$cadastrar('sem nome', 'ana', ['nome' => '  '] + $lead);
+$cadastrar('com nome de 256 letras', 'ana', ['nome' => str_repeat('a', 256)] + $lead);
+$cadastrar('sem interesse', 'ana', ['nome' => 'X']);
+$cadastrar('com interesse que não existe', 'ana', ['interesse' => 'x'] + $lead);
+$cadastrar('com e-mail torto', 'ana', ['email' => 'contato'] + $lead);
+$cadastrar('com valor negativo', 'ana', ['valor' => -1] + $lead);
+$cadastrar('com documento comprido', 'ana', ['cpf_cnpj' => str_repeat('1', 19)] + $lead);
+$cadastrar('com telefone comprido', 'ana', ['telefone' => str_repeat('1', 31)] + $lead);
+$cadastrar('com revenda que não existe', 'ana', ['revenda' => 99999] + $lead);
+$cadastrar('com sistema que não existe', 'ana', ['sistema' => 99999] + $lead);
+$cadastrar('sem poder incluir', 'tudo', $lead);
+$cadastrar('sem ver o funil', 'edu', $lead);
+$corrigir('o nome', 'ana', $l1, $lead, ['nome' => 'Padaria Nova']);
+$corrigir('sem mudar nada', 'ana', $l2, $cheio, ['nome' => 'Mercado Exemplo']);
+$corrigir('esvaziando campos', 'ana', $l2, $cheio, ['valor' => null, 'origem' => null, 'proximo_passo' => ' ', 'revenda' => null]);
+$corrigir('de volta', 'ana', $l2, $cheio, ['valor' => 129990, 'origem' => 'Site', 'proximo_passo' => 'Mandar a proposta', 'revenda' => $revenda]);
+$corrigir('sem nome', 'ana', $l2, $cheio, ['nome' => '']);
+$corrigir('lead dos outros', 'vendas', $l2, $cheio, ['nome' => 'Y']);
+$corrigir('sem poder editar', 'tudo', $l2, $cheio, ['nome' => 'Y']);
+$corrigir('o que não existe', 'ana', 99999, $cheio, ['nome' => 'Y']);
+foreach (['qualificacao', 'proposta', 'contrato', 'implantacao', 'proposta'] as $e) {
+    $andar("para $e", 'ana', $l2, $e);
+}
+$andar('para perdido sem motivo', 'ana', $l1, 'perdido');
+$andar('para perdido com motivo que não existe', 'ana', $l1, 'perdido', 'x');
+$andar('para perdido', 'ana', $l1, 'perdido', 'preco');
+$andar('de perdido para lead', 'ana', $l1, 'lead');
+$andar('para estágio que não existe', 'ana', $l1, 'x');
+$andar('lead dos outros', 'vendas', $l1, 'proposta');
+$andar('sem poder editar', 'tudo', $l1, 'proposta');
+$andar('o que não existe', 'ana', 99999, 'proposta');
+$anotar('uma ligação', 'ana', $l2, " Combinado para sexta.\nEle liga. ");
+$anotar('vazio', 'ana', $l2, '  ');
+$anotar('com 2000 letras', 'ana', $l2, str_repeat('é', 2000));
+$anotar('com 2001 letras', 'ana', $l2, str_repeat('é', 2001));
+$anotar('lead dos outros', 'vendas', $l2, 'x');
+$anotar('sem poder editar', 'tudo', $l2, 'x');
+$anotar('o próprio', 'vendas', $l3, 'Gostou do site.');
+$guardar('foto e contrato', 'ana', $l2, [['/srv/pequena.png', 'fachada da loja.png'], ['/srv/doc.pdf', 'contrato.pdf']]);
+$guardar('um texto', 'vendas', $l3, [['/srv/nota.txt', 'nota.txt']]);
+$guardar('um que mente o tipo', 'ana', $l2, [['/srv/falso.png', 'falso.png']]);
+$guardar('quatro de uma vez', 'ana', $l2, array_fill(0, 4, ['/srv/pequena.png', 'p.png']));
+$guardar('em lead dos outros', 'vendas', $l2, [['/srv/pequena.png', 'p.png']]);
+$guardar('sem poder editar', 'tudo', $l2, [['/srv/pequena.png', 'p.png']]);
+$x = $ultimoEm('lead_anexos');
+$soltar = fn (string $nome, string $q, int $id) => $simples("funil: tirar anexo $nome", $q, 'DELETE', "/lead-anexos/$id", [], "/api/funil/anexos/$id", []);
+foreach (['ana', 'tudo', 'vendas', 'edu'] as $q) {
+    foreach ([$x, $x - 1, 99999] as $id) {
+        $p = pedir('GET', PHP_."/lead-anexos/$id", [$login[$q]['cookie']]);
+        $r = pedir('GET', RUST."/api/funil/anexos/$id", [$login[$q]['cookie']]);
+        // Recusado é recusado: aqui, o que a pessoa não vê é 404, sem dizer que existe.
+        confere("funil: $q abre o anexo $id ({$p[0]})", [$p[0] === 200, $p[0] === 200 ? md5($p[1]) : ''], [$r[0] === 200, $r[0] === 200 ? md5($r[1]) : '']);
+    }
+}
+$soltar('sem poder editar', 'tudo', $x);
+$soltar('dos outros', 'vendas', $x - 1);
+$soltar('', 'ana', $x);
+$soltar('já tirado', 'ana', $x);
+
+// O que cada um vê, estágio por estágio, e os números de cima.
+$db->exec("UPDATE teste.leads SET estagio_atualizado_em=DATE_SUB(NOW(), INTERVAL 169 HOUR) WHERE id=$l4");
+$db->exec("UPDATE teste.leads SET estagio_atualizado_em=DATE_SUB(NOW(), INTERVAL 361 HOUR) WHERE id=$l5");
+$db->exec('UPDATE teste.leads SET created_at=DATE_SUB(created_at, INTERVAL 10000 - id MINUTE)'); // criados no mesmo segundo não têm ordem certa
+copiar(['leads']);
+$olhar = function (string $q) use ($login, $junto) {
+    $html = pedir('GET', PHP_.'/leads', [$login[$q]['cookie']])[1];
+    $r = json_decode(pedir('GET', RUST.'/api/funil', [$login[$q]['cookie']])[1], true);
+    $php = $rust = [];
+    $real = fn ($c) => 'R$'.number_format($c / 100, 0, ',', '.');
+    foreach ($r['estagios'] as $e) {
+        $meus = array_values(array_filter($r['leads'], fn ($l) => $l['estagio'] === $e['chave']));
+        $rust[] = $junto($e['rotulo']).count($meus).$real(array_sum(array_column($meus, 'valor'))).'emjogo';
+        foreach ($meus as $l) {
+            $dias = intdiv(time() - $l['desde'], 86400);
+            $rust[] = $l['id'].$junto($l['nome']).(in_array($e['chave'], ['cliente_ativo', 'perdido']) ? '' : "{$dias}d").$junto(array_column($r['interesses'], 1, 0)[$l['interesse']].($l['origem'] ? "·{$l['origem']}" : '')).$real($l['valor'] ?? 0).$junto($l['revenda_nome'] ?? 'Venda direta');
+        }
+    }
+    foreach (achar($html, '//section[@data-estagio]') as $s) {
+        $php[] = $junto($s->getElementsByTagName('header')[0]->textContent);
+        foreach ($s->getElementsByTagName('article') as $a) {
+            $x = new DOMXPath($a->ownerDocument);
+            $php[] = $a->getAttribute('data-lead').$junto(implode('', array_map(fn ($n) => $n->textContent, iterator_to_array($x->query('./div[1] | ./p | ./div[2]/span', $a)))));
+        }
+    }
+    confere("funil: o que $q vê, ".count($r['leads']).' leads', $php, $rust);
+    $soma = fn (array $quais) => array_values(array_filter($r['leads'], fn ($l) => in_array($l['estagio'], $quais)));
+    [$ganhos, $perdidos, $n] = [$soma(['cliente_ativo']), $soma(['perdido']), count($r['leads'])];
+    $abertos = array_filter($r['leads'], fn ($l) => ! in_array($l['estagio'], ['cliente_ativo', 'perdido']));
+    $dinheiro = fn ($c) => 'R$'.number_format($c / 100, 2, ',', '.');
+    preg_match_all('~data-kpi-valor[^>]*>([^<]+)<~', $html, $k);
+    confere("funil: números de $q", array_map($junto, $k[1]), [number_format($n ? count($ganhos) / $n * 100 : 0, 1, ',', '.').'%', $dinheiro(array_sum(array_column($abertos, 'valor'))),
+        $dinheiro($ganhos ? array_sum(array_column($ganhos, 'valor')) / count($ganhos) : 0), count($abertos).'/'.count($perdidos)]);
+};
+$andar('para perdido, de novo', 'ana', $l1, 'perdido', 'sem_retorno');
+foreach (['ana', 'tudo', 'vendas'] as $q) {
+    $olhar($q);
+}
+$andar('para cliente, com tudo preenchido', 'ana', $l2, 'cliente_ativo');
+$andar('para cliente, de quem vende', 'vendas', $l3, 'cliente_ativo');
+$andar('para cliente, com o mínimo', 'ana', $l4, 'cliente_ativo');
+// Lá, o lead que volta e fecha de novo vira um segundo cliente; aqui, segue o mesmo.
+$andar('de cliente para proposta', 'ana', $l2, 'proposta');
+$antes = (int) um('SELECT COUNT(*) FROM rust.clientes');
+$r = pedir('POST', RUST."/api/funil/$l2/mover", [$login['ana']['cookie'], 'X-CSRF-TOKEN: '.$login['ana']['token'], 'Content-Type: application/json'], '{"de":"proposta","para":"cliente_ativo"}');
+confere('funil: quem já é cliente não vira outro', [200, $antes], [$r[0], (int) um('SELECT COUNT(*) FROM rust.clientes')]);
+copiar(COMPARA);
+$r = pedir('POST', RUST."/api/funil/$l2/mover", [$login['ana']['cookie'], 'X-CSRF-TOKEN: '.$login['ana']['token'], 'Content-Type: application/json'], '{"de":"lead","para":"contrato"}');
+confere('funil: lead que alguém já moveu é recusado', 422, $r[0]);
+$apagar = fn (string $nome, string $q, int $id) => $simples("funil: excluir $nome", $q, 'DELETE', "/leads/$id", [], "/api/funil/$id", []);
+$apagar('sem poder', 'tudo', $l5);
+$apagar('dos outros', 'vendas', $l5);
+$apagar('', 'ana', $l5);
+$apagar('já excluído', 'ana', $l5);
+$apagar('o próprio', 'vendas', $l3);
+$anotar('em lead excluído', 'ana', $l5, 'x');
+$olhar('ana');
+foreach ($login as $q => $l) {
+    $n = pedir('GET', PHP_.'/leads', [$l['cookie']])[0];
+    confere("funil: $q lê o funil ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/funil', [$l['cookie']])[0], pedir('GET', RUST.'/api/funil/porta', [$l['cookie']])[0] < 300]);
 }
 
 // ---- o que a tela lê ------------------------------------------------------------------------

@@ -4,15 +4,17 @@ import { crossfade } from 'svelte/transition';
 import { arrasto } from './arrasto.svelte';
 import { quadro } from './quadro.svelte';
 
-const parado = () => prefersReducedMotion.current;
-
 /** Só anda o que alguém mexeu: filtrar e agrupar respondem na hora. No arrasto, os vizinhos abrem espaço. */
-export const andar = () => (parado() ? 0 : arrasto.tarefa ? 150 : quadro.mudaram.size ? 220 : 0);
-const atravessar = (ms: number) => (parado() || arrasto.tarefa || !quadro.mudaram.size ? 0 : ms);
+export function animar(arrastando: () => boolean, mudou: () => boolean) {
+    const parado = () => prefersReducedMotion.current;
+    const atravessar = (ms: number) => (parado() || arrastando() || !mudou() ? 0 : ms);
+    /** O card que muda de coluna atravessa a tela, em vez de sumir num lugar e aparecer noutro. */
+    const [partir, chegar] = crossfade({
+        duration: () => atravessar(280),
+        easing: cubicOut,
+        fallback: () => ({ duration: atravessar(150), css: (t) => `opacity: ${t}` }),
+    });
+    return { andar: () => (parado() ? 0 : arrastando() ? 150 : mudou() ? 220 : 0), partir, chegar };
+}
 
-/** O card que muda de coluna atravessa a tela, em vez de sumir num lugar e aparecer noutro. */
-export const [partir, chegar] = crossfade({
-    duration: () => atravessar(280),
-    easing: cubicOut,
-    fallback: () => ({ duration: atravessar(150), css: (t) => `opacity: ${t}` }),
-});
+export const { andar, partir, chegar } = animar(() => !!arrasto.tarefa, () => !!quadro.mudaram.size);

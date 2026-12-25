@@ -50,6 +50,17 @@ pub struct NaManutencao {
     pub editar: bool,
 }
 
+/// O que a pessoa pode no Funil de Vendas.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct NoFunil {
+    pub ler: bool,
+    pub incluir: bool,
+    pub editar: bool,
+    pub excluir: bool,
+    /// Quem vende e não tem o painel financeiro vê só os leads que são dele.
+    pub so_os_meus: bool,
+}
+
 /// A pessoa ligada e o que ela pode, como `User::canPermissao`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Quem {
@@ -68,6 +79,7 @@ pub struct Quem {
     pub agenda: NaAgenda,
     pub monitor: NoMonitor,
     pub manutencao: NaManutencao,
+    pub funil: NoFunil,
     /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
     #[serde(skip)]
     pub leituras: BTreeSet<String>,
@@ -83,6 +95,11 @@ pub struct Quem {
 impl Quem {
     pub fn le(&self, recurso: &str) -> bool {
         self.leituras.contains(recurso)
+    }
+
+    /// Tem ao menos uma das telas daqui. A Agenda não conta sozinha: ela mostra prazos de tarefas.
+    pub fn entra(&self) -> bool {
+        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler
     }
 
     /// Transformar um compromisso da Agenda em tarefa mexe nas duas telas.
@@ -283,9 +300,21 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
                 quem.manutencao.ler |= pode("ler")?;
                 quem.manutencao.editar |= pode("editar")?;
             }
+            Some("leads") => {
+                quem.funil.ler |= pode("ler")?;
+                quem.funil.incluir |= pode("incluir")?;
+                quem.funil.editar |= pode("editar")?;
+                quem.funil.excluir |= pode("excluir")?;
+            }
             Some("monitor_hostinger") => quem.monitor.hostinger |= pode("ler")?,
             _ => {}
         }
+    }
+    quem.funil.so_os_meus = !quem.le("dashboard");
+    // Sem poder ler as tarefas não há o que fazer nelas, nem na Agenda daqui, que as mostra.
+    if !quem.ler {
+        (quem.incluir, quem.editar, quem.excluir, quem.triar) = (false, false, false, false);
+        quem.agenda = NaAgenda::default();
     }
     Ok(())
 }

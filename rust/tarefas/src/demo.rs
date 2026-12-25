@@ -10,7 +10,7 @@ use crate::ao_vivo::Publicador;
 use crate::banco::Achado;
 use crate::detalhe::{Comentario, Detalhe, Evento, Item};
 use crate::dominio::*;
-use crate::sessao::{NaAgenda, NaManutencao, NoMonitor, Quem};
+use crate::sessao::{NaAgenda, NaManutencao, NoFunil, NoMonitor, Quem};
 
 /// Quem está olhando a tela na demonstração.
 pub const EU: Id = 1;
@@ -29,6 +29,7 @@ pub fn quem() -> Quem {
         agenda: NaAgenda { ler: true, incluir: true, editar: true },
         monitor: NoMonitor { ler: true, exportar: true, hostinger: true },
         manutencao: NaManutencao { ler: true, editar: true },
+        funil: NoFunil { ler: true, incluir: true, editar: true, excluir: true, so_os_meus: false },
         ..Quem::default()
     }
 }
