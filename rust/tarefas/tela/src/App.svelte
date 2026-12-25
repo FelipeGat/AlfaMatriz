@@ -21,6 +21,9 @@
     import JanelaDoCompromisso from './JanelaDoCompromisso.svelte';
     import Menu from './Menu.svelte';
     import { moldura } from './moldura.svelte';
+    import { monitor } from './monitor/estado.svelte';
+    import Ir from './monitor/Ir.svelte';
+    import Monitor from './monitor/Monitor.svelte';
     import { movimento } from './movimento.svelte';
     import OQueEspera from './OQueEspera.svelte';
     import PainelDoSino from './PainelDoSino.svelte';
@@ -36,9 +39,11 @@
 
     // O que o endereço pede para abrir vale uma vez: o F5 seguinte não abre de novo.
     const pedido = new URLSearchParams(location.search);
-    // Quem não vê a Agenda e abre o endereço dela cai no quadro.
+    // Quem não vê a Agenda ou o Monitor e abre o endereço deles cai no quadro.
     let naAgenda = $derived(ui.tela === 'agenda' && quadro.eu.agenda.ler);
-    let cheia = $derived(ui.telaCheia && ui.aba !== 'historico' && !naAgenda);
+    let noMonitor = $derived(ui.tela === 'monitor' && quadro.eu.monitor.ler);
+    let noQuadro = $derived(!naAgenda && !noMonitor);
+    let cheia = $derived(ui.telaCheia && ui.aba !== 'historico' && noQuadro);
     let campoDeBusca = $state<HTMLInputElement>();
     let simulado = $state('');
     let simulando = $state(false);
@@ -48,6 +53,7 @@
     onMount(() => {
         quadro.aoTocarOSino = (sino) => moldura.receber(sino);
         quadro.aoMudarAAgenda = (marca) => agenda.receber(marca);
+        quadro.aoAlertar = () => monitor.receber();
         quadro.abrir().then(chegar);
         const relogio = setInterval(() => quadro.tique(), 20_000);
         return () => clearInterval(relogio);
@@ -57,7 +63,7 @@
         if (quadro.estado !== 'pronto') return;
         const tarefa = Number(pedido.get('tarefa'));
         const compromisso = Number(pedido.get('de_compromisso'));
-        if (ui.tela === 'agenda' && !naAgenda) ui.irPara('tarefas');
+        if (ui.tela !== 'tarefas' && noQuadro) ui.irPara('tarefas');
         if (tarefa) ui.abrir(tarefa);
         if (compromisso && quadro.eu.incluir) {
             await agenda.virarTarefa(compromisso);
@@ -69,7 +75,7 @@
     }
 
     $effect(() => { if (ui.tela === 'tarefas') filtros.guardarNoEndereco(); });
-    $effect(() => { document.title = naAgenda ? 'Agenda' : 'Tarefas'; });
+    $effect(() => { document.title = naAgenda ? 'Agenda' : noMonitor ? (monitor.titulo === 'Monitor' ? 'Monitor' : `${monitor.titulo} · Monitor`) : 'Tarefas'; });
     $effect(() => {
         void filtros.busca;
         void filtros.paraOHistorico;
@@ -107,7 +113,7 @@
         if (alvo.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
         // Enter num botão é o clique dele.
         if (e.key === 'Enter' && alvo.closest('button, a, [role=button]')) return;
-        if (naAgenda) return;
+        if (!noQuadro) return;
         if (e.key === '/') {
             e.preventDefault();
             tick().then(() => campoDeBusca?.select());
@@ -156,7 +162,8 @@
 {/snippet}
 
 <!-- O ponteiro só volta a se mexer depois que o arrasto acaba: é a rede para quando o card some no meio. -->
-<svelte:window onkeydown={aoTeclar} onpopstate={() => { ui.voltar(); if (ui.tela === 'agenda') agenda.lerEndereco(); }} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }} />
+<svelte:window onkeydown={aoTeclar} onpopstate={() => { ui.voltar(); if (ui.tela === 'agenda') agenda.lerEndereco(); else if (ui.tela === 'monitor') monitor.lerEndereco(); }} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }}
+    onbeforeprint={() => document.documentElement.classList.add('theme-light')} onafterprint={() => document.documentElement.classList.toggle('theme-light', ui.claro)} />
 
 <div class="flex">
 {#if !quadro.demo}<Menu />{/if}
@@ -166,8 +173,13 @@
             <button type="button" onclick={() => moldura.trocarMenu()} aria-controls="menu-principal" aria-label="Recolher ou expandir o menu" title={moldura.aberto ? 'Recolher o menu' : 'Expandir o menu'}
                     class="{botao} max-md:hidden w-[34px] border-btn-line text-ink-mute"><span class="h-4 w-4"><IconeDoSistema nome="panel-left" peso={1.5} /></span></button>
         {/if}
-        <h1 class="font-display text-[20px] font-semibold">{naAgenda ? 'Agenda' : 'Tarefas'}</h1>
-        {#if quadro.estado === 'pronto' && !naAgenda}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{contexto}</p>{/if}
+        {#if noMonitor && monitor.migalhas.length}
+            <nav aria-label="Caminho" class="shrink-0 flex items-center gap-1.5 text-[13px] text-ink-mute max-sm:hidden">
+                {#each monitor.migalhas as [nome, para] (nome)}<Ir {para} classe="hover:text-brand-text">{nome}</Ir><span aria-hidden="true" class="h-3 w-3"><Icone nome="proxima" /></span>{/each}
+            </nav>
+        {/if}
+        <h1 class="font-display text-[20px] font-semibold {noMonitor ? 'min-w-0 truncate' : ''}" title={noMonitor ? monitor.titulo : undefined}>{naAgenda ? 'Agenda' : noMonitor ? monitor.titulo : 'Tarefas'}</h1>
+        {#if quadro.estado === 'pronto' && !naAgenda}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{noMonitor ? monitor.contexto : contexto}</p>{/if}
         <div class="ml-auto flex items-center gap-2">
             {#if quadro.estado === 'pronto' && !quadro.eu.exibicao}
                 <button type="button" onclick={() => (ui.espera = 'lista')} data-espera-botao aria-label="O que espera você: {espera}" class="{botao} px-3 gap-1.5 text-[12.5px] whitespace-nowrap {espera ? 'font-semibold !text-warn' : 'text-ink-mute'}"
@@ -179,6 +191,10 @@
                     class="{botao} w-[34px] max-md:w-11 border-btn-line text-ink-mute"><span class="h-4 w-4"><Icone nome={ui.claro ? 'lua' : 'sol'} /></span></button>{/if}
             {#if naAgenda}
                 {#if quadro.eu.agenda.incluir}<button type="button" onclick={() => agenda.novo()} class="{primario} h-[34px] max-md:h-11">+ Novo compromisso</button>{/if}
+            {:else if noMonitor}
+                <span class="tabular text-[12px] text-ink-mute whitespace-nowrap max-lg:hidden">{monitor.hora}</span>
+                <button type="button" onclick={() => monitor.carregar()} disabled={monitor.carregando} aria-label="Atualizar" title={monitor.hora}
+                        class="{botao} px-3 gap-1.5 border-btn-line text-[12.5px] font-semibold text-ink-dim disabled:opacity-60"><span class="h-3.5 w-3.5 {monitor.carregando ? 'animate-spin motion-reduce:animate-none' : ''}"><IconeDoSistema nome="repeat" /></span><span class="max-md:hidden">Atualizar</span></button>
             {:else if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[34px] max-md:h-11">+ Nova tarefa</button>{/if}
         </div>
     </header>
@@ -200,6 +216,8 @@
         <p role="status" class="flex-1 flex items-center justify-center text-[13px] text-ink-mute">Carregando o quadro…</p>
     {:else if naAgenda}
         <Agenda />
+    {:else if noMonitor}
+        <Monitor />
     {:else}
         <nav aria-label="Tarefas" class="shrink-0 flex gap-1 border-b border-line">
             {#each ABAS as [aba, nome, icone] (aba)}

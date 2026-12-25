@@ -21,7 +21,7 @@ pub struct Item {
     pub rotulo: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caminho: Option<&'static str>,
-    /// Qual das telas daqui: "tarefas" ou "agenda".
+    /// Qual das telas daqui: "tarefas", "agenda" ou "monitor".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tela: Option<&'static str>,
     pub icone: &'static str,
@@ -40,6 +40,7 @@ const fn daqui(rotulo: &'static str, tela: &'static str, icone: &'static str) ->
 
 const TAREFAS: Item = daqui("Tarefas", "tarefas", "view-grid");
 const AGENDA: Item = daqui("Agenda", "agenda", "calendar");
+const MONITOR: Item = daqui("Monitor", "monitor", "signal");
 const DOCUMENTOS: Item =
     Item { rotulo: "Documentos", caminho: Some("/comercial/documentos"), tela: None, icone: "document", recurso: None };
 
@@ -92,7 +93,7 @@ const GRUPOS: [(&str, &[Item]); 6] = [
             TAREFAS,
             AGENDA,
             item("Manutenção e atualizações", "/manutencao", "manutencao", "wrench"),
-            item("Monitor", "/monitor", "monitor", "signal"),
+            MONITOR,
         ],
     ),
     (

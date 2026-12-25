@@ -25,7 +25,7 @@ for (const [, t] of estrutura.matchAll(/CREATE TABLE `(\w+)`/g)) await sql(`DROP
 await sql(estrutura);
 await sql(`INSERT INTO users (id,name,email,password,primeiro_acesso) VALUES (1,'Ana Lima','ana@x','x',0),(2,'Bia Souza','bia@x','x',0),(3,'Caio Reis','caio@x','x',0),(4,'Painel','p@x','x',0);
     INSERT INTO perfis (id,nome,slug,nao_expira_por_ociosidade) VALUES (1,'Admin','admin',0),(2,'Membro','membro',0),(3,'Exibição','exibicao',1);
-    INSERT INTO permissoes (id,recurso,descricao) VALUES (1,'tarefas','x'),(2,'tarefas_triagem','x'),(3,'agenda','x'),(4,'secretario','x'),(5,'central_ia','x'),(6,'dashboard','x'),(7,'revendas','x'),(8,'financeiro','x'),(9,'cobrancas','x'),(10,'manutencao','x'),(11,'usuarios','x'),(12,'relatorios','x'),(13,'leads','x'),(14,'monitor','x');
+    INSERT INTO permissoes (id,recurso,descricao) VALUES (1,'tarefas','x'),(2,'tarefas_triagem','x'),(3,'agenda','x'),(4,'secretario','x'),(5,'central_ia','x'),(6,'dashboard','x'),(7,'revendas','x'),(8,'financeiro','x'),(9,'cobrancas','x'),(10,'manutencao','x'),(11,'usuarios','x'),(12,'relatorios','x'),(13,'leads','x'),(14,'monitor','x'),(15,'monitor_hostinger','x');
     INSERT INTO perfil_user (user_id,perfil_id) VALUES (1,1),(2,2),(3,2),(4,3);
     INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,1,1,1,1,1),(1,2,1,1,1,1),(1,3,1,1,1,1),(2,1,1,1,1,0),(2,3,1,1,1,0),(3,1,1,0,0,0);
     INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) SELECT 1,id,1 FROM permissoes WHERE id>3;
@@ -68,11 +68,22 @@ const matriz = createServer((p, r) => {
     ida.on('error', () => r.destroy());
     p.pipe(ida);
 }).listen(8190 + parte);
+// O AlfaMonitor de mentira: as respostas gravadas do de verdade, as mesmas que o PHP leu para o gabarito.
+const pedidosAoMonitor = [];
+const alfamonitor = createServer((p, r) => {
+    const u = new URL(p.url, 'http://x');
+    const c = u.pathname.replace('/api/v1/', '');
+    pedidosAoMonitor.push(c);
+    if (p.headers.authorization !== 'Bearer segredo') return r.writeHead(401).end('{}');
+    if (c === 'relatorio/exportar') return r.setHeader('content-type', 'text/csv').end('sistema;no ar\nGym;99,9\n');
+    const nome = { acesso: 'acesso-AlfaGym', incidentes: `incidentes-${u.searchParams.get('estado')}`, relatorio: 'relatorio-7d' }[c] ?? c.replace('clientes/', 'cliente-').replace('servidores/', 'servidor-').replaceAll(':', '-');
+    try { r.end(readFileSync(new URL(`../../alfamonitor/${nome}.json`, import.meta.url))); } catch { r.writeHead(404).end('{}'); }
+}).listen(8230 + parte);
 const DENTRO = `http://localhost:${8190 + parte}/quadro/`;
 const URL_ = `http://127.0.0.1:${8150 + parte}/`;
 const servidor = spawn(programa, {
     stdio: 'inherit',
-    env: { ...process.env, QUADRO_PORTA: String(8150 + parte), DB_DATABASE: BANCO, APP_KEY: `base64:${chave.toString('base64')}`, APP_NAME: 'AlfaMatriz', APP_URL: `http://127.0.0.1:${8190 + parte}`, SESSION_LIFETIME: '40', FILESYSTEM_PUBLIC_ROOT: `${prints}/anexos-${parte}` },
+    env: { ...process.env, QUADRO_PORTA: String(8150 + parte), DB_DATABASE: BANCO, APP_KEY: `base64:${chave.toString('base64')}`, APP_NAME: 'AlfaMatriz', APP_URL: `http://127.0.0.1:${8190 + parte}`, SESSION_LIFETIME: '40', FILESYSTEM_PUBLIC_ROOT: `${prints}/anexos-${parte}`, ALFAMONITOR_URL: 'https://monitor.exemplo', ALFAMONITOR_API_URL: `http://127.0.0.1:${8230 + parte}`, ALFAMONITOR_API_TOKEN: 'segredo' },
 });
 for (let i = 0; ; i++) {
     if (await fetch(`${URL_}saude`).then((r) => r.ok, () => false)) break;
@@ -1153,6 +1164,74 @@ const testes = {
         await sql('DELETE FROM compromissos WHERE id=?', [insertId]);
         await p.locator(`[data-compromisso="${insertId}"]`).waitFor({ state: 'detached' });
     },
+    async 'monitor: cada tela diz o mesmo que a do PHP'() {
+        const { telas } = JSON.parse(readFileSync(new URL('monitor-do-php.json', import.meta.url), 'utf8'));
+        const p = await como(1);
+        const semHa = (t) => t.replace(/há\d+\p{L}+/gu, 'há');
+        for (const [onde, php] of Object.entries(telas)) {
+            await p.goto(`${URL_}monitor${onde}`);
+            const corpo = p.locator('[data-corpo-do-monitor]');
+            await corpo.locator('[data-numeros], [data-tabela]').first().waitFor();
+            for (const b of await p.getByRole('button', { name: /^Mostrar \d+/ }).all()) await p.getByRole('button', { name: /^Mostrar \d+/ }).first().click();
+            // Quem rola é o corpo: nem a página nem a fila de abas podem ganhar uma barra a mais.
+            igual(await p.evaluate(() => {
+                const [d, abas] = [document.documentElement, document.querySelector('nav[aria-label="Monitor"]')];
+                return [d.scrollHeight > d.clientHeight, getComputedStyle(abas).overflowY];
+            }), [false, 'hidden'], `${onde || 'geral'}: barras de rolagem`);
+            const { tabelas, texto } = await corpo.evaluate((c) => {
+                const junto = (t) => t.replace(/[\s·]+/gu, '');
+                const tabelas = [...c.querySelectorAll('table')].map((t) => [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.cells].map((td) => junto(td.textContent))).filter((l) => l.length > 1)).filter((t) => t.length);
+                return { tabelas, texto: [...c.querySelectorAll('h2,p,td,strong,span,dd,dt,li')].map((e) => e.textContent).join(' ') };
+            });
+            // A Geral ganhou uma tabela no lugar dos três cartões de acesso.
+            if (!onde) tabelas.pop();
+            igual(tabelas.length, php.tabelas.length, `${onde || 'geral'}: tabelas`);
+            php.tabelas.forEach((t, i) => {
+                igual(tabelas[i].length, t.length, `${onde || 'geral'}: linhas da tabela ${i + 1}`);
+                t.forEach((l, j) => igual(tabelas[i][j].map(semHa), l.map(semHa), `${onde || 'geral'}: tabela ${i + 1}, linha ${j + 1}`));
+            });
+            igual(php.numeros.filter((n) => !texto.includes(n)), [], `${onde || 'geral'}: números do PHP que faltam na tela`);
+        }
+    },
+    async 'monitor: quem não tem a permissão não vê, e a Hostinger tem a dela'() {
+        const bia = await como(2);
+        igual(await bia.getByRole('link', { name: 'Monitor', exact: true }).count(), 0, 'item do menu');
+        igual((await bia.request.get(`${URL_}api/monitor/geral`)).status(), 403, 'api');
+        await bia.goto(`${URL_}monitor?ver=acesso`);
+        await bia.getByRole('navigation', { name: 'Tarefas' }).waitFor();
+        await sql('DELETE FROM perfil_permissao WHERE permissao_id=15');
+        const antes = pedidosAoMonitor.length;
+        const ana = await como(1, { base: DENTRO });
+        await ana.getByRole('link', { name: 'Monitor', exact: true }).first().click();
+        await ana.getByRole('region', { name: 'Atenção' }).waitFor();
+        igual(new URL(ana.url()).pathname, '/quadro/monitor', 'endereço');
+        igual(await ana.getByRole('region', { name: 'Hostinger' }).count(), 0, 'Hostinger');
+        igual(pedidosAoMonitor.slice(antes).filter((c) => c === 'hostinger'), [], 'nem consulta');
+        await ana.screenshot({ path: `${prints}/40-monitor-com-menu.png` });
+        await sql('INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (1,15,1)');
+        // Sem a permissão de exportar, o botão não aparece; com ela, a planilha desce.
+        await ana.goto(`${DENTRO}monitor?ver=relatorios&janela=7d`);
+        await ana.getByRole('button', { name: 'Imprimir' }).waitFor();
+        igual(await ana.getByRole('link', { name: 'Exportar CSV' }).count(), 0, 'exportar');
+        await sql('UPDATE perfil_permissao SET imprimir=1 WHERE perfil_id=1 AND permissao_id=14');
+        await ana.reload();
+        const [baixou] = await Promise.all([ana.waitForEvent('download'), ana.getByRole('link', { name: 'Exportar CSV' }).click()]);
+        certo(/^alfamonitor-relatorio-7d-\d{4}-\d\d-\d\d\.csv$/.test(baixou.suggestedFilename()), baixou.suggestedFilename());
+        certo(readFileSync(await baixou.path(), 'utf8').startsWith('sistema;no ar'), 'conteúdo da planilha');
+        const papel = await ana.pdf({ preferCSSPageSize: true }).catch((e) => e.message);
+        certo(papel.length > 20_000, `impressão: ${papel}`);
+        writeFileSync(`${prints}/41-monitor-impresso.pdf`, papel);
+        igual(await ana.evaluate(() => document.documentElement.classList.contains('theme-light')), false, 'o tema volta depois de imprimir');
+    },
+    async 'monitor: o alerta que chega aparece sozinho'() {
+        const p = await como(1);
+        await p.goto(`${URL_}monitor?ver=incidentes&origem=alertas`);
+        await p.getByText('O AlfaMonitor ainda não mandou nenhum alerta.').waitFor();
+        const { insertId } = await sql(`INSERT INTO monitor_alertas (kind,entity,title,severity,aberto,caiu_em,created_at) VALUES ('metric','vps:9','Disco cheio','critical',1,${AGORA},${AGORA})`);
+        await sql(`INSERT INTO monitor_eventos (monitor_alerta_id,event_id,severity,title,ocorreu_em,created_at) VALUES (?,1,'critical','x',${AGORA},${AGORA})`, [insertId]);
+        await p.getByRole('region', { name: 'Fora agora' }).getByText('Disco cheio').waitFor();
+        await p.screenshot({ path: `${prints}/42-monitor-alerta-ao-vivo.png` });
+    },
 };
 
 const so = process.env.SO;
@@ -1175,4 +1254,5 @@ for (const [i, [nome, teste]] of Object.entries(testes).entries()) {
 await navegador.close();
 servidor.kill('SIGKILL');
 matriz.close();
+alfamonitor.close();
 await db.end();

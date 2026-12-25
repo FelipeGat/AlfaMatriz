@@ -22,7 +22,7 @@ export function guardar(chave: string, valor: string) {
     try { localStorage.setItem(chave, valor); } catch { /* nada a fazer */ }
 }
 
-const telaDoEndereco = (): Tela => (/\/agenda\/?$/.test(location.pathname) ? 'agenda' : 'tarefas');
+const telaDoEndereco = (): Tela => (/\/(agenda|monitor)\/?$/.exec(location.pathname)?.[1] as Tela | undefined) ?? 'tarefas';
 
 /** O que está aberto na tela. */
 class Ui {
@@ -61,7 +61,7 @@ class Ui {
         this.parte = parte;
     }
     /** Troca de tela sem recarregar; o "voltar" do navegador volta. */
-    irPara(tela: Tela, endereco = tela === 'agenda' ? 'agenda' : './') {
+    irPara(tela: Tela, endereco = tela === 'tarefas' ? './' : tela) {
         this.menu = null;
         this.tela = tela;
         history.pushState(null, '', endereco);

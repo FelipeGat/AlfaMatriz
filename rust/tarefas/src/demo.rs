@@ -10,7 +10,7 @@ use crate::ao_vivo::Publicador;
 use crate::banco::Achado;
 use crate::detalhe::{Comentario, Detalhe, Evento, Item};
 use crate::dominio::*;
-use crate::sessao::{NaAgenda, Quem};
+use crate::sessao::{NaAgenda, NoMonitor, Quem};
 
 /// Quem está olhando a tela na demonstração.
 pub const EU: Id = 1;
@@ -27,6 +27,7 @@ pub fn quem() -> Quem {
         triar: true,
         admin: true,
         agenda: NaAgenda { ler: true, incluir: true, editar: true },
+        monitor: NoMonitor { ler: true, exportar: true, hostinger: true },
         ..Quem::default()
     }
 }
@@ -134,7 +135,8 @@ struct Dados {
     compromissos: Vec<Compromisso>,
 }
 
-pub struct Demo(Mutex<Dados>);
+/// O segundo é se mostra o pior caso.
+pub struct Demo(Mutex<Dados>, pub bool);
 
 fn evento(etapa: Etapa, em: Instante, por: Id) -> Evento {
     Evento { etapa: etapa.rotulo().into(), em, por: Some(por), motivo: None, volta: false }
@@ -258,7 +260,7 @@ impl Demo {
             piorar(&mut fichas, agora);
         }
         let compromissos = compromissos(hoje, &fichas, pior_caso);
-        Demo(Mutex::new(Dados { fichas, sorteio: s, hoje: 3, compromissos }))
+        Demo(Mutex::new(Dados { fichas, sorteio: s, hoje: 3, compromissos }), pior_caso)
     }
 
     pub fn quadro(&self, agora: Instante) -> Quadro {

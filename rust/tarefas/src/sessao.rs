@@ -35,6 +35,14 @@ pub struct NaAgenda {
     pub editar: bool,
 }
 
+/// O que a pessoa pode no Monitor. As assinaturas da Hostinger têm porta própria.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct NoMonitor {
+    pub ler: bool,
+    pub exportar: bool,
+    pub hostinger: bool,
+}
+
 /// A pessoa ligada e o que ela pode, como `User::canPermissao`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Quem {
@@ -51,6 +59,7 @@ pub struct Quem {
     /// Conta de painel na parede: não sai por ficar parada.
     pub exibicao: bool,
     pub agenda: NaAgenda,
+    pub monitor: NoMonitor,
     /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
     #[serde(skip)]
     pub leituras: BTreeSet<String>,
@@ -224,7 +233,7 @@ impl Chaveiro {
 
 async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
     for l in sqlx::query(
-        "SELECT pf.slug, pf.nao_expira_por_ociosidade AS exibicao, p.recurso, pp.ler, pp.incluir, pp.editar, pp.excluir
+        "SELECT pf.slug, pf.nao_expira_por_ociosidade AS exibicao, p.recurso, pp.ler, pp.incluir, pp.editar, pp.excluir, pp.imprimir
            FROM perfil_user pu JOIN perfis pf ON pf.id = pu.perfil_id
            LEFT JOIN perfil_permissao pp ON pp.perfil_id = pf.id
            LEFT JOIN permissoes p ON p.id = pp.permissao_id
@@ -258,6 +267,11 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
                 quem.agenda.incluir |= pode("incluir")?;
                 quem.agenda.editar |= pode("editar")?;
             }
+            Some("monitor") => {
+                quem.monitor.ler |= pode("ler")?;
+                quem.monitor.exportar |= pode("imprimir")?;
+            }
+            Some("monitor_hostinger") => quem.monitor.hostinger |= pode("ler")?,
             _ => {}
         }
     }

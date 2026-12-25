@@ -262,3 +262,50 @@ async fn a_agenda_marca_remarca_e_desmarca() {
     a.valer().await.unwrap();
     assert!(matches!(acao(&bia).await.remarcar_prazo(1, prazo("2027-02-03"), None).await, Err(Erro::Regra(_))));
 }
+
+#[tokio::test]
+async fn os_alertas_que_o_alfamonitor_mandou() {
+    let Some(banco) = preparar("alertas").await else {
+        eprintln!("PULADO: sem MySQL");
+        return;
+    };
+    let api = tarefas::monitor::Api::do_ambiente(|n| (n == "ALFAMONITOR_URL").then(|| "https://monitor.exemplo/".into())).unwrap();
+    let ler = async |r: tarefas::monitor::Recorte, hostinger| banco.alertas_do_monitor(&r, hostinger, &api).await.unwrap();
+    let vazio = ler(Default::default(), true).await;
+    assert!(vazio.ultimo_recebido.is_none() && !vazio.ligado && vazio.total == 0);
+
+    let mut c = banco.pool().acquire().await.unwrap();
+    c.execute("SET FOREIGN_KEY_CHECKS=0, time_zone='-03:00'").await.unwrap();
+    c.execute(sqlx::raw_sql(
+        "UPDATE sistemas SET monitor_token_hash='x' WHERE id=7;
+         INSERT INTO monitor_alertas (id,kind,entity,title,severity,body,link,aberto,caiu_em,ultimo_aviso_em,created_at,updated_at) VALUES
+           (1,'device','gym:1','Catraca','critical','Parou de responder','/devices',1,NOW()-INTERVAL 2 DAY,NOW(),NOW(),NOW()),
+           (2,'monitor','alfagym','AlfaGym','warning',NULL,NULL,0,NULL,NOW(),NOW(),NOW()),
+           (3,'hostinger','venc:1','VPS','critical','Vence em 3 dias',NULL,1,NOW(),NOW(),NOW(),NOW());
+         INSERT INTO monitor_eventos (id,event_id,monitor_alerta_id,resolved,derived,aplicado,severity,title,body,incident_id,ocorreu_em,created_at,updated_at) VALUES
+           (1,1,1,0,0,1,'critical','x','Caiu',NULL,NOW()-INTERVAL 2 DAY,NOW(),NOW()),
+           (2,2,1,0,1,1,'critical','x','Continua',NULL,NOW()-INTERVAL 1 DAY,NOW(),NOW()),
+           (3,3,2,0,0,1,'warning','x','Lento',NULL,NOW()-INTERVAL 5 HOUR,NOW(),NOW()),
+           (4,4,2,1,0,1,'warning','x','Voltou',3,NOW()-INTERVAL 2 HOUR,NOW(),NOW()),
+           (5,5,2,0,0,0,'warning','x','Atrasado',NULL,NOW()-INTERVAL 40 DAY,NOW(),NOW()),
+           (6,6,3,0,0,1,'critical','x','Vence',NULL,NOW(),NOW(),NOW());",
+    ))
+    .await
+    .unwrap();
+
+    let a = ler(Default::default(), true).await;
+    assert!(a.ligado && a.ultimo_recebido.is_some());
+    assert_eq!((a.fora, a.criticos, a.quedas_7d, a.voltas_24h, a.total), (2, 2, 3, 1, 4), "{a:?}");
+    let catraca = a.abertos.iter().find(|x| x.id == 1).unwrap();
+    assert_eq!(catraca.o_que.link.as_deref(), Some("https://monitor.exemplo/devices"));
+    let volta = a.eventos.iter().find(|e| e.voltou).unwrap();
+    assert_eq!(volta.em.unwrap() - volta.caiu_em.unwrap(), 3 * 3600);
+
+    let sem = ler(Default::default(), false).await;
+    assert_eq!((sem.fora, sem.criticos, sem.quedas_7d, sem.total), (1, 1, 2, 3), "vencimento da Hostinger tem permissão própria");
+    let so_dele = ler(tarefas::monitor::Recorte { kind: "monitor".into(), periodo: "90".into(), ..Default::default() }, true).await;
+    assert_eq!((so_dele.abertos.len(), so_dele.total, so_dele.fora), (0, 3, 2), "os números de cima são do todo");
+    assert!(so_dele.eventos.iter().any(|e| e.fora_de_ordem));
+    let com_lembrete = ler(tarefas::monitor::Recorte { lembretes: "1".into(), ..Default::default() }, true).await;
+    assert_eq!(com_lembrete.total, 5);
+}

@@ -11,6 +11,8 @@ pub mod demo;
 pub mod detalhe;
 pub mod dominio;
 pub mod moldura;
+pub mod monitor;
+pub mod monitor_demo;
 pub mod registro;
 pub mod regras;
 pub mod servidor;

@@ -30,6 +30,7 @@ export interface Eu {
     exibicao: boolean;
     /** O que pode na Agenda, que tem permissão própria. */
     agenda: { ler: boolean; incluir: boolean; editar: boolean };
+    monitor: { ler: boolean; exportar: boolean; hostinger: boolean };
 }
 
 export interface Tarefa {
@@ -87,7 +88,7 @@ export interface Completo {
     hoje: number;
 }
 /** As telas que moram aqui; as outras ainda são páginas do AlfaMatriz. */
-export type Tela = 'tarefas' | 'agenda';
+export type Tela = 'tarefas' | 'agenda' | 'monitor';
 export interface ItemDoMenu { rotulo: string; caminho?: string; tela?: Tela; icone: string }
 export interface Menu {
     grupos: { nome: string; itens: ItemDoMenu[] }[];

@@ -35,6 +35,8 @@ use crate::demo::Demo;
 use crate::dominio::*;
 use crate::registro::{self, PESSOA};
 use crate::moldura::{self, Menu};
+use crate::monitor::{self, Api, Janela, Rota};
+use crate::monitor_demo;
 use crate::regras;
 use crate::sessao::{Chaveiro, Quem, Sessao, iguais};
 
@@ -46,7 +48,7 @@ struct Tela;
 #[derive(Clone)]
 pub enum Fonte {
     Demo(Arc<Demo>),
-    Banco { banco: Banco, chaveiro: Arc<Chaveiro>, casa: Arc<Casa> },
+    Banco { banco: Banco, chaveiro: Arc<Chaveiro>, casa: Arc<Casa>, monitor: Arc<Api> },
 }
 
 #[derive(Clone)]
@@ -277,6 +279,16 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/agenda/compromissos", post(marcar))
         .route("/api/agenda/compromissos/{id}", put(remarcar).delete(desmarcar))
         .route("/api/agenda/tarefas/{id}/prazo", post(remarcar_prazo))
+        .route("/api/monitor/porta", get(porta_do_monitor))
+        .route("/api/monitor/geral", get(monitor_geral))
+        .route("/api/monitor/acesso", get(monitor_acesso))
+        .route("/api/monitor/servidores/{slug}", get(monitor_servidor))
+        .route("/api/monitor/clientes", get(monitor_clientes))
+        .route("/api/monitor/clientes/{id}", get(monitor_cliente))
+        .route("/api/monitor/incidentes", get(monitor_incidentes))
+        .route("/api/monitor/alertas", get(monitor_alertas))
+        .route("/api/monitor/relatorio", get(monitor_relatorio))
+        .route("/api/monitor/relatorio/exportar", get(monitor_exportar))
         .route("/marcas/{slug}", get(marca));
     if matches!(estado.fonte, Fonte::Demo(_)) {
         rotas = rotas.route("/demo/simular", post(simular));
@@ -424,6 +436,7 @@ async fn transmitir(
     if !mandar_agenda(&e, &sessao, &tx).await {
         return;
     }
+    let mut alertas = e.publicador.assinar_monitor();
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -450,6 +463,14 @@ async fn transmitir(
             _ = agendas.changed() => {
                 let marca = agendas.borrow_and_update().clone();
                 if sessao.quem.agenda.ler && tx.send(Ok(Event::default().event("agenda").data(marca))).await.is_err() {
+                    return;
+                }
+            }
+            // Só o sinal: quem está no Monitor busca o retrato novo. O número vai junto porque
+            // o navegador joga fora evento sem conteúdo.
+            _ = alertas.changed() => {
+                let ultimo = alertas.borrow_and_update().unwrap_or_default().to_string();
+                if sessao.quem.monitor.ler && tx.send(Ok(Event::default().event("monitor").data(ultimo))).await.is_err() {
                     return;
                 }
             }
@@ -1056,6 +1077,139 @@ async fn remarcar_prazo(w: Escrita, Path(id): Path<Id>, Json(p): Json<NovoPrazo>
     let prazo = a.remarcar_prazo(id, p.prazo, p.de).await?;
     w.valer(a).await?;
     Ok(aviso(format!("Prazo remarcado para {}.", prazo.format("%d/%m"))))
+}
+
+// ---- o Monitor ------------------------------------------------------------------------------
+
+fn ve_o_monitor(l: &Ligado) -> Result<(), Falha> {
+    if l.quem().monitor.ler { Ok(()) } else { Err(sem_permissao()) }
+}
+
+async fn porta_do_monitor(l: Ligado) -> Resposta<StatusCode> {
+    ve_o_monitor(&l)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn retrato(e: &Estado, l: &Ligado, rota: Rota, sumiu: &'static str) -> Resposta<monitor::Retrato> {
+    ve_o_monitor(l)?;
+    // O que a pessoa escreve no endereço vai no pedido ao AlfaMonitor: só letra, número e o que os nomes dele usam.
+    if let Rota::Servidor(id) | Rota::Cliente(id) = &rota
+        && !id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
+    {
+        return Err(Erro::NaoAchou(sumiu).into());
+    }
+    let achado = match &e.fonte {
+        Fonte::Demo(demo) => monitor_demo::dados(&rota, Utc::now().timestamp(), demo.1).map(|d| monitor::da_demo(&rota, &d)),
+        Fonte::Banco { banco, monitor, .. } => monitor.buscar(&rota, banco.ultimo_alerta().await?).await,
+    };
+    achado.ok_or_else(|| Erro::NaoAchou(sumiu).into())
+}
+
+/// As que o AlfaMonitor sempre conhece.
+const SEMPRE_HA: &str = "O AlfaMonitor não conhece esta consulta.";
+
+async fn monitor_geral(State(e): State<Estado>, l: Ligado) -> Resposta {
+    ve_o_monitor(&l)?;
+    // Sem a permissão da Hostinger, a consulta nem sai.
+    let hostinger = async {
+        if !l.quem().monitor.hostinger {
+            return Ok(None);
+        }
+        retrato(&e, &l, Rota::Hostinger, SEMPRE_HA).await.map(Some)
+    };
+    let (visao, hostinger) = tokio::try_join!(retrato(&e, &l, Rota::Geral, SEMPRE_HA), hostinger)?;
+    Ok(Json(json!({ "visao": visao, "hostinger": hostinger })))
+}
+
+#[derive(Deserialize)]
+struct DaFonte {
+    #[serde(default)]
+    fonte: String,
+}
+
+async fn monitor_acesso(State(e): State<Estado>, l: Ligado, Query(q): Query<DaFonte>) -> Resposta<Json<monitor::Retrato>> {
+    let fonte = monitor::FONTES.into_iter().find(|f| *f == q.fonte).unwrap_or(monitor::FONTES[0]);
+    retrato(&e, &l, Rota::Acesso(fonte), SEMPRE_HA).await.map(Json)
+}
+
+async fn monitor_servidor(State(e): State<Estado>, l: Ligado, Path(slug): Path<String>) -> Resposta<Json<monitor::Retrato>> {
+    retrato(&e, &l, Rota::Servidor(slug), "O AlfaMonitor não conhece este servidor.").await.map(Json)
+}
+
+async fn monitor_clientes(State(e): State<Estado>, l: Ligado) -> Resposta<Json<monitor::Retrato>> {
+    retrato(&e, &l, Rota::Clientes, SEMPRE_HA).await.map(Json)
+}
+
+async fn monitor_cliente(State(e): State<Estado>, l: Ligado, Path(id): Path<String>) -> Resposta<Json<monitor::Retrato>> {
+    retrato(&e, &l, Rota::Cliente(id), "O AlfaMonitor não conhece este cliente.").await.map(Json)
+}
+
+#[derive(Deserialize)]
+struct QuaisIncidentes {
+    #[serde(default)]
+    estado: String,
+    #[serde(default)]
+    dias: String,
+    #[serde(default)]
+    sev: String,
+}
+
+async fn monitor_incidentes(
+    State(e): State<Estado>,
+    l: Ligado,
+    Query(q): Query<QuaisIncidentes>,
+) -> Resposta<Json<monitor::Retrato>> {
+    let dias = q.dias.parse().ok().filter(|d| [1, 7, 30].contains(d)).unwrap_or(7);
+    let rota = Rota::Incidentes {
+        dias: (q.estado == "historico").then_some(dias),
+        sev: ["crit", "warn"].into_iter().find(|s| *s == q.sev),
+    };
+    retrato(&e, &l, rota, SEMPRE_HA).await.map(Json)
+}
+
+async fn monitor_alertas(State(e): State<Estado>, l: Ligado, Query(r): Query<monitor::Recorte>) -> Resposta<Json<monitor::Alertas>> {
+    ve_o_monitor(&l)?;
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => monitor_demo::alertas(&r, Utc::now().timestamp(), demo.1),
+        Fonte::Banco { banco, monitor, .. } => banco.alertas_do_monitor(&r, l.quem().monitor.hostinger, monitor).await?,
+    }))
+}
+
+#[derive(Deserialize)]
+struct DaJanela {
+    #[serde(default)]
+    janela: String,
+}
+
+impl DaJanela {
+    fn qual(&self) -> Janela {
+        [Janela::Semana, Janela::Mes].into_iter().find(|j| j.chave() == self.janela).unwrap_or_default()
+    }
+}
+
+async fn monitor_relatorio(State(e): State<Estado>, l: Ligado, Query(q): Query<DaJanela>) -> Resposta<Json<monitor::Retrato>> {
+    retrato(&e, &l, Rota::Relatorio(q.qual()), SEMPRE_HA).await.map(Json)
+}
+
+async fn monitor_exportar(State(e): State<Estado>, l: Ligado, Query(q): Query<DaJanela>) -> Result<Response, Falha> {
+    ve_o_monitor(&l)?;
+    if !l.quem().monitor.exportar {
+        return Err(sem_permissao());
+    }
+    let Fonte::Banco { monitor, .. } = &e.fonte else { return Err(Falha::Demo) };
+    let Some(csv) = monitor.exportar(q.qual()).await else {
+        let frase = "O AlfaMonitor não respondeu; tente exportar de novo em instantes.";
+        return Ok((StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "erro": frase }))).into_response());
+    };
+    let nome = format!("alfamonitor-relatorio-{}-{}.csv", q.qual().chave(), registro::agora().format("%Y-%m-%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/csv; charset=UTF-8".to_owned()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{nome}\"")),
+        ],
+        csv,
+    )
+        .into_response())
 }
 
 async fn simular(State(e): State<Estado>) -> Response {

@@ -1,5 +1,6 @@
 import { agenda } from './compromissos.svelte';
 import { pedir } from './api';
+import { monitor } from './monitor/estado.svelte';
 import { quadro } from './quadro.svelte';
 import { avisar, frase } from './recados.svelte';
 import { conversas } from './salas.svelte';
@@ -92,7 +93,7 @@ class Moldura {
     }
 
     endereco(item: Pick<ItemDoMenu, 'caminho' | 'tela'>) {
-        if (item.tela === 'agenda') return 'agenda';
+        if (item.tela && item.tela !== 'tarefas') return item.tela;
         return item.caminho ? quadro.casa + item.caminho : './';
     }
     /** Item que mora aqui troca na hora; com Ctrl ou ⌘ a pessoa quer outra aba, e o navegador cuida. */
@@ -100,7 +101,11 @@ class Moldura {
         if (!item.tela || e.ctrlKey || e.metaKey || e.shiftKey) return;
         e.preventDefault();
         this.gaveta = false;
-        if (item.tela !== ui.tela) ui.irPara(item.tela, item.tela === 'agenda' ? agenda.endereco : './');
+        // O Monitor sempre abre na Geral, inclusive para quem está num servidor ou num cliente.
+        if (item.tela === 'monitor') monitor.ir({});
+        if (item.tela === ui.tela) return;
+        if (item.tela === 'monitor') ui.tela = 'monitor';
+        else ui.irPara(item.tela, item.tela === 'agenda' ? agenda.endereco : './');
     }
 }
 

@@ -346,6 +346,124 @@ const testes = {
             igual(p.erros, [], 'erros');
         }
     },
+    async 'monitor: as sete telas, os filtros e o voltar do navegador'() {
+        const p = await pagina(NORMAL);
+        const ler = (onde) => fetch(`${NORMAL}api/monitor/${onde}`).then((r) => r.json());
+        const painel = (nome) => p.getByRole('region', { name: nome, exact: true });
+        const linhas = (nome) => p.locator(`[data-tabela="${nome}"] tbody tr`);
+        await p.goto(NORMAL + 'monitor');
+        await painel('Atenção').waitFor();
+        const { visao: { dados: g }, hostinger } = await ler('geral');
+        igual(await linhas('Atenção').count(), g.atencao.length, 'pontos de atenção');
+        igual(await linhas('Disponibilidade dos sistemas').count(), g.disponibilidade.length, 'sistemas');
+        igual(await linhas('Hostinger').count(), hostinger.dados.assinaturas.length + hostinger.dados.dominios.length, 'assinaturas');
+        const dias = await linhas('Hostinger').locator('td:nth-child(4)').allInnerTexts();
+        const numeros = dias.map((t) => Number(/em (\d+)/.exec(t)[1]));
+        igual(numeros, [...numeros].sort((a, b) => a - b), 'o que vence primeiro vem primeiro');
+        await p.foto('30-monitor-geral');
+        await p.locator('[data-corpo-do-monitor]').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+        await p.foto('30-monitor-geral-fim');
+
+        await p.getByRole('link', { name: 'Ver servidor ›' }).first().click();
+        await p.getByRole('heading', { level: 1, name: g.servidores[0].nome }).waitFor();
+        await painel('Última hora').waitFor();
+        certo(p.url().endsWith(`/monitor?servidor=${g.servidores[0].slug}`), 'endereço do servidor');
+        const grafico = await painel('Última hora').locator('svg').boundingBox();
+        await p.mouse.move(grafico.x + grafico.width / 2, grafico.y + 60);
+        await painel('Última hora').getByText(/^\d\d:\d\d$/).first().waitFor();
+        await p.foto('31-monitor-servidor');
+        await p.goBack();
+        await painel('Atenção').waitFor();
+
+        const nav = p.getByRole('navigation', { name: 'Monitor' });
+        await nav.getByRole('link', { name: 'Acesso' }).click();
+        await p.getByRole('group', { name: 'Sistema' }).getByRole('button', { name: 'AlfaGym' }).click();
+        await p.locator('[data-cliente^="AlfaGym:"]').first().waitFor();
+        const { dados: { fontes: [f] } } = await ler('acesso?fonte=AlfaGym');
+        igual(await p.locator('[data-cliente]').count(), f.clientes.length, 'clientes no AlfaGym');
+        await p.foto('32-monitor-acesso');
+        const mostrar = p.getByRole('button', { name: /^Mostrar \d+/ }).first();
+        const dono = p.locator(`[data-cliente="${await mostrar.evaluate((e) => e.closest('[data-cliente]').dataset.cliente)}"]`);
+        igual(await dono.locator('table').count(), 0, 'parado começa recolhido');
+        await mostrar.click();
+        await dono.locator('table').waitFor();
+        // A atualização não desfaz o que a pessoa abriu.
+        await Promise.all([p.waitForResponse(/api\/monitor\/acesso/), p.getByRole('button', { name: 'Atualizar' }).click()]);
+        igual(await dono.locator('table').count(), 1, 'continua aberto');
+        const aparelho = f.clientes[0].aparelhos[0];
+        await p.getByRole('searchbox').fill(aparelho.ip);
+        await p.waitForFunction((ip) => [...document.querySelectorAll('[data-tabela=aparelhos] tbody tr')].every((t) => t.textContent.includes(ip)), aparelho.ip);
+        igual(await p.locator('[data-tabela=aparelhos] tbody tr').count(), f.clientes.flatMap((c) => c.aparelhos).filter((a) => a.ip.includes(aparelho.ip)).length, 'busca por IP');
+        certo(p.url().includes(`busca=${aparelho.ip}`), 'busca no endereço');
+        await p.getByRole('searchbox').fill('nada disso');
+        await p.getByText('Nenhum aparelho com “nada disso” no AlfaGym.').waitFor();
+        await p.getByRole('searchbox').press('Escape');
+        await p.getByRole('group', { name: 'Situação' }).getByRole('button', { name: 'Offline' }).click();
+        await p.reload();
+        await p.locator('[data-cliente]').first().waitFor();
+        igual(await p.getByRole('group', { name: 'Situação' }).getByRole('button', { name: 'Offline' }).getAttribute('aria-pressed'), 'true', 'filtro depois do F5');
+
+        await nav.getByRole('link', { name: 'Clientes' }).click();
+        await linhas('Clientes').first().waitFor();
+        const situacoes = await linhas('Clientes').locator('td:nth-child(2)').allInnerTexts();
+        const peso = situacoes.map((s) => ['Crítico', 'Atenção', 'Ok'].indexOf(s.trim()));
+        igual(peso, [...peso].sort(), 'o pior vem primeiro');
+        await p.foto('33-monitor-clientes');
+        await linhas('Clientes').first().getByRole('link').click();
+        await painel('Acessos por dia').waitFor();
+        igual(await p.locator('[data-dia]').count(), 30, 'dias no gráfico');
+        await p.foto('34-monitor-cliente');
+        await p.getByRole('navigation', { name: 'Caminho' }).getByRole('link', { name: 'Clientes' }).click();
+        await linhas('Clientes').first().waitFor();
+
+        await nav.getByRole('link', { name: 'Incidentes' }).click();
+        await painel('Em aberto').waitFor();
+        await p.foto('35-monitor-incidentes');
+        await p.getByRole('button', { name: 'Histórico' }).click();
+        await p.getByRole('button', { name: '30 dias' }).click();
+        await painel('Histórico').waitFor();
+        await p.waitForFunction(() => !document.querySelector('[data-corpo-do-monitor][aria-busy=true]'));
+        const { dados: { incidentes } } = await ler('incidentes?estado=historico&dias=30');
+        igual(await linhas('Incidentes').count(), Math.min(50, incidentes.length), 'incidentes da página');
+        await p.getByRole('button', { name: 'Por cliente' }).click();
+        await p.foto('35-monitor-incidentes-por-cliente');
+        await p.getByRole('button', { name: 'Alertas recebidos' }).click();
+        await painel('Fora agora').waitFor();
+        await p.foto('36-monitor-alertas');
+        await p.getByLabel('Tipo').selectOption('metric');
+        await p.waitForFunction(() => location.search.includes('kind=metric') && !document.querySelector('[aria-busy=true]'));
+        certo((await linhas('Histórico').allInnerTexts()).every((t) => /Servidor|Nenhum evento/.test(t)), 'só alertas de servidor');
+
+        await nav.getByRole('link', { name: 'Relatórios' }).click();
+        await painel('Servidores').waitFor();
+        await p.getByRole('button', { name: '7 dias' }).click();
+        await painel('Recomendações').waitFor();
+        await p.foto('37-monitor-relatorio');
+        await p.locator('[data-corpo-do-monitor]').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+        await p.foto('37-monitor-relatorio-fim');
+        igual(p.erros, [], 'erros');
+        // Quem veio de fora com um nome que não existe lê uma frase, e tem como sair.
+        await p.goto(NORMAL + 'monitor?servidor=nenhum');
+        await p.getByText('O AlfaMonitor não conhece este servidor.').waitFor();
+        await p.foto('38-monitor-nao-existe');
+    },
+    async 'monitor no claro, no celular e no pior caso'() {
+        const g = await (await fetch(`${NORMAL}api/monitor/geral`)).json();
+        const cliente = (await (await fetch(`${NORMAL}api/monitor/clientes`)).json()).dados.clientes[0].acesso[0];
+        const telas = { geral: '', servidor: `?servidor=${g.visao.dados.servidores[0].slug}`, acesso: '?ver=acesso&fonte=AlfaGym', clientes: '?ver=clientes', cliente: `?cliente=${cliente.fonte}:${cliente.cliente_id}`,
+            incidentes: '?ver=incidentes&estado=historico&dias=30', alertas: '?ver=incidentes&origem=alertas', relatorio: '?ver=relatorios&janela=7d' };
+        await Promise.all([['claro', NORMAL, { claro: true }], ['celular', NORMAL, { viewport: CELULAR }], ['pior', PIOR, {}], ['pior-celular', PIOR, { viewport: CELULAR, claro: true }], ['meio', PIOR, { viewport: { width: 900, height: 1000 } }]].map(async ([modo, base, opcoes]) => {
+            const p = await pagina(base, opcoes);
+            for (const [nome, onde] of Object.entries(telas)) {
+                await p.goto(`${base}monitor${onde}`);
+                await p.locator('[data-numeros], [data-tabela]').first().waitFor();
+                await p.waitForTimeout(100);
+                await p.screenshot({ path: `${prints}/39-monitor-${modo}-${nome}.png`, fullPage: modo.includes('celular') });
+                await p.semVazar(`${modo} ${nome}`);
+            }
+            igual(p.erros, [], `erros (${modo})`);
+        }));
+    },
 };
 
 const resultados = await Promise.all(Object.entries(testes).map(async ([nome, teste]) => {

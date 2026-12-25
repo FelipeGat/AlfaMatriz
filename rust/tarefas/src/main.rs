@@ -7,6 +7,7 @@ use tarefas::acoes::Casa;
 use tarefas::ao_vivo::{Publicador, vigiar};
 use tarefas::banco::Banco;
 use tarefas::demo::Demo;
+use tarefas::monitor::Api;
 use tarefas::servidor::{Estado, Fonte, rotas};
 use tarefas::sessao::Chaveiro;
 
@@ -40,8 +41,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let banco = Banco::ligar(opcoes).await?.com_pasta(&pasta);
         let publicador = Arc::new(Publicador::novo(banco.quadro().await?));
         tokio::spawn(vigiar(banco.clone(), publicador.clone()));
+        let monitor = Arc::new(Api::do_ambiente(ler)?);
         let casa = Casa { url: chaveiro.url.clone(), pasta };
-        Estado { publicador, fonte: Fonte::Banco { banco, chaveiro: Arc::new(chaveiro), casa: Arc::new(casa) } }
+        Estado { publicador, fonte: Fonte::Banco { banco, chaveiro: Arc::new(chaveiro), casa: Arc::new(casa), monitor } }
     };
 
     let ouvinte = tokio::net::TcpListener::bind((endereco.as_str(), porta)).await?;

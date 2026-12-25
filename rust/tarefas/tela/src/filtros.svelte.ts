@@ -80,7 +80,8 @@ class Filtros {
     #procurado = '';
 
     constructor() {
-        const p = new URLSearchParams(location.search);
+        // A Agenda e o Monitor também têm endereço com filtro, e o deles não é o do quadro.
+        const p = new URLSearchParams(ui.tela === 'tarefas' ? location.search : '');
         this.busca = p.get('busca') ?? '';
         this.sistema = p.get('sistema') ?? '';
         this.responsavel = p.get('responsavel') ?? '';

@@ -8,12 +8,20 @@ cd "$(dirname "$0")/../../.."
 AQUI=$PWD/rust/tarefas
 LOG=/var/log/regras; mkdir -p "$LOG"
 falhou() { echo "falhou: $1"; tail -30 "$LOG/$1"; exit 1; }
+# O AlfaMonitor de mentira: o que o de verdade respondia, gravado. Os dois leem dele.
+cat > "$LOG/monitor.php" <<'P'
+<?php $c = substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen('/api/v1/')); $q = $_GET;
+$a = match (true) { $c === 'acesso' => 'acesso-AlfaGym', $c === 'incidentes' => 'incidentes-'.$q['estado'], $c === 'relatorio' => 'relatorio-7d', default => strtr($c, ['clientes/' => 'cliente-', 'servidores/' => 'servidor-', ':' => '-']) };
+$f = "/srv/app/tests/Fixtures/alfamonitor/$a.json"; header('Content-Type: application/json');
+is_file($f) ? readfile($f) : http_response_code(404);
+P
 composer install -q --no-interaction --no-progress > "$LOG/composer" 2>&1 || falhou composer
 mkdir -p /srv/app /srv/anexos-rust
 tar -c --exclude=./node_modules --exclude=./.git --exclude=./rust . | tar -x -C /srv/app
 cd /srv/app
 cp .env.example .env
 sed -i 's/^APP_ENV=.*/APP_ENV=staging/; s/^APP_DEBUG=.*/APP_DEBUG=true/; s#^APP_URL=.*#APP_URL=http://127.0.0.1:8001#' .env
+printf 'ALFAMONITOR_URL=https://monitor.exemplo\nALFAMONITOR_API_URL=http://127.0.0.1:8003\nALFAMONITOR_API_TOKEN=segredo\n' >> .env
 mkdir -p storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache storage/app/public public/build
 # As telas do PHP pedem o manifesto do Vite, que aqui não interessa.
 cat > "$LOG/manifesto.php" <<'P'
@@ -36,8 +44,9 @@ P
 php "$LOG/copia.php" > "$LOG/rust" 2>&1 || falhou rust
 echo "bancos prontos em ${SECONDS}s"
 ( cd public && PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php ) > "$LOG/servidor-php" 2>&1 &
+( PHP_CLI_SERVER_WORKERS=2 php -S 127.0.0.1:8003 "$LOG/monitor.php" ) > "$LOG/servidor-monitor" 2>&1 &
 APP_KEY=$(sed -n 's/^APP_KEY=//p' .env)
 ( cd /srv; env APP_KEY="$APP_KEY" APP_NAME=AlfaMatriz APP_URL=http://127.0.0.1:8001 SESSION_LIFETIME=40 DB_DATABASE=rust \
-  FILESYSTEM_PUBLIC_ROOT=/srv/anexos-rust QUADRO_PORTA=8140 "$AQUI/target/debug/tarefas" ) > "$LOG/servidor-rust" 2>&1 &
+  FILESYSTEM_PUBLIC_ROOT=/srv/anexos-rust ALFAMONITOR_URL=https://monitor.exemplo ALFAMONITOR_API_URL=http://127.0.0.1:8003 ALFAMONITOR_API_TOKEN=segredo QUADRO_PORTA=8140 "$AQUI/target/debug/tarefas" ) > "$LOG/servidor-rust" 2>&1 &
 sleep 2
 php "$AQUI/comparativo/regras.php" || { echo "--- rust"; tail -20 "$LOG/servidor-rust"; exit 1; }

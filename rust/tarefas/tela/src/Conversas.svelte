@@ -46,7 +46,7 @@
 
 <svelte:window onpointerdown={() => conversas.acordar()} onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && ui.conversas) { if (sala) sala = null; else minimizar(); } }} />
 
-<div class="fixed right-3 bottom-3 max-md:bottom-[calc(84px+env(safe-area-inset-bottom))] z-[45] {moldura.gaveta ? 'max-lg:hidden' : ''}">
+<div class="print:hidden fixed right-3 bottom-3 max-md:bottom-[calc(84px+env(safe-area-inset-bottom))] z-[45] {moldura.gaveta ? 'max-lg:hidden' : ''}">
     {#if ui.conversas}
         <section aria-label="Conversas das tarefas"
                  class="w-[380px] max-w-[calc(100vw-24px)] h-[540px] max-h-[calc(100dvh-90px)] max-md:max-h-[calc(100dvh-160px)] rounded-panel border border-brand bg-panel shadow-xl overflow-hidden flex flex-col">

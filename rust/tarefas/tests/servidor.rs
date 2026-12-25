@@ -92,3 +92,27 @@ async fn a_agenda_da_demonstracao() {
         assert_eq!(r.status().as_u16(), status, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn o_monitor_da_demonstracao() {
+    let app = app();
+    let geral = json(&app, "/api/monitor/geral").await;
+    assert_eq!(geral["visao"]["dados"]["servidores"].as_array().unwrap().len(), 5);
+    assert!(geral["hostinger"]["dados"]["assinaturas"].is_array());
+    let slug = geral["visao"]["dados"]["servidores"][0]["slug"].as_str().unwrap();
+    assert!(json(&app, &format!("/api/monitor/servidores/{slug}")).await["dados"]["serie_1h"]["pontos"].is_array());
+    let acesso = json(&app, "/api/monitor/acesso?fonte=AlfaGym").await;
+    assert_eq!(acesso["dados"]["fontes"][0]["fonte"], "AlfaGym");
+    let id = &acesso["dados"]["fontes"][0]["clientes"][0]["cliente_id"];
+    assert!(json(&app, &format!("/api/monitor/clientes/AlfaGym:{id}")).await["dados"]["serie_30d"].is_array());
+    for tela in ["clientes", "incidentes?estado=historico&dias=30", "relatorio?janela=7d"] {
+        assert!(json(&app, &format!("/api/monitor/{tela}")).await["dados"].is_object(), "{tela}");
+    }
+    assert!(json(&app, "/api/monitor/alertas?periodo=30").await["total"].as_i64().unwrap() > 0);
+    for (nao_ha, frase) in [("servidores/nenhum", "este servidor"), ("clientes/a%2Fb", "este cliente"), ("servidores/..%2Fclientes", "este servidor")] {
+        let r = app.clone().oneshot(Request::get(format!("/api/monitor/{nao_ha}")).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status(), StatusCode::NOT_FOUND, "{nao_ha}");
+        let corpo = r.into_body().collect().await.unwrap().to_bytes();
+        assert!(String::from_utf8_lossy(&corpo).contains(frase), "{nao_ha}");
+    }
+}

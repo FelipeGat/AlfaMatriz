@@ -15,8 +15,10 @@ futures-util = "0.3"
 hmac = "0.12"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 mime_guess = "2"
+# Sem TLS: só fala com o AlfaMonitor, na rede interna do servidor.
+reqwest = { version = "0.12", default-features = false }
 rust-embed = "8"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"
 sha2 = "0.10"

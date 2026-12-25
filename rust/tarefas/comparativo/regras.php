@@ -9,7 +9,7 @@ $db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
 const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
     'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes'];
 const COPIA = [...COMPARA, 'users', 'sistemas', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
-    'suporte_atendimentos', 'documento_pastas', 'documento_pasta_acessos', 'sessions'];
+    'suporte_atendimentos', 'clientes', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions'];
 
 function copiar(array $tabelas): void
 {
@@ -200,6 +200,11 @@ function confere(string $nome, $php, $rust): void
     global $falhas;
     $ok = $php === $rust;
     $falhas += ! $ok;
+    // De uma lista comprida, só as linhas que não batem.
+    if (! $ok && is_array($php) && is_array($rust) && array_is_list($php) && count($php) === count($rust)) {
+        $mudou = array_filter(array_keys($php), fn ($i) => $php[$i] !== $rust[$i]);
+        [$php, $rust] = [array_intersect_key($php, array_flip($mudou)), array_intersect_key($rust, array_flip($mudou))];
+    }
     echo ($ok ? 'ok    ' : 'FALHA ').$nome.($ok ? '' : "\n        PHP=".json_encode($php, JSON_UNESCAPED_UNICODE)."\n        RUST=".json_encode($rust, JSON_UNESCAPED_UNICODE))."\n";
 }
 function achar(string $html, string $xpath): array
@@ -218,7 +223,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? (($i['tela'] ?? '') === 'agenda' ? "/agenda$visao" : '/tarefas'), $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -639,6 +644,87 @@ $simples('sino: marcar todos', 'ana', 'POST', '/notificacoes/lidas', [], '/api/a
 $sino('ana');
 
 $simples('som: desligar', 'bia', 'POST', '/notificacoes/som', ['ligado' => false], '/api/som', ['ligado' => false]);
+
+// ---- o Monitor ------------------------------------------------------------------------------
+// Alertas de todo tipo e idade, com queda, volta, lembrete e atraso, nos dois bancos.
+mt_srand(7);
+$db->exec("UPDATE teste.sistemas SET monitor_token_hash='x' ORDER BY id LIMIT 1");
+$e = 0;
+foreach (['monitor', 'metric', 'device', 'source', 'hostinger'] as $k => $kind) {
+    for ($i = 0; $i < 14; $i++) {
+        $ha = fn (int $h) => date('Y-m-d H:i:s', time() - $h * 3600 - 60);
+        $sev = ['critical', 'warning', 'info'][mt_rand(0, 2)];
+        $id = por('monitor_alertas', ['kind' => $kind, 'entity' => $kind === 'hostinger' ? ['venc:', 'vps:'][$i % 2].$i : "$kind:$i", 'title' => "Título $k-$i", 'entity_name' => [null, '', "Nome $k-$i"][$i % 3],
+            'cliente' => $i % 4 ? "Cliente $i" : null, 'severity' => $sev, 'body' => $i % 5 ? "Detalhe $i" : ($i % 2 ? '' : null), 'link' => $i % 3 ? "/tela/$i" : null, 'aberto' => $i % 2,
+            'caiu_em' => $i % 7 ? $ha(mt_rand(1, 3000)) : null, 'ultimo_aviso_em' => $i % 6 ? $ha($i) : null, 'created_at' => $ha(1), 'updated_at' => $ha(1)]);
+        $queda = null;
+        foreach ([0, 0, 1, 0, 1] as $n => $voltou) {
+            $h = (int) (mt_rand(1, 60) ** 2 / 2) + (5 - $n);
+            por('monitor_eventos', ['monitor_alerta_id' => $id, 'event_id' => ++$e, 'incident_id' => $voltou && $i % 3 ? $queda : null, 'severity' => $sev, 'resolved' => $voltou, 'derived' => (int) ($n === 1), 'title' => 'x',
+                'body' => $n % 2 ? "Corpo $n" : null, 'ocorreu_em' => $ha($h), 'aplicado' => (int) ($n !== 3 || $i % 2), 'created_at' => $ha(1), 'updated_at' => $ha(1)]);
+            $queda = $voltou ? $queda : $e;
+        }
+    }
+}
+copiar(['sistemas', 'monitor_alertas', 'monitor_eventos']);
+$junto = fn (string $t) => preg_replace('/[\s·]+/u', '', $t);
+$celulas = fn (DOMElement $t) => array_values(array_filter(array_map(fn ($tr) => array_map(fn ($td) => $junto($td->textContent), iterator_to_array($tr->getElementsByTagName('td'))), iterator_to_array($t->getElementsByTagName('tr'))), fn ($l) => count($l) > 1));
+$quem = [$login['ana']['cookie']];
+$nivel = ['critical' => 'Crítico', 'warning' => 'Atenção', 'info' => 'Info'];
+$tipo = ['monitor' => 'Disponibilidade', 'metric' => 'Servidor', 'device' => 'Dispositivo de acesso', 'source' => 'Fonte de dispositivos', 'hostinger' => 'Hostinger'];
+$d = fn (?int $t, string $f) => $t === null ? '—' : date($f, $t);
+foreach (['', 'periodo=30', 'periodo=90&lembretes=1', 'periodo=90&lembretes=1&page=3', 'kind=hostinger&periodo=90', 'kind=nada&periodo=5', 'page=99'] as $q) {
+    $html = pedir('GET', PHP_."/monitor/incidentes?origem=alertas&$q", $quem)[1];
+    $r = json_decode(pedir('GET', RUST.'/api/monitor/alertas?'.str_replace('page', 'pagina', $q), $quem)[1], true);
+    $oQue = fn (array $o) => $junto($o['nome'].$tipo[$o['kind']].$o['entity']);
+    // "há 3 dias" quem escreve é a tela; aqui valem a hora da queda e a da volta.
+    $semHa = fn (array $ls, int $c) => array_map(function ($l) use ($c) { $l[$c] = preg_replace('/(há|ficoufora).*$/u', '$1', $l[$c]); return $l; }, $ls);
+    $t = achar($html, '//div[@id="monitor-conteudo"]//table');
+    $abertos = array_map(fn ($a) => [$oQue($a['o_que']), $junto($a['cliente'] ?? '—'), $nivel[$a['gravidade']] ?? $a['gravidade'], $junto($a['detalhe'] ?? '—'), $junto($d($a['caiu_em'], 'd/m/Y H:i')).($a['caiu_em'] ? 'há' : ''), $junto($d($a['avisado_em'], 'd/m H:i'))], $r['abertos']);
+    $eventos = array_map(fn ($x) => [$junto($d($x['em'], 'd/m/Y H:i')), $oQue($x['o_que']), ($x['lembrete'] ? 'Lembrete' : ($x['voltou'] ? 'Voltou' : 'Caiu')).($x['fora_de_ordem'] ? 'foradeordem' : '').($x['caiu_em'] ? 'ficoufora' : ($x['voltou'] && ! $x['lembrete'] ? 'semquedaregistrada' : '')),
+        $nivel[$x['gravidade']] ?? $x['gravidade'], $junto($x['detalhe'] ?? '—')], $r['eventos']);
+    confere("monitor: fora agora ($q), ".count($abertos), $semHa($celulas($t[0]), 4), $abertos);
+    // Página que não existe: o PHP mostra uma lista vazia; a tela nova, a última.
+    if ($q !== 'page=99') {
+        confere("monitor: histórico ($q), ".count($eventos)." de {$r['total']}", $semHa($celulas($t[1]), 2), $eventos);
+    }
+    $kpis = array_map(fn ($n) => $junto($n->textContent), achar($html, '(//div[@id="monitor-conteudo"]//div[contains(@class, "grid gap-3")])[1]/*'));
+    foreach (['fora', 'criticos', 'quedas_7d', 'voltas_24h'] as $n => $c) {
+        confere("monitor: $c ($q)", 1, preg_match('/(?<!\d)'.$r[$c].'(?!\d)/', preg_replace('/em7dias|em24h/', '', $kpis[$n])));
+    }
+}
+foreach (['ana', 'bia', 'caio', 'edu', 'tudo'] as $q) {
+    $n = pedir('GET', PHP_.'/monitor/clientes', [$login[$q]['cookie']])[0];
+    confere("monitor: $q lê ($n)", $n, pedir('GET', RUST.'/api/monitor/clientes', [$login[$q]['cookie']])[0]);
+    $csv = fn (string $u) => pedir('GET', $u, [$login[$q]['cookie']])[0];
+    confere("monitor: $q exporta", in_array($csv(PHP_.'/monitor/relatorios/exportar'), [403, 401]), in_array($csv(RUST.'/api/monitor/relatorio/exportar'), [403, 401]));
+}
+// As outras telas: o que o PHP escreve em cada tabela, e todo número da página. Quem confere é o navegador (`ponta.mjs`).
+$telas = ['' => '', 'acesso?fonte=AlfaGym' => '?ver=acesso&fonte=AlfaGym', 'servidores/control-vps' => '?servidor=control-vps', 'clientes' => '?ver=clientes', 'clientes/AlfaGym:5' => '?cliente=AlfaGym:5',
+    'incidentes' => '?ver=incidentes', 'incidentes?estado=historico&dias=7' => '?ver=incidentes&estado=historico&dias=7', 'incidentes?estado=historico&dias=7&visao=cliente' => '?ver=incidentes&estado=historico&dias=7&visao=cliente', 'relatorios?janela=7d' => '?ver=relatorios&janela=7d'];
+$gabarito = [];
+foreach ($telas as $url => $nova) {
+    [$status, $html] = pedir('GET', PHP_."/monitor/$url", $quem);
+    [$corpo] = achar($html, '//div[@id="monitor-conteudo"]') ?: exit("monitor/$url: $status\n");
+    foreach (['svg', 'script', 'form', 'template'] as $fora) {
+        while ($x = $corpo->getElementsByTagName($fora)->item(0)) { $x->parentNode->removeChild($x); }
+    }
+    $tabelas = array_values(array_filter(array_map($celulas, iterator_to_array($corpo->getElementsByTagName('table')))));
+    preg_match_all('/\d[\d.,:\/%]*/', preg_replace('/há \d+ \p{L}+/u', '', $corpo->textContent), $m);
+    $gabarito[$nova] = ['tabelas' => $tabelas, 'numeros' => array_values(array_unique(array_map(fn ($n) => rtrim($n, '.,:/'), $m[0])))];
+}
+// E o "há 2 meses" do Carbon, em pares de horas quaisquer.
+require_once '/srv/app/vendor/autoload.php';
+$pares = [];
+for ($i = 0; $i < 3000; $i++) {
+    $a = mt_rand(1577847600, 1798700000);
+    $b = $a + (int) (10 ** (mt_rand(0, 820) / 100));
+    $c = fn (int $t) => Carbon\Carbon::createFromTimestamp($t, 'America/Sao_Paulo')->locale('pt_BR');
+    $pares[] = [$a, $b, $c($a)->diffForHumans($c($b), Carbon\CarbonInterface::DIFF_ABSOLUTE)];
+}
+@mkdir(__DIR__.'/../target', 0777, true);
+file_put_contents(__DIR__.'/../target/monitor-do-php.json', json_encode(['telas' => $gabarito, 'pares' => $pares], JSON_UNESCAPED_UNICODE));
+echo 'gabarito do Monitor: '.count($gabarito).' telas, '.array_sum(array_map(fn ($g) => array_sum(array_map('count', $g['tabelas'])), $gabarito))." linhas\n";
 
 // ---- o que a tela lê ------------------------------------------------------------------------
 $sem = pedir('POST', RUST."/api/tarefas/$b/bloquear", [$login['ana']['cookie'], 'Content-Type: application/json'], '{"motivo":"x"}');

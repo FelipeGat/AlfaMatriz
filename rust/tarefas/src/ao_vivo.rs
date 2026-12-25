@@ -12,7 +12,7 @@ use chrono::Utc;
 use tokio::sync::watch;
 
 use crate::banco::Banco;
-use crate::dominio::Quadro;
+use crate::dominio::{Id, Quadro};
 use crate::moldura::Sinos;
 
 pub struct Publicador {
@@ -20,6 +20,8 @@ pub struct Publicador {
     sinos: watch::Sender<Arc<Sinos>>,
     /// A marca da Agenda. Só ela viaja: cada tela relê os dias que está mostrando.
     agenda: watch::Sender<String>,
+    /// O alerta mais novo do AlfaMonitor. Vazio até a primeira leitura, que não é novidade.
+    monitor: watch::Sender<Option<Id>>,
     /// Muda a cada vez que o servidor sobe, para uma versão antiga nunca parecer atual.
     partida: i64,
     contador: AtomicU64,
@@ -33,6 +35,7 @@ impl Publicador {
             tx: watch::channel(Arc::new(Quadro::default())).0,
             sinos: watch::channel(Arc::default()).0,
             agenda: watch::channel(String::new()).0,
+            monitor: watch::channel(None).0,
             partida: Utc::now().timestamp_millis(),
             contador: AtomicU64::new(0),
             fila: tokio::sync::Mutex::new(()),
@@ -97,6 +100,21 @@ impl Publicador {
         self.agenda.subscribe()
     }
 
+    /// Sem ninguém olhando, nem pergunta ao banco.
+    pub async fn atualizar_monitor(&self, banco: &Banco) -> sqlx::Result<()> {
+        if self.monitor.receiver_count() == 0 {
+            return Ok(());
+        }
+        let novo = banco.ultimo_alerta().await?;
+        // A primeira leitura também avisa: um alerta pode ter chegado entre a tela abrir e ela.
+        self.monitor.send_if_modified(|atual| atual.replace(novo) != Some(novo));
+        Ok(())
+    }
+
+    pub fn assinar_monitor(&self) -> watch::Receiver<Option<Id>> {
+        self.monitor.subscribe()
+    }
+
     pub fn atual(&self) -> Arc<Quadro> {
         self.tx.borrow().clone()
     }
@@ -126,6 +144,9 @@ pub async fn vigiar(banco: Banco, publicador: Arc<Publicador>) {
         }
         if let Err(e) = publicador.atualizar_agenda(&banco).await {
             eprintln!("quadro: não leu a agenda ({e})");
+        }
+        if let Err(e) = publicador.atualizar_monitor(&banco).await {
+            eprintln!("quadro: não leu os alertas do monitor ({e})");
         }
 
         let marca = match banco.assinatura().await {
