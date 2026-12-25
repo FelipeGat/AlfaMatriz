@@ -2,7 +2,7 @@
 # Instala ou atualiza o quadro de tarefas em Rust num container do AlfaMatriz.
 #   deploy/quadro/instalar.sh <115|116> <binario>     instala e confere; se falhar, volta sozinho
 #   deploy/quadro/instalar.sh <115|116> --voltar      volta para o binário anterior
-#   deploy/quadro/instalar.sh <115|116> --menu liga   o item Tarefas do menu abre este quadro (desliga: o antigo)
+#   deploy/quadro/instalar.sh <115|116> --menu liga   o menu, o sino e os links de tarefa abrem este quadro (desliga: o antigo)
 # 115 é a produção; 116, o staging. Instalar não mexe no menu, e nada aqui mexe no banco.
 set -euo pipefail
 CT=${1:?container}; O_QUE=${2:?binário ou --voltar}
@@ -23,12 +23,16 @@ if [[ $O_QUE == --menu ]]; then
     case ${3:-} in
         liga)
             no "curl -fsS -m 5 http://127.0.0.1/quadro/saude >/dev/null" || { echo "o quadro não responde: menu não trocado"; exit 1; }
+            # Recusado pelo nginx, volta ao que estava ligado (ou a nada, se era a primeira vez).
+            no "rm -f /opt/tarefas-rust/menu-antes; test ! -f $MENU || cp -p $MENU /opt/tarefas-rust/menu-antes"
             envia "$AQUI/nginx-menu.conf" $MENU
-            no "nginx -t 2>/opt/tarefas-rust/nginx.log && systemctl reload nginx || { cat /opt/tarefas-rust/nginx.log; rm -f $MENU; exit 1; }"
-            echo "o menu do container $CT abre o quadro novo" ;;
+            no "nginx -t 2>/opt/tarefas-rust/nginx.log && systemctl reload nginx || {
+                cat /opt/tarefas-rust/nginx.log; rm -f $MENU
+                test ! -f /opt/tarefas-rust/menu-antes || cp -p /opt/tarefas-rust/menu-antes $MENU; exit 1; }"
+            echo "o menu e os links de tarefa do container $CT abrem o quadro novo" ;;
         desliga)
             no "rm -f $MENU && nginx -t 2>/dev/null && systemctl reload nginx"
-            echo "o menu do container $CT voltou ao quadro antigo" ;;
+            echo "o menu e os links de tarefa do container $CT voltaram ao quadro antigo" ;;
         *) echo "use --menu liga ou --menu desliga"; exit 1 ;;
     esac
     exit
