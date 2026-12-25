@@ -1,0 +1,20 @@
+<b>📋 AlfaMatriz — Changelog 25/12/2026</b>
+<i>Monitor refeito: tela nova e alertas ao vivo</i>
+
+<b>📡 Monitor</b>
+• <b>Tecnologia nova:</b> depois de Tarefas e Agenda, o Monitor também saiu do PHP e roda em Rust. Números, login e permissões são os mesmos.
+• <b>Alerta ao vivo:</b> o alerta que chega do AlfaMonitor aparece sozinho, sem recarregar a página.
+• <b>Filtros na hora:</b> em Acesso, a busca e o filtro de aparelhos funcionam direto, sem o botão "Filtrar".
+• <b>Troca de aba mais rápida:</b> voltar a uma aba já aberta mostra os dados na hora e atualiza por trás.
+
+<b>🖨️ Relatórios</b>
+• <b>Impressão:</b> sai em folha deitada, em fundo claro e com todas as colunas.
+• A planilha continua disponível em Exportar CSV.
+
+<b>🔗 Acesso</b>
+• O menu e os links antigos do Monitor já abrem a tela nova. Se ela sair do ar, a antiga abre no lugar.
+
+<b>✅ Conferência</b>
+• As telas foram comparadas com a versão antiga e mostraram os mesmos dados.
+
+<i>Alfa Soluções Tecnológicas</i>

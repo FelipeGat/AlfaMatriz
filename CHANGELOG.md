@@ -1,5 +1,20 @@
 # Changelog — AlfaMatriz
 
+## AlfaMatriz — 25/12/2026 — Monitor refeito (em Rust, sem tag)
+
+### Novidades
+
+- **Tecnologia nova:** o Monitor saiu do PHP e roda em Rust, com os mesmos
+  números, login e permissões. Se a tela nova sair do ar, a antiga abre no lugar.
+- **Alerta ao vivo:** o alerta que chega do AlfaMonitor aparece sozinho.
+
+### Melhorias
+
+- **Acesso:** a busca e o filtro de aparelhos funcionam na hora, sem "Filtrar".
+- **Abas:** voltar a uma aba já aberta mostra os dados na hora.
+- **Relatório impresso:** folha deitada, fundo claro e todas as colunas.
+- **Menu e links antigos** do Monitor abrem a tela nova.
+
 ## AlfaMatriz — 25/12/2026 — Tarefas e Agenda refeitas (em Rust, sem tag)
 
 ### Novidades
