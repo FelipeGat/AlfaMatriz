@@ -177,7 +177,7 @@ pub struct ArquivoPronto {
     pub tamanho: u64,
 }
 
-struct Aviso {
+pub(crate) struct Aviso {
     tipo: &'static str,
     nivel: &'static str,
     icone: &'static str,
@@ -185,14 +185,20 @@ struct Aviso {
     meta: Option<String>,
     sonora: Option<bool>,
     esperando: bool,
+    /// Leva a este dia da Agenda, e não ao quadro.
+    dia: Option<NaiveDate>,
     tarefa: Option<Id>,
 }
 
 impl Aviso {
     fn novo(tipo: &'static str, nivel: &'static str, icone: &'static str, tarefa: Id, titulo: String) -> Self {
-        Aviso { tipo, nivel, icone, titulo, meta: None, sonora: None, esperando: false, tarefa: Some(tarefa) }
+        Aviso { tipo, nivel, icone, titulo, meta: None, sonora: None, esperando: false, dia: None, tarefa: Some(tarefa) }
     }
-    fn meta(mut self, meta: impl Into<String>) -> Self {
+    pub(crate) fn da_agenda(titulo: String, dia: NaiveDate, tarefa: Option<Id>) -> Self {
+        let aviso = Aviso::novo("compromisso", "neutro", "calendar", 0, titulo);
+        Aviso { dia: Some(dia), tarefa, ..aviso }
+    }
+    pub(crate) fn meta(mut self, meta: impl Into<String>) -> Self {
         self.meta = Some(meta.into());
         self
     }
@@ -210,7 +216,7 @@ pub(crate) fn ate(texto: Option<String>, limite: usize, nome: &str) -> Feito<Opt
     }
 }
 
-fn dia(texto: Option<String>, nome: &str) -> Feito<Option<NaiveDate>> {
+pub(crate) fn dia(texto: Option<String>, nome: &str) -> Feito<Option<NaiveDate>> {
     match limpo(texto) {
         None => Ok(None),
         Some(t) => match t.get(..10).and_then(|d| d.parse().ok()) {
@@ -310,7 +316,7 @@ impl Acao {
     // ---- avisos ---------------------------------------------------------------------------
 
     /// Ninguém é avisado do que ele mesmo fez.
-    async fn avisar(&mut self, para: Option<Id>, a: &Aviso) -> sqlx::Result<()> {
+    pub(crate) async fn avisar(&mut self, para: Option<Id>, a: &Aviso) -> sqlx::Result<()> {
         const SONOROS: [&str; 8] = [
             "direcionamento", "apontamento", "pergunta", "resposta", "retorno", "bloqueio", "destravamento",
             "compromisso",
@@ -322,7 +328,10 @@ impl Acao {
             }
             format!("{}…", t.chars().take(254).collect::<String>().trim_end())
         };
-        let rota = self.casa.rota() + if a.esperando { "?esperando=1" } else { "" };
+        let rota = match a.dia {
+            Some(dia) => format!("{}/agenda?em={dia}", self.casa.url),
+            None => self.casa.rota() + if a.esperando { "?esperando=1" } else { "" },
+        };
         registro::inserir_sem_auditoria(
             &mut self.tx,
             "notificacoes",
@@ -366,7 +375,7 @@ impl Acao {
         Ok(ids.into_iter().map(Some).collect())
     }
 
-    async fn existe(&mut self, tabela: &'static str, id: Option<Id>, recusa: &str) -> Feito<()> {
+    pub(crate) async fn existe(&mut self, tabela: &'static str, id: Option<Id>, recusa: &str) -> Feito<()> {
         let Some(id) = id else { return Ok(()) };
         let mut q = QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM ");
         q.push(tabela).push(" WHERE id = ").push_bind(id);
@@ -649,6 +658,33 @@ impl Acao {
         self.avisar(para, &aviso).await
     }
 
+    /// O prazo novo passou do que foi combinado com o cliente: quem abriu a tarefa precisa saber.
+    async fn avisar_prazo_tarde(&mut self, t: &Ficha, mudou: &[&'static str]) -> sqlx::Result<()> {
+        let (Some(prazo), Some(combinado)) = (t.prazo, t.combinado_para) else { return Ok(()) };
+        if prazo <= combinado || !(mudou.contains(&"prazo") || mudou.contains(&"combinado_para")) {
+            return Ok(());
+        }
+        let titulo = format!("«{}» ficou para {}", t.titulo, prazo.format("%d/%m"));
+        let aviso = Aviso::novo("prazo", "atencao", "calendar", t.id, titulo)
+            .meta(format!("Com o cliente foi combinado {}. Avise o cliente.", combinado.format("%d/%m")));
+        self.avisar(Some(t.criada_por), &aviso).await
+    }
+
+    /// Arrastar o prazo na Agenda. `de` é o que a pessoa via: se já mudou, ninguém passa por cima.
+    pub async fn remarcar_prazo(&mut self, id: Id, prazo: Option<String>, de: Option<String>) -> Feito<NaiveDate> {
+        let t = self.ficha(id).await?;
+        if !self.quem.triar && t.responsavel != Some(self.quem.id) {
+            return Err(Erro::Proibido("Só o responsável pela tarefa — ou quem faz triagem — remarca o prazo dela.".into()));
+        }
+        let Some(prazo) = dia(prazo, "Prazo")? else { return regra("Escolha o dia do prazo.") };
+        if dia(de, "Prazo")? != t.prazo {
+            return regra("Alguém já remarcou esta tarefa. Confira a agenda antes de mover de novo.");
+        }
+        let mudou = self.gravar(id, vec![("prazo", prazo.into())]).await?;
+        self.avisar_prazo_tarde(&Ficha { prazo: Some(prazo), ..t }, &mudou).await?;
+        Ok(prazo)
+    }
+
     /// Devolve a etapa nova, se dar ou tirar o responsável levou a tarefa de coluna.
     pub async fn atualizar(&mut self, id: Id, c: Campo) -> Feito<Option<Etapa>> {
         let antes = self.ficha(id).await?;
@@ -656,15 +692,7 @@ impl Acao {
         let mudou = self.gravar(id, campos).await?;
         let t = self.ficha(id).await?;
 
-        if (mudou.contains(&"prazo") || mudou.contains(&"combinado_para"))
-            && let (Some(prazo), Some(combinado)) = (t.prazo, t.combinado_para)
-            && prazo > combinado
-        {
-            let titulo = format!("«{}» ficou para {}", t.titulo, prazo.format("%d/%m"));
-            let aviso = Aviso::novo("prazo", "atencao", "calendar", id, titulo)
-                .meta(format!("Com o cliente foi combinado {}. Avise o cliente.", combinado.format("%d/%m")));
-            self.avisar(Some(t.criada_por), &aviso).await?;
-        }
+        self.avisar_prazo_tarde(&t, &mudou).await?;
 
         let destino = match (t.etapa, t.responsavel) {
             (Etapa::Aberta, Some(_)) => Some(Etapa::Backlog),

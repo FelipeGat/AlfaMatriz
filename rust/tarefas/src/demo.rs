@@ -2,14 +2,15 @@
 
 use std::sync::Mutex;
 
-use chrono::{Days, TimeZone};
+use chrono::{Datelike, Days, NaiveDate, TimeDelta, TimeZone};
 use chrono_tz::America::Sao_Paulo;
 
+use crate::agenda::{Compromisso, Faixa};
 use crate::ao_vivo::Publicador;
 use crate::banco::Achado;
 use crate::detalhe::{Comentario, Detalhe, Evento, Item};
 use crate::dominio::*;
-use crate::sessao::Quem;
+use crate::sessao::{NaAgenda, Quem};
 
 /// Quem está olhando a tela na demonstração.
 pub const EU: Id = 1;
@@ -25,6 +26,7 @@ pub fn quem() -> Quem {
         excluir: true,
         triar: true,
         admin: true,
+        agenda: NaAgenda { ler: true, incluir: true, editar: true },
         ..Quem::default()
     }
 }
@@ -129,6 +131,7 @@ struct Dados {
     fichas: Vec<Ficha>,
     sorteio: Sorteio,
     hoje: u32,
+    compromissos: Vec<Compromisso>,
 }
 
 pub struct Demo(Mutex<Dados>);
@@ -254,7 +257,8 @@ impl Demo {
         if pior_caso {
             piorar(&mut fichas, agora);
         }
-        Demo(Mutex::new(Dados { fichas, sorteio: s, hoje: 3 }))
+        let compromissos = compromissos(hoje, &fichas, pior_caso);
+        Demo(Mutex::new(Dados { fichas, sorteio: s, hoje: 3, compromissos }))
     }
 
     pub fn quadro(&self, agora: Instante) -> Quadro {
@@ -264,7 +268,18 @@ impl Demo {
     pub fn detalhe(&self, id: Id, quadro: &Quadro) -> Option<Detalhe> {
         let d = self.0.lock().unwrap();
         let achado = d.fichas.iter().find(|f| f.tarefa.id == id)?.detalhe.clone();
-        Some(Detalhe { tarefa: quadro.tarefas.get(&id).cloned(), conversa: true, ..achado })
+        let reunioes = d.compromissos.iter().filter(|c| c.tarefa == Some(id)).cloned().collect();
+        Some(Detalhe { tarefa: quadro.tarefas.get(&id).cloned(), conversa: true, reunioes, ..achado })
+    }
+
+    pub fn agenda(&self, de: NaiveDate, ate: NaiveDate) -> Faixa {
+        let d = self.0.lock().unwrap();
+        Faixa {
+            marca: "demo".into(),
+            compromissos: d.compromissos.iter().filter(|c| c.data <= ate && c.data_fim >= de).cloned().collect(),
+            com_reuniao: d.compromissos.iter().filter_map(|c| c.tarefa).collect(),
+            equipe: (1..=PESSOAS.len() as Id).collect(),
+        }
     }
 
     pub fn buscar(&self, termo: &str) -> Vec<Achado> {
@@ -398,6 +413,66 @@ impl Dados {
 }
 
 /// Textos e números feitos para quebrar a tela. Só para teste, nunca na demonstração normal.
+/// A semana de hoje cheia, com reunião por cima de reunião, uma que vira a noite e uma de vários dias.
+fn compromissos(hoje: NaiveDate, fichas: &[Ficha], pior_caso: bool) -> Vec<Compromisso> {
+    let domingo = hoje - TimeDelta::days(hoje.weekday().num_days_from_sunday().into());
+    // (título, categoria, dia da semana, início, dia do fim, fim, pessoas)
+    type Linha = (&'static str, &'static str, i64, &'static str, i64, &'static str, &'static [Id]);
+    const LINHAS: [Linha; 18] = [
+        ("Planejamento da semana", "interna", 1, "09:00", 1, "10:00", &[1, 2, 3, 4, 5, 6]),
+        ("Mostrar o relatório novo", "cliente", 1, "09:30", 1, "11:00", &[1, 3]),
+        ("Conversa com o suporte", "interna", 1, "10:15", 1, "10:45", &[2]),
+        ("Dúvidas do contrato", "cliente", 2, "14:00", 2, "15:00", &[1, 5]),
+        ("Refazer o cálculo do recibo", "desenvolvimento", 2, "14:30", 2, "17:30", &[4]),
+        ("Rever o texto dos avisos", "foco", 2, "08:00", 2, "08:15", &[6]),
+        ("Atualização do servidor", "deploy", 3, "22:00", 4, "01:30", &[2, 4]),
+        ("Treino da equipe de atendimento", "externo", 3, "13:00", 3, "17:00", &[3, 6]),
+        ("Acompanhar a implantação", "cliente", 3, "09:00", 5, "12:00", &[5]),
+        ("Revisão de código", "desenvolvimento", 4, "10:00", 4, "11:00", &[1, 4]),
+        ("Entrevista", "interna", 4, "15:00", 4, "16:00", &[1, 2]),
+        ("Fechamento do mês", "interna", 5, "16:00", 5, "17:00", &[1, 2, 5]),
+        ("Escrever a ajuda da tela", "foco", 5, "09:00", 5, "11:30", &[6]),
+        ("Feira do setor", "externo", 9, "08:00", 11, "18:00", &[2, 3]),
+        ("Demonstração para cliente novo", "cliente", 9, "15:00", 9, "16:00", &[1]),
+        ("Combinar o próximo trimestre", "interna", 16, "10:00", 16, "12:00", &[1, 2, 3]),
+        ("Visita à unidade nova", "externo", -4, "14:00", -4, "16:00", &[3]),
+        ("Rever os chamados", "interna", -5, "09:00", -5, "10:00", &[1, 6]),
+    ];
+    let mut lista: Vec<Compromisso> = LINHAS
+        .iter()
+        .enumerate()
+        .map(|(i, &(titulo, categoria, dia, hora, dia_fim, hora_fim, pessoas))| Compromisso {
+            id: i as Id + 1,
+            titulo: titulo.into(),
+            descricao: (i % 3 == 0).then(|| "Trazer os números da última semana.\nhttps://exemplo.test/sala/42".into()),
+            categoria: categoria.into(),
+            data: domingo + TimeDelta::days(dia),
+            hora: hora.into(),
+            data_fim: domingo + TimeDelta::days(dia_fim),
+            hora_fim: hora_fim.into(),
+            duracao_modo: dia == dia_fim && hora_fim.ends_with("00") && hora.ends_with("00"),
+            duracao_horas: None,
+            tarefa: matches!(i, 1 | 4 | 9).then(|| fichas[76 + i].tarefa.id),
+            sistema: (categoria == "deploy").then_some(6),
+            pessoas: pessoas.to_vec(),
+            criado_por: pessoas[0],
+        })
+        .collect();
+    for c in lista.iter_mut().filter(|c| c.duracao_modo) {
+        let hora = |h: &str| h[..2].parse::<f64>().unwrap_or(0.0);
+        c.duracao_horas = Some(hora(&c.hora_fim) - hora(&c.hora));
+    }
+    if pior_caso {
+        let modelo = lista[0].clone();
+        for i in 0..14 {
+            let mut c = Compromisso { id: 100 + i, data: hoje, data_fim: hoje, ..modelo.clone() };
+            c.titulo = if i % 2 == 0 { "ReuniãoSemNenhumEspaçoNoNome".repeat(6) } else { c.titulo.repeat(8) };
+            lista.push(c);
+        }
+    }
+    lista
+}
+
 fn piorar(fichas: &mut [Ficha], agora: Instante) {
     let sem_espaco = "SQLSTATE[HY000]_connection_refused_at_vendor/laravel/framework/src/Illuminate/Database/Connection.php:829";
     let longo = "Erro ao sincronizar o cadastro de todas as unidades do cliente quando duas pessoas salvam ao mesmo tempo ";

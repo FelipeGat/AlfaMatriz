@@ -1,3 +1,4 @@
+import { agenda } from './compromissos.svelte';
 import { pedir } from './api';
 import { quadro } from './quadro.svelte';
 import { avisar, frase } from './recados.svelte';
@@ -85,12 +86,21 @@ class Moldura {
         this.painel = false;
         this.gaveta = false;
         if (!a.lido) this.lido(a.id);
-        if (a.tarefa) ui.abrir(a.tarefa);
+        if (a.dia) agenda.abrirNo(a.dia);
+        else if (a.tarefa) ui.abrir(a.tarefa);
         else if (a.espera) ui.espera = 'lista';
     }
 
-    endereco(item: Pick<ItemDoMenu, 'caminho'>) {
+    endereco(item: Pick<ItemDoMenu, 'caminho' | 'tela'>) {
+        if (item.tela === 'agenda') return 'agenda';
         return item.caminho ? quadro.casa + item.caminho : './';
+    }
+    /** Item que mora aqui troca na hora; com Ctrl ou ⌘ a pessoa quer outra aba, e o navegador cuida. */
+    seguir(e: MouseEvent, item: ItemDoMenu) {
+        if (!item.tela || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        this.gaveta = false;
+        if (item.tela !== ui.tela) ui.irPara(item.tela, item.tela === 'agenda' ? agenda.endereco : './');
     }
 }
 

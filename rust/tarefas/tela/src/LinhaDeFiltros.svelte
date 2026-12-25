@@ -4,8 +4,8 @@
     import Icone from './Icone.svelte';
     import MenuDoFiltro from './MenuDoFiltro.svelte';
     import { recortes } from './recortes.svelte';
+    import Rosto from './Rosto.svelte';
     import Sinal from './Sinal.svelte';
-    import { quadro } from './quadro.svelte';
     import { PRIORIDADES } from './texto';
     import { ui } from './ui.svelte';
 
@@ -41,12 +41,7 @@
     <div class="shrink-0 flex items-center gap-1.5 px-1" role="group" aria-label="Responsável">
         {#each fila as v (v.valor)}
             {const ligada = $derived(pessoas.escolhidos.includes(v.valor))}
-            <button type="button" aria-pressed={ligada} aria-label={v.rotulo} onclick={() => pessoas.alternar(v.valor)}
-                    class="group relative rounded-full transition-[transform,opacity] duration-150 hover:z-20 hover:-translate-y-0.5 focus-visible:z-20 {ligada ? 'z-10' : pessoas.escolhidos.length ? 'opacity-45 hover:opacity-100' : ''}"
-                    style="box-shadow: 0 0 0 2px rgb(var(--canvas)){ligada ? ', 0 0 0 4px rgb(var(--brand))' : ''}">
-                <Sinal {v} tamanho={34} />
-                <span class="pointer-events-none absolute left-1/2 top-[calc(100%+8px)] z-30 -translate-x-1/2 whitespace-nowrap rounded-tile bg-ink px-2 py-1 text-[12px] font-medium opacity-0 transition-opacity delay-150 group-hover:opacity-100 group-focus-visible:opacity-100" style="color: rgb(var(--canvas))">{v.pessoa?.id === quadro.eu.id ? 'Você' : v.rotulo}{v.n === null ? '' : ` · ${v.n}`}</span>
-            </button>
+            <Rosto {v} {ligada} apagado={!ligada && !!pessoas.escolhidos.length} alternar={() => pessoas.alternar(v.valor)} />
         {/each}
         {#if resto > 0}
             <div class="relative max-md:hidden">

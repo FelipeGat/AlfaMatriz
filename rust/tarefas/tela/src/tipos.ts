@@ -28,6 +28,8 @@ export interface Eu {
     triar: boolean;
     admin: boolean;
     exibicao: boolean;
+    /** O que pode na Agenda, que tem permissão própria. */
+    agenda: { ler: boolean; incluir: boolean; editar: boolean };
 }
 
 export interface Tarefa {
@@ -84,8 +86,9 @@ export interface Completo {
     ordem: Ordem;
     hoje: number;
 }
-/** Sem `caminho`, é este quadro. */
-export interface ItemDoMenu { rotulo: string; caminho?: string; icone: string }
+/** As telas que moram aqui; as outras ainda são páginas do AlfaMatriz. */
+export type Tela = 'tarefas' | 'agenda';
+export interface ItemDoMenu { rotulo: string; caminho?: string; tela?: Tela; icone: string }
 export interface Menu {
     grupos: { nome: string; itens: ItemDoMenu[] }[];
     abas: ItemDoMenu[];
@@ -106,6 +109,8 @@ export interface AvisoDoSino {
     caminho: string | null;
     tarefa: number | null;
     espera: boolean;
+    /** O dia da Agenda de que o aviso fala. */
+    dia: string | null;
 }
 export interface Sino { nao_lidos: number; ultimo: number; ultimo_sonoro: number; avisos: AvisoDoSino[] }
 
@@ -166,7 +171,28 @@ export interface Detalhe {
     escreve: boolean;
     novas: number;
     comentarios: Comentario[];
+    /** Os compromissos ligados a ela, para quem vê a Agenda. */
+    reunioes: Compromisso[];
 }
+export type Categoria = 'interna' | 'cliente' | 'desenvolvimento' | 'deploy' | 'externo' | 'foco';
+export interface Compromisso {
+    id: number;
+    titulo: string;
+    descricao: string | null;
+    categoria: Categoria;
+    data: string;
+    hora: string;
+    data_fim: string;
+    hora_fim: string;
+    /** O término saiu da duração, e não de um horário escolhido. */
+    duracao_modo: boolean;
+    duracao_horas: number | null;
+    tarefa: number | null;
+    sistema: number | null;
+    pessoas: number[];
+    criado_por: number;
+}
+export interface FaixaDaAgenda { marca: string; compromissos: Compromisso[]; com_reuniao: number[]; equipe: number[] }
 export interface Parecida {
     id: number;
     titulo: string;

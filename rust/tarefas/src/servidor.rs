@@ -27,6 +27,7 @@ use tower_http::compression::CompressionLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::acoes::{Acao, Campo, Casa, Erro, Movimento, Nova, regra};
+use crate::agenda::{Faixa, Marcacao};
 use crate::anexos::{self, Recebido};
 use crate::ao_vivo::Publicador;
 use crate::banco::{Achado, Banco, FiltroDoHistorico, Recorte, marca_enviada};
@@ -206,6 +207,12 @@ impl Escrita {
         }
     }
 
+    async fn tocar_agenda(&self) {
+        if let Err(e) = self.publicador.atualizar_agenda(&self.banco).await {
+            eprintln!("quadro: não leu a agenda ({e})");
+        }
+    }
+
     /// Confirma no banco e só responde depois de o quadro de todo mundo já ter mudado.
     async fn valer(&self, acao: Acao) -> Result<(), Falha> {
         acao.valer().await?;
@@ -213,7 +220,8 @@ impl Escrita {
             // Já está gravado: o aviso atrasado sai pela vigia, um segundo depois.
             eprintln!("quadro: gravou, mas não releu ({e})");
         }
-        self.tocar_sinos().await;
+        // Excluir ou criar tarefa também mexe na Agenda: solta ou prende o compromisso.
+        tokio::join!(self.tocar_sinos(), self.tocar_agenda());
         Ok(())
     }
 }
@@ -264,6 +272,11 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/espera/aviso", post(espera_aviso))
         .route("/api/espera/visto", post(espera_visto))
         .route("/api/compromissos/{id}", get(compromisso))
+        .route("/api/agenda", get(agenda))
+        .route("/api/agenda/porta", get(porta_da_agenda))
+        .route("/api/agenda/compromissos", post(marcar))
+        .route("/api/agenda/compromissos/{id}", put(remarcar).delete(desmarcar))
+        .route("/api/agenda/tarefas/{id}/prazo", post(remarcar_prazo))
         .route("/marcas/{slug}", get(marca));
     if matches!(estado.fonte, Fonte::Demo(_)) {
         rotas = rotas.route("/demo/simular", post(simular));
@@ -407,6 +420,10 @@ async fn transmitir(
     if !mandar_sino(&e, &sessao, &tx).await {
         return;
     }
+    let mut agendas = e.publicador.assinar_agenda();
+    if !mandar_agenda(&e, &sessao, &tx).await {
+        return;
+    }
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -430,6 +447,12 @@ async fn transmitir(
                     return;
                 }
             }
+            _ = agendas.changed() => {
+                let marca = agendas.borrow_and_update().clone();
+                if sessao.quem.agenda.ler && tx.send(Ok(Event::default().event("agenda").data(marca))).await.is_err() {
+                    return;
+                }
+            }
             // A conexão dura horas: quem saiu, foi desativado ou perdeu a permissão não
             // pode continuar recebendo.
             _ = ronda.tick() => {
@@ -441,7 +464,10 @@ async fn transmitir(
                             sessao = s;
                             let tudo = completo(&ultimo, &e.fonte, &sessao);
                             let evento = Event::default().event("quadro").id(&ultimo.versao).data(tudo);
-                            if tx.send(Ok(evento)).await.is_err() || !mandar_sino(&e, &sessao, &tx).await {
+                            if tx.send(Ok(evento)).await.is_err()
+                                || !mandar_sino(&e, &sessao, &tx).await
+                                || !mandar_agenda(&e, &sessao, &tx).await
+                            {
                                 return;
                             }
                         }
@@ -473,6 +499,22 @@ async fn mandar_sino(e: &Estado, s: &Sessao, tx: &tokio::sync::mpsc::Sender<Resu
             true
         }
     }
+}
+
+/// Quem religa depois de uma queda descobre aqui se a Agenda que tem na tela ainda vale.
+async fn mandar_agenda(e: &Estado, s: &Sessao, tx: &tokio::sync::mpsc::Sender<Result<Event, Infallible>>) -> bool {
+    let Fonte::Banco { banco, .. } = &e.fonte else { return true };
+    if !s.quem.agenda.ler {
+        return true;
+    }
+    // Pelo canal, e não direto do banco: sem ninguém olhando ele parou no tempo, e uma mudança
+    // que voltasse a Agenda ao que ele lembra passaria por "nada mudou".
+    if let Err(erro) = e.publicador.atualizar_agenda(banco).await {
+        eprintln!("quadro: não leu a agenda ({erro})");
+        return true;
+    }
+    let marca = e.publicador.assinar_agenda().borrow().clone();
+    tx.send(Ok(Event::default().event("agenda").data(marca))).await.is_ok()
 }
 
 async fn arquivadas(State(e): State<Estado>, _l: Ligado) -> Resposta {
@@ -950,6 +992,70 @@ async fn compromisso(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> 
         "resumo": resumo,
         "prazo": c.try_get::<chrono::NaiveDate, _>("data")?,
     })))
+}
+
+// ---- a Agenda -------------------------------------------------------------------------------
+
+fn ve_a_agenda(l: &Ligado) -> Result<(), Falha> {
+    if l.quem().agenda.ler { Ok(()) } else { Err(sem_permissao()) }
+}
+
+/// Só diz se a pessoa entra: é o que o nginx pergunta antes de trazer alguém para cá.
+async fn porta_da_agenda(l: Ligado) -> Resposta<StatusCode> {
+    ve_a_agenda(&l)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct Dias {
+    de: chrono::NaiveDate,
+    ate: chrono::NaiveDate,
+}
+
+async fn agenda(State(e): State<Estado>, l: Ligado, Query(d): Query<Dias>) -> Resposta<Json<Faixa>> {
+    ve_a_agenda(&l)?;
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => demo.agenda(d.de, d.ate),
+        Fonte::Banco { banco, .. } => banco.agenda(d.de, d.ate).await?,
+    }))
+}
+
+async fn marcar(w: Escrita, Json(m): Json<Marcacao>) -> Resposta {
+    w.exige(|q| q.agenda.incluir)?;
+    let mut a = w.acao().await?;
+    let (id, quando) = a.marcar(m).await?;
+    w.valer(a).await?;
+    Ok(Json(json!({ "aviso": format!("Compromisso marcado para {quando}."), "id": id })))
+}
+
+async fn remarcar(w: Escrita, Path(id): Path<Id>, Json(m): Json<Marcacao>) -> Resposta {
+    w.exige(|q| q.agenda.editar)?;
+    let mut a = w.acao().await?;
+    a.remarcar(id, m).await?;
+    w.valer(a).await?;
+    Ok(aviso("Compromisso atualizado."))
+}
+
+async fn desmarcar(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.agenda.editar)?;
+    let mut a = w.acao().await?;
+    a.desmarcar(id).await?;
+    w.valer(a).await?;
+    Ok(aviso("Compromisso desmarcado."))
+}
+
+#[derive(Deserialize)]
+struct NovoPrazo {
+    prazo: Option<String>,
+    de: Option<String>,
+}
+
+async fn remarcar_prazo(w: Escrita, Path(id): Path<Id>, Json(p): Json<NovoPrazo>) -> Resposta {
+    w.exige(|q| q.agenda.editar)?;
+    let mut a = w.acao().await?;
+    let prazo = a.remarcar_prazo(id, p.prazo, p.de).await?;
+    w.valer(a).await?;
+    Ok(aviso(format!("Prazo remarcado para {}.", prazo.format("%d/%m"))))
 }
 
 async fn simular(State(e): State<Estado>) -> Response {

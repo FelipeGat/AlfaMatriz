@@ -1,5 +1,5 @@
 import { quadro } from './quadro.svelte';
-import type { Etapa } from './tipos';
+import type { Compromisso, Etapa, Tela } from './tipos';
 
 export type Aba = 'quadro' | 'historico' | 'arquivadas';
 
@@ -22,12 +22,17 @@ export function guardar(chave: string, valor: string) {
     try { localStorage.setItem(chave, valor); } catch { /* nada a fazer */ }
 }
 
+const telaDoEndereco = (): Tela => (/\/agenda\/?$/.test(location.pathname) ? 'agenda' : 'tarefas');
+
 /** O que está aberto na tela. */
 class Ui {
+    tela = $state<Tela>(telaDoEndereco());
     aba = $state<Aba>('quadro');
     tarefa = $state<number | null>(null);
     parte = $state<'tarefa' | 'conversa'>('tarefa');
     nova = $state.raw<Rascunho | null>(null);
+    /** A janela do compromisso: com `id`, o que já existe; sem, um novo. */
+    compromisso = $state.raw<Partial<Compromisso> | null>(null);
     ajuda = $state<'atalhos' | 'fluxo' | null>(null);
     espera = $state<'lista' | 'aviso' | null>(null);
     conversas = $state(false);
@@ -54,6 +59,15 @@ class Ui {
         this.menu = null;
         this.tarefa = id;
         this.parte = parte;
+    }
+    /** Troca de tela sem recarregar; o "voltar" do navegador volta. */
+    irPara(tela: Tela, endereco = tela === 'agenda' ? 'agenda' : './') {
+        this.menu = null;
+        this.tela = tela;
+        history.pushState(null, '', endereco);
+    }
+    voltar() {
+        this.tela = telaDoEndereco();
     }
     trocarTema() {
         this.claro = !this.claro;

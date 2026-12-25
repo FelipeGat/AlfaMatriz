@@ -79,3 +79,16 @@ async fn detalhe_busca_e_enderecos_que_nao_existem() {
         assert_eq!(r.status(), StatusCode::NOT_FOUND, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn a_agenda_da_demonstracao() {
+    let app = app();
+    let hoje = chrono::Utc::now().with_timezone(&chrono_tz::America::Sao_Paulo).date_naive();
+    let (de, ate) = (hoje - chrono::Days::new(7), hoje + chrono::Days::new(7));
+    let a = json(&app, &format!("/api/agenda?de={de}&ate={ate}")).await;
+    assert!(a["compromissos"].as_array().unwrap().len() > 8 && a["equipe"].as_array().unwrap().len() == 6);
+    for (uri, status) in [("/api/agenda/porta", 204), ("/api/agenda", 400), ("/agenda", 200)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}

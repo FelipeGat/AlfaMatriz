@@ -7,7 +7,7 @@ const RUST = 'http://127.0.0.1:8140';
 $db = new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT').';charset=utf8mb4', getenv('DB_USERNAME'), getenv('DB_PASSWORD'));
 $db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
 const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
-    'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos'];
+    'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes'];
 const COPIA = [...COMPARA, 'users', 'sistemas', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
     'suporte_atendimentos', 'documento_pastas', 'documento_pasta_acessos', 'sessions'];
 
@@ -217,7 +217,8 @@ $desenhos = (function () {
     return array_combine($m[1], $m[2]);
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
-$daqui = fn (array $i) => [$i['rotulo'], $i['caminho'] ?? '/tarefas', $desenhos[$i['icone']]];
+// O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? (($i['tela'] ?? '') === 'agenda' ? "/agenda$visao" : '/tarefas'), $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -225,8 +226,8 @@ foreach ($login as $n => $l) {
     foreach (achar($html, '//nav[@id="menu-principal"]/button') as $i => $g) {
         $php[$limpo($g)] = array_map($porta, achar($html, "//div[@id='menu-grupo-$i']/a"));
     }
-    confere("menu de $n (".array_sum(array_map('count', $php)).' portas)', $php, array_combine(array_column($menu['grupos'], 'nome'), array_map(fn ($g) => array_map($daqui, $g['itens']), $menu['grupos'])));
-    confere("abas do celular de $n", array_map($porta, achar($html, '//nav[@aria-label="Abas"]/a')), array_map($daqui, $menu['abas']));
+    confere("menu de $n (".array_sum(array_map('count', $php)).' portas)', $php, array_combine(array_column($menu['grupos'], 'nome'), array_map(fn ($g) => array_map(fn ($i) => $daqui($i), $g['itens']), $menu['grupos'])));
+    confere("abas do celular de $n", array_map($porta, achar($html, '//nav[@aria-label="Abas"]/a')), array_map(fn ($i) => $daqui($i, '?visao=lista'), $menu['abas']));
     confere("início, conta e rodapé do sino de $n", [
         $caminho(achar($html, '//aside//a')[0]->getAttribute('href')),
         $caminho(achar($html, '//a[@role="menuitem"]')[0]->getAttribute('href')),
@@ -523,6 +524,85 @@ $excluir('mãe com filha', 'ana', $a);
 $excluir('com anexos', 'ana', $comFoto);
 $excluir('a que não existe', 'ana', 99999);
 
+// A Agenda. `$b` é da Bia; o Edu não vê a Agenda.
+const NA_AGENDA = ['tarefa' => 'tarefa_id', 'sistema' => 'sistema_id', 'pessoas' => 'participantes'];
+$paraOPhp = function (array $d) {
+    $s = [];
+    foreach ($d as $k => $v) {
+        $s[NA_AGENDA[$k] ?? $k] = $v;
+    }
+
+    return $s;
+};
+$marcar = function (string $n, string $q, array $d) use ($paraOPhp, $ultimoEm) {
+    passo("agenda: marcar $n", $q, ['POST', '/compromissos', $paraOPhp($d)], ['POST', '/api/agenda/compromissos', $d]);
+
+    return $ultimoEm('compromissos');
+};
+$remarcar = fn (string $n, string $q, int $id, array $d) => passo("agenda: remarcar $n", $q, ['PUT', "/compromissos/$id", $paraOPhp($d)], ['PUT', "/api/agenda/compromissos/$id", $d]);
+$desmarcar = fn (string $n, string $q, int $id) => $simples("agenda: desmarcar $n", $q, 'DELETE', "/compromissos/$id", [], "/api/agenda/compromissos/$id", []);
+$reuniao = ['titulo' => 'Alinhar a entrega', 'descricao' => "pauta\nlink", 'categoria' => 'cliente', 'data' => '2027-01-31', 'hora' => '09:00', 'duracao_modo' => true, 'duracao_horas' => 1.5, 'pessoas' => [$bia, $caio]];
+$c1 = $marcar('por duração', 'ana', $reuniao);
+$c2 = $marcar('atravessando a meia-noite, com sistema', 'bia', ['titulo' => 'Virada', 'categoria' => 'deploy', 'sistema' => $sis, 'hora' => '23:30'] + $reuniao);
+$marcar('o sistema só vale na manutenção', 'bia', ['titulo' => 'Sistema solto', 'sistema' => $sis] + $reuniao);
+$c3 = $marcar('horário livre de três dias, ligado à tarefa', 'bia', ['titulo' => 'Implantação', 'duracao_modo' => false, 'data_fim' => '2027-02-02', 'hora_fim' => '18:00', 'tarefa' => $b] + $reuniao);
+$marcar('a mesma pessoa duas vezes', 'bia', ['titulo' => 'Repetida', 'pessoas' => [$caio, $bia, $caio]] + $reuniao);
+$marcar('sem ninguém', 'bia', ['titulo' => 'Sozinho', 'pessoas' => []] + $reuniao);
+$marcar('só com o obrigatório', 'bia', ['titulo' => 'Mínimo', 'data' => '2027-03-01', 'hora' => '08:15']);
+$marcar('sem detalhes e com espaços no título', 'bia', ['titulo' => '  Espaços  ', 'descricao' => '   '] + $reuniao);
+foreach ([
+    'sem título' => ['titulo' => ' '], 'com título grande demais' => ['titulo' => str_repeat('a', 256)], 'com detalhes grandes demais' => ['descricao' => str_repeat('a', 2001)],
+    'em categoria que não existe' => ['categoria' => 'festa'], 'sem dia' => ['data' => null], 'sem hora' => ['hora' => null], 'com hora impossível' => ['hora' => '25:00'],
+    'de menos de 15 minutos' => ['duracao_horas' => 0.2], 'de mais de um dia' => ['duracao_horas' => 24.5],
+    'com término antes do início' => ['duracao_modo' => false, 'data_fim' => '2027-01-31', 'hora_fim' => '08:00'],
+    'com término igual ao início' => ['duracao_modo' => false, 'data_fim' => '2027-01-31', 'hora_fim' => '09:00'],
+    'com quem não existe' => ['pessoas' => [99999]], 'com tarefa que não existe' => ['tarefa' => 99999], 'com sistema que não existe' => ['categoria' => 'deploy', 'sistema' => 99999],
+] as $n => $muda) {
+    $marcar($n, 'bia', $muda + $reuniao);
+}
+$marcar('por quem não vê a Agenda', 'edu', $reuniao);
+$marcar('por quem só lê', 'tudo', $reuniao);
+$db->exec("UPDATE teste.compromissos SET lembrete_enviado_em='2027-01-01 10:00:00'");
+copiar(COMPARA);
+$remarcar('o título, sem mudar a hora', 'bia', $c2, ['titulo' => 'Virada do banco', 'categoria' => 'deploy', 'sistema' => $sis, 'hora' => '23:30'] + $reuniao);
+$remarcar('a hora, que pede lembrete novo', 'bia', $c2, ['titulo' => 'Virada do banco', 'hora' => '22:00', 'pessoas' => [$ana, $bia]] + $reuniao);
+$remarcar('o de outra pessoa', 'caio', $c3, $reuniao);
+$remarcar('o de outra pessoa, por quem tria', 'ana', $c3, ['titulo' => 'Implantação do módulo', 'tarefa' => null] + $reuniao);
+$remarcar('para um término impossível', 'ana', $c3, ['duracao_modo' => false, 'data_fim' => '2027-01-01', 'hora_fim' => '08:00'] + $reuniao);
+$remarcar('por quem só lê', 'tudo', $c3, $reuniao);
+$remarcar('o que não existe', 'ana', 99999, $reuniao);
+$desmarcar('o de outra pessoa', 'caio', $c1);
+$desmarcar('o próprio', 'ana', $c1);
+$desmarcar('o de outra pessoa, por quem tria', 'ana', $c3);
+$desmarcar('o que não existe', 'ana', $c1);
+$reagendar = fn (string $n, string $q, int $id, ?string $para, ?string $de) => $simples("agenda: prazo $n", $q, 'POST', "/agenda/tarefas/$id/reagendar", ['prazo' => $para, 'de_prazo' => $de], "/api/agenda/tarefas/$id/prazo", ['prazo' => $para, 'de' => $de]);
+$prazoDe = fn (int $id) => um("SELECT DATE(prazo) FROM teste.tarefas WHERE id=$id") ?: null;
+$db->exec("UPDATE teste.tarefas SET responsavel_id=$bia WHERE id=$b");
+$db->exec("UPDATE teste.tarefas SET responsavel_id=$bia, combinado_para='2027-01-10' WHERE id=$bug");
+copiar(COMPARA);
+$reagendar('pela responsável', 'bia', $b, '2027-02-10', $prazoDe($b));
+$reagendar('por quem tria', 'ana', $b, '2027-02-11', $prazoDe($b));
+$reagendar('por outra pessoa', 'caio', $b, '2027-02-12', $prazoDe($b));
+$reagendar('de um dia que já mudou', 'bia', $b, '2027-02-12', '2026-01-01');
+$reagendar('para dia nenhum', 'bia', $b, null, $prazoDe($b));
+$reagendar('para depois do combinado', 'bia', $bug, '2027-01-20', $prazoDe($bug));
+$reagendar('por quem só lê', 'tudo', $b, '2027-02-12', $prazoDe($b));
+
+// O que a Agenda mostra: os mesmos compromissos, com as mesmas pessoas.
+$html = pedir('GET', PHP_.'/agenda?visao=mes&em=2027-01-31', [$login['ana']['cookie']])[1];
+$faixa = json_decode(pedir('GET', RUST.'/api/agenda?de=2026-12-27&ate=2027-02-06', [$login['ana']['cookie']])[1], true);
+$ids = fn (string $b) => $db->query("SELECT id FROM $b.compromissos WHERE data<='2027-02-06' AND data_fim>='2026-12-27' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+$da = array_column($faixa['compromissos'], null, 'id');
+ksort($da);
+confere('agenda: os mesmos compromissos no mês ('.count($da).')', array_map('intval', $ids('teste')), array_keys($da));
+// O PHP põe a lista na página como JSON dentro de texto: cada barra vem dobrada.
+$pagina = str_replace('\\\\', '\\', html_entity_decode($html));
+$naTela = array_filter($da, fn ($c) => ! str_contains($pagina, trim(json_encode($c['titulo']), '"')));
+confere('agenda: todos também na página do PHP', [], array_column($naTela, 'titulo'));
+foreach (['edu' => 403, 'tudo' => 200] as $q => $esperado) {
+    confere("agenda: $q lê", [pedir('GET', PHP_.'/agenda', [$login[$q]['cookie']])[0], $esperado], [pedir('GET', RUST.'/api/agenda?de=2027-01-01&ate=2027-01-31', [$login[$q]['cookie']])[0], $esperado]);
+}
+
 // O sino: a mesma lista, e dar por lido grava igual.
 $sino = function (string $q) use ($login, $caminho, $limpo, $desenhos, $gente) {
     $cab = [$login[$q]['cookie'], 'X-CSRF-TOKEN: '.$login[$q]['token'], 'Accept: application/json'];
@@ -534,6 +614,8 @@ $sino = function (string $q) use ($login, $caminho, $limpo, $desenhos, $gente) {
         $href = $caminho($a->getAttribute('href'));
         if (preg_match('~/(\d+)/abrir$~', $href, $m) && str_contains((string) um("SELECT rota FROM teste.notificacoes WHERE id=$m[1]"), '/tarefas')) {
             $href = 'tarefa '.um("SELECT tarefa_id FROM teste.notificacoes WHERE id=$m[1]");
+        } elseif ($m && $q !== 'edu' && preg_match('~/agenda\?em=([\d-]+)~', (string) um("SELECT rota FROM teste.notificacoes WHERE id=$m[1]"), $d)) {
+            $href = "dia $d[1]";
         }
         $s = $a->getElementsByTagName('span');
         preg_match('/--(crit|warn|brand)/', $s[0]->getAttribute('style'), $tom);
@@ -542,7 +624,7 @@ $sino = function (string $q) use ($login, $caminho, $limpo, $desenhos, $gente) {
         $php[] = [$href, trim($s[3]->textContent), $meta, $tom[1], $a->getElementsByTagName('path')[0]->getAttribute('d'), $a->getElementsByTagName('button')->length === 0];
     }
     confere("sino de $q: ".count($php).' avisos, '.$r['nao_lidas'].' não lidos', [$r['nao_lidas'], $r['ultimo_id'], $r['ultimo_sonoro_id'], $php],
-        [$rust['nao_lidos'], $rust['ultimo'], $rust['ultimo_sonoro'], array_map(fn ($a) => [$a['caminho'] ?? "tarefa {$a['tarefa']}", $a['titulo'], $a['meta'] === null ? null : preg_replace('/\s+/u', ' ', $a['meta']), $a['tom'], $desenhos[$a['icone']] ?? $desenhos['tag'], $a['lido']], $rust['avisos'])]);
+        [$rust['nao_lidos'], $rust['ultimo'], $rust['ultimo_sonoro'], array_map(fn ($a) => [$a['caminho'] ?? ($a['dia'] ? "dia {$a['dia']}" : "tarefa {$a['tarefa']}"), $a['titulo'], $a['meta'] === null ? null : preg_replace('/\s+/u', ' ', $a['meta']), $a['tom'], $desenhos[$a['icone']] ?? $desenhos['tag'], $a['lido']], $rust['avisos'])]);
 };
 $dela = fn (string $q) => (int) um("SELECT MAX(id) FROM teste.notificacoes WHERE destinatario_id={$gente[$q]} AND lida_em IS NULL");
 foreach (['ana', 'bia', 'caio', 'edu'] as $q) {

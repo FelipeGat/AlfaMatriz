@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
 use sqlx::Row;
 
@@ -15,12 +15,15 @@ use crate::dominio::{Id, Instante};
 use crate::registro;
 use crate::sessao::Quem;
 
-/// Uma porta. O endereço é relativo ao AlfaMatriz; sem ele, é este quadro.
+/// Uma porta. O endereço é relativo ao AlfaMatriz; sem ele, é uma das telas deste programa.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Item {
     pub rotulo: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caminho: Option<&'static str>,
+    /// Qual das telas daqui: "tarefas" ou "agenda".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tela: Option<&'static str>,
     pub icone: &'static str,
     /// O recurso que precisa poder ler. Documentos não tem: o acesso é pela pasta.
     #[serde(skip)]
@@ -28,12 +31,17 @@ pub struct Item {
 }
 
 const fn item(rotulo: &'static str, caminho: &'static str, recurso: &'static str, icone: &'static str) -> Item {
-    Item { rotulo, caminho: Some(caminho), icone, recurso: Some(recurso) }
+    Item { rotulo, caminho: Some(caminho), tela: None, icone, recurso: Some(recurso) }
 }
 
-const TAREFAS: Item = Item { rotulo: "Tarefas", caminho: None, icone: "view-grid", recurso: Some("tarefas") };
+const fn daqui(rotulo: &'static str, tela: &'static str, icone: &'static str) -> Item {
+    Item { rotulo, caminho: None, tela: Some(tela), icone, recurso: Some(tela) }
+}
+
+const TAREFAS: Item = daqui("Tarefas", "tarefas", "view-grid");
+const AGENDA: Item = daqui("Agenda", "agenda", "calendar");
 const DOCUMENTOS: Item =
-    Item { rotulo: "Documentos", caminho: Some("/comercial/documentos"), icone: "document", recurso: None };
+    Item { rotulo: "Documentos", caminho: Some("/comercial/documentos"), tela: None, icone: "document", recurso: None };
 
 const GRUPOS: [(&str, &[Item]); 6] = [
     (
@@ -82,7 +90,7 @@ const GRUPOS: [(&str, &[Item]); 6] = [
         "Desenvolvimento",
         &[
             TAREFAS,
-            item("Agenda", "/agenda", "agenda", "calendar"),
+            AGENDA,
             item("Manutenção e atualizações", "/manutencao", "manutencao", "wrench"),
             item("Monitor", "/monitor", "monitor", "signal"),
         ],
@@ -102,7 +110,7 @@ const GRUPOS: [(&str, &[Item]); 6] = [
 const ABAS: [Item; 4] = [
     item("Hoje", "/secretario", "secretario", "sun"),
     TAREFAS,
-    item("Agenda", "/agenda?visao=lista", "agenda", "calendar"),
+    AGENDA,
     item("Central IA", "/central-ia", "central_ia", "chat"),
 ];
 
@@ -185,6 +193,8 @@ pub struct Aviso {
     pub tarefa: Option<Id>,
     /// O aviso pede a lista do que espera a pessoa.
     pub espera: bool,
+    /// O aviso é da Agenda: abre neste dia.
+    pub dia: Option<NaiveDate>,
 }
 
 #[derive(Debug, Serialize)]
@@ -200,15 +210,23 @@ pub struct Sino {
 /// O que muda no sino de cada pessoa: quantos não lidos e qual o mais novo.
 pub type Sinos = BTreeMap<Id, (i64, Id)>;
 
-/// O endereço gravado aponta para o quadro do AlfaMatriz? Devolve o que vem depois do `?`.
-fn no_quadro(rota: &str) -> Option<&str> {
+/// O endereço gravado aponta para esta tela do AlfaMatriz? Devolve o que vem depois do `?`.
+fn na_tela<'a>(rota: &'a str, tela: &str) -> Option<&'a str> {
     let caminho = match rota.split_once("://") {
         Some((_, resto)) => resto.find('/').map_or("/", |i| &resto[i..]),
         None => rota,
     };
     let caminho = caminho.split('#').next().unwrap_or_default();
     let (caminho, consulta) = caminho.split_once('?').unwrap_or((caminho, ""));
-    (caminho.trim_end_matches('/') == "/tarefas").then_some(consulta)
+    (caminho.trim_end_matches('/') == tela).then_some(consulta)
+}
+
+fn no_quadro(rota: &str) -> Option<&str> {
+    na_tela(rota, "/tarefas")
+}
+
+fn na_agenda(rota: &str) -> Option<NaiveDate> {
+    na_tela(rota, "/agenda")?.split('&').find_map(|p| p.strip_prefix("em=")?.parse().ok())
 }
 
 impl Banco {
@@ -247,6 +265,7 @@ impl Banco {
             let id: Id = l.try_get("id")?;
             let rota: Option<String> = l.try_get("rota")?;
             let aqui = rota.as_deref().and_then(no_quadro).filter(|_| !acompanha(quem));
+            let dia = rota.as_deref().and_then(na_agenda).filter(|_| !acompanha(quem) && quem.agenda.ler);
             Ok(Aviso {
                 id,
                 icone: l.try_get("icone")?,
@@ -261,7 +280,7 @@ impl Banco {
                 lido: l.try_get::<i64, _>("lido")? != 0,
                 caminho: if acompanha(quem) {
                     Some(format!("/secretario/acompanhamentos?notificacao={id}#notificacoes"))
-                } else if aqui.is_none() {
+                } else if aqui.is_none() && dia.is_none() {
                     // O AlfaMatriz dá por lido e leva ao lugar certo.
                     Some(format!("/notificacoes/{id}/abrir"))
                 } else {
@@ -269,6 +288,7 @@ impl Banco {
                 },
                 tarefa: if aqui.is_some() { l.try_get("tarefa_id")? } else { None },
                 espera: aqui.is_some_and(|c| c.split('&').any(|p| p == "esperando=1")),
+                dia,
             })
         })
         .collect::<sqlx::Result<_>>()?;
@@ -341,5 +361,8 @@ mod testes {
         assert_eq!(no_quadro("https://a.b/tarefas/12/ficha"), None);
         assert_eq!(no_quadro("https://a.b"), None);
         assert_eq!(no_quadro("/agenda?volta=/tarefas"), None);
+        assert_eq!(na_agenda("https://a.b/agenda?em=2027-01-05"), "2027-01-05".parse().ok());
+        assert_eq!(na_agenda("https://a.b/secretario/agenda?em=2027-01-05"), None);
+        assert_eq!(na_agenda("/agenda?em=amanha"), None);
     }
 }

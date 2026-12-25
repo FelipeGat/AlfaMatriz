@@ -170,3 +170,95 @@ async fn o_sino_de_cada_pessoa() {
     let sinos = banco.sinos().await.unwrap();
     assert_eq!((sinos[&1], sinos[&2]), ((0, 4), (1, 3)));
 }
+
+#[tokio::test]
+async fn a_agenda_marca_remarca_e_desmarca() {
+    use tarefas::acoes::{Acao, Casa, Erro};
+    use tarefas::sessao::NaAgenda;
+
+    let Some(banco) = preparar("agenda").await else {
+        eprintln!("PULADO: sem MySQL");
+        return;
+    };
+    let dia = |d: &str| d.parse::<chrono::NaiveDate>().unwrap();
+    let casa = std::sync::Arc::new(Casa { url: "https://velho".into(), ..Casa::default() });
+    let ana = Quem { id: 1, nome: "Ana".into(), ler: true, ..Quem::default() };
+    let acao = async |quem: &Quem| Acao::nova(&banco, quem.clone(), casa.clone()).await.unwrap();
+    let m = |j: serde_json::Value| serde_json::from_value::<tarefas::agenda::Marcacao>(j).unwrap();
+    let vazia = banco.marca_da_agenda().await.unwrap();
+
+    let mut a = acao(&ana).await;
+    let dados = serde_json::json!({"titulo": " Virada ", "categoria": "deploy", "sistema": 7, "tarefa": 1, "data": "2027-01-31",
+        "hora": "23:00", "duracao_horas": 2.5, "pessoas": [2, 1, 2]});
+    let (id, quando) = a.marcar(m(dados.clone())).await.unwrap();
+    a.valer().await.unwrap();
+    assert_eq!(quando, "31/01, 23:00–01:30");
+    let marca = banco.marca_da_agenda().await.unwrap();
+    assert_ne!(marca, vazia);
+
+    // Aparece nos dois dias que toca, e só neles.
+    for (d, n) in [("2027-01-30", 0), ("2027-01-31", 1), ("2027-02-01", 1), ("2027-02-02", 0)] {
+        assert_eq!(banco.agenda(dia(d), dia(d)).await.unwrap().compromissos.len(), n, "{d}");
+    }
+    let f = banco.agenda(dia("2027-01-01"), dia("2027-02-28")).await.unwrap();
+    let c = &f.compromissos[0];
+    assert_eq!((c.titulo.as_str(), c.hora.as_str(), c.hora_fim.as_str(), c.data_fim), ("Virada", "23:00", "01:30", dia("2027-02-01")));
+    assert_eq!((c.duracao_horas, c.sistema, &c.pessoas[..], &f.com_reuniao[..]), (Some(2.5), Some(7), &[1, 2][..], &[1][..]));
+
+    // Quem só participa não mexe; quem faz triagem, sim.
+    let mut bia = Quem { id: 2, nome: "Bia".into(), ler: true, ..Quem::default() };
+    assert!(matches!(acao(&bia).await.desmarcar(id).await, Err(Erro::Proibido(_))));
+    assert!(matches!(acao(&bia).await.remarcar(id, m(dados.clone())).await, Err(Erro::Proibido(_))));
+    bia.triar = true;
+
+    // O lembrete já enviado só vale de novo se a hora mudou. A troca de pessoas muda a marca sozinha.
+    let lembrete = async || sqlx::query_scalar::<_, i64>("SELECT COUNT(lembrete_enviado_em) FROM compromissos").fetch_one(banco.pool()).await.unwrap();
+    banco.pool().execute("UPDATE compromissos SET lembrete_enviado_em = NOW()").await.unwrap();
+    let mut outro = dados.clone();
+    outro["pessoas"] = serde_json::json!([1, 3]);
+    let mut a = acao(&bia).await;
+    a.remarcar(id, m(outro.clone())).await.unwrap();
+    a.valer().await.unwrap();
+    assert_eq!(lembrete().await, 1);
+    assert_ne!(banco.marca_da_agenda().await.unwrap(), marca);
+    outro["hora"] = "22:00".into();
+    outro["categoria"] = "interna".into();
+    let mut a = acao(&bia).await;
+    a.remarcar(id, m(outro)).await.unwrap();
+    a.valer().await.unwrap();
+    assert_eq!(lembrete().await, 0);
+    let c = banco.agenda(dia("2027-01-31"), dia("2027-01-31")).await.unwrap().compromissos.remove(0);
+    assert_eq!((c.sistema, &c.pessoas[..]), (None, &[1, 3][..]), "sistema é só da janela de manutenção");
+
+    // O detalhe da tarefa traz a reunião só para quem vê a Agenda.
+    assert!(banco.detalhe(1, &ana).await.unwrap().unwrap().reunioes.is_empty());
+    let ve = Quem { agenda: NaAgenda { ler: true, ..NaAgenda::default() }, ..ana.clone() };
+    assert_eq!(banco.detalhe(1, &ve).await.unwrap().unwrap().reunioes.len(), 1);
+
+    let mut a = acao(&ana).await;
+    a.desmarcar(id).await.unwrap();
+    a.valer().await.unwrap();
+    assert_eq!(banco.marca_da_agenda().await.unwrap(), vazia);
+    assert!(matches!(acao(&ana).await.desmarcar(id).await, Err(Erro::NaoAchou(_))));
+    let avisos: Vec<(u64, String, String)> = sqlx::query_as("SELECT destinatario_id, titulo, rota FROM notificacoes ORDER BY id")
+        .fetch_all(banco.pool())
+        .await
+        .unwrap();
+    let rota = "https://velho/agenda?em=2027-01-31".to_owned();
+    let esperados = [(2, "marcou"), (1, "remarcou"), (3, "remarcou"), (1, "remarcou"), (3, "remarcou"), (3, "desmarcou")];
+    assert_eq!(avisos, esperados.map(|(p, v)| (p, format!("Alguém {v} \"Virada\""), rota.clone())));
+
+    // No sino, o aviso abre a Agenda daqui; quem não a vê continua indo pelo AlfaMatriz.
+    let caio = |ler| Quem { id: 3, ler: true, agenda: NaAgenda { ler, ..NaAgenda::default() }, ..Quem::default() };
+    let a = &banco.sino(&caio(true)).await.unwrap().avisos[0];
+    assert_eq!((a.dia, a.tarefa, a.caminho.is_none()), (Some(dia("2027-01-31")), None, true));
+    assert!(banco.sino(&caio(false)).await.unwrap().avisos[0].caminho.is_some());
+
+    // O prazo pela Agenda: só o responsável, e só se ninguém mexeu antes.
+    let prazo = |p: &str| Some(p.to_owned());
+    assert!(matches!(acao(&caio(true)).await.remarcar_prazo(1, prazo("2027-02-01"), None).await, Err(Erro::Proibido(_))));
+    let mut a = acao(&bia).await;
+    a.remarcar_prazo(1, prazo("2027-02-01"), None).await.unwrap();
+    a.valer().await.unwrap();
+    assert!(matches!(acao(&bia).await.remarcar_prazo(1, prazo("2027-02-03"), None).await, Err(Erro::Regra(_))));
+}

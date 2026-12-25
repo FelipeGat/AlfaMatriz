@@ -2,6 +2,7 @@
 #![recursion_limit = "256"]
 
 pub mod acoes;
+pub mod agenda;
 pub mod anexos;
 pub mod ao_vivo;
 pub mod banco;

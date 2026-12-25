@@ -1,5 +1,6 @@
 <script lang="ts">
     import { untrack } from 'svelte';
+    import { agenda } from './compromissos.svelte';
     import Acoes from './Acoes.svelte';
     import Anexos from './Anexos.svelte';
     import AvisosDaTarefa from './AvisosDaTarefa.svelte';
@@ -16,6 +17,7 @@
     import { movimento } from './movimento.svelte';
     import PainelDoMotivo from './PainelDoMotivo.svelte';
     import Propriedades from './Propriedades.svelte';
+    import Reunioes from './Reunioes.svelte';
     import ProximoPasso from './ProximoPasso.svelte';
     import { quadro } from './quadro.svelte';
     import { destinos, motivoParaNaoMover, PORTOES, temPortoes } from './regras';
@@ -33,6 +35,7 @@
     let noQuadro = $derived(quadro.tarefas.get(id));
     $effect(() => {
         void noQuadro;
+        void agenda.marca;
         // A que está sendo excluída some do quadro antes de o painel fechar: não há mais o que ler.
         untrack(() => { if (excluindo !== 'indo') ficha.ler(); });
         return () => ficha.parar();
@@ -67,6 +70,12 @@
         if (pendente) movimento.pendente = null;
         else if (movendo) movendo = false;
         else fechar();
+    }
+    let reserva = $derived(quadro.eu.agenda.incluir && !!t && !ficha.encerrada);
+    function reservar() {
+        // Prazo vencido não é dia de reunião: aí a sugestão é hoje.
+        const dia = t!.prazo && t!.prazo > agenda.hoje ? t!.prazo : agenda.hoje;
+        ui.compromisso = { titulo: t!.titulo, data: dia, tarefa: id, pessoas: [...new Set([t!.responsavel ?? quadro.eu.id, quadro.eu.id])] };
     }
     function abrirAcao(qual: 'arquivar' | 'duplicada') {
         menu = false;
@@ -165,19 +174,21 @@
                 <Textos {ficha} />
                 <ProximoPasso {ficha} />
                 <div class="border-y border-rule py-2"><Propriedades {ficha} /></div>
-                {#if ficha.edita}
+                {#if ficha.edita || reserva}
                     <div class="flex flex-wrap gap-2">
-                        {#if quadro.eu.incluir}
+                        {#if ficha.edita && quadro.eu.incluir}
                             <button type="button" onclick={() => (listando = true)} class={acrescentar}><span class="h-3.5 w-3.5"><Icone nome="certo" peso={1.7} /></span>Checklist</button>
                             <button type="button" onclick={() => anexos?.escolher()} title="Imagem, PDF, log ou planilha. Print cola com Ctrl+V, com a tarefa aberta." class={acrescentar}><span class="h-3.5 w-3.5"><Icone nome="clipe" peso={1.7} /></span>Anexo</button>
                             {#if !t.mae}<button type="button" onclick={() => (ui.nova = { mae: { id, titulo: t.titulo, tipo: t.tipo, sistema: t.sistema } })} class={acrescentar}><span class="h-3.5 w-3.5"><Icone nome="subtarefa" peso={1.7} /></span>Subtarefa</button>{/if}
                         {/if}
+                        {#if reserva}<button type="button" onclick={reservar} title="Marca na agenda um horário para esta tarefa" class={acrescentar}><span class="h-3.5 w-3.5"><Icone nome="calendario" peso={1.7} /></span>Reservar tempo</button>{/if}
                     </div>
                 {/if}
                 {#if d}
                     <div class="flex flex-col gap-6 pt-1">
                         <Entregas {ficha} />
                         <Checklist {ficha} bind:aberto={listando} />
+                        <Reunioes {ficha} />
                         <Ligacoes {ficha} />
                         <Anexos bind:this={anexos} {ficha} />
                         <HistoricoDaTarefa {ficha} />

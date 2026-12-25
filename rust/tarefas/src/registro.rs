@@ -274,6 +274,20 @@ pub async fn alterar(
     Ok(nomes)
 }
 
+/// Grava todos os campos, mudados ou não: é o que o Laravel faz quando a hora vem sem segundos.
+pub async fn regravar(c: &mut MySqlConnection, tabela: &'static str, id: Id, campos: Campos) -> sqlx::Result<()> {
+    let mut q = QueryBuilder::new("UPDATE ");
+    q.push(tabela).push(" SET ");
+    for (campo, valor) in campos {
+        q.push(campo).push(" = ");
+        valor.ligar(&mut q);
+        q.push(", ");
+    }
+    q.push("updated_at = ").push_bind(agora()).push(" WHERE id = ").push_bind(id);
+    q.build().execute(c).await?;
+    Ok(())
+}
+
 /// Apaga de vez, guardando na auditoria como a linha era.
 pub async fn excluir(c: &mut MySqlConnection, quem: &Quem, m: &Modelo, id: Id) -> sqlx::Result<()> {
     let colunas: Vec<&'static str> = m.inteiros.iter().chain(m.textos).copied().collect();

@@ -27,6 +27,14 @@ pub struct Chaveiro {
     pub url: String,
 }
 
+/// O que a pessoa pode na Agenda, que tem permissão própria.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct NaAgenda {
+    pub ler: bool,
+    pub incluir: bool,
+    pub editar: bool,
+}
+
 /// A pessoa ligada e o que ela pode, como `User::canPermissao`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Quem {
@@ -42,8 +50,7 @@ pub struct Quem {
     pub admin: bool,
     /// Conta de painel na parede: não sai por ficar parada.
     pub exibicao: bool,
-    #[serde(skip)]
-    pub agenda: bool,
+    pub agenda: NaAgenda,
     /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
     #[serde(skip)]
     pub leituras: BTreeSet<String>,
@@ -63,7 +70,7 @@ impl Quem {
 
     /// Transformar um compromisso da Agenda em tarefa mexe nas duas telas.
     pub fn vira_compromisso(&self) -> bool {
-        self.incluir && self.agenda
+        self.incluir && self.agenda.editar
     }
 }
 
@@ -246,7 +253,11 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
                 quem.excluir |= pode("excluir")?;
             }
             Some("tarefas_triagem") => quem.triar |= pode("incluir")?,
-            Some("agenda") => quem.agenda |= pode("editar")?,
+            Some("agenda") => {
+                quem.agenda.ler |= pode("ler")?;
+                quem.agenda.incluir |= pode("incluir")?;
+                quem.agenda.editar |= pode("editar")?;
+            }
             _ => {}
         }
     }

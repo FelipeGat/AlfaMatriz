@@ -12,6 +12,7 @@
              style="border-color: rgb(var(--{a.erro ? 'crit' : 'good'}) / 0.5)">
             <span class="mt-0.5 h-4 w-4 shrink-0" style="color: rgb(var(--{a.erro ? 'crit' : 'good'}))"><Icone nome={a.erro ? 'alerta' : 'certo'} /></span>
             <p class="flex-1 min-w-0 break-words">{a.texto}</p>
+            {#if a.acao}<button type="button" onclick={() => { a.acao!.fazer(); dispensar(a.id); }} class="-my-1.5 h-8 max-md:h-11 shrink-0 px-1 font-semibold text-brand-text underline-offset-4 hover:underline">{a.acao.nome}</button>{/if}
             <button type="button" onclick={() => dispensar(a.id)} aria-label="Fechar o aviso"
                     class="-my-1.5 -mr-1.5 h-8 w-8 max-md:h-11 max-md:w-11 shrink-0 rounded-control flex items-center justify-center text-ink-mute hover:text-ink">
                 <span class="h-3.5 w-3.5"><Icone nome="fechar" /></span></button>

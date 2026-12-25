@@ -266,6 +266,86 @@ const testes = {
             igual(p.erros, [], 'erros');
         }
     },
+    async 'agenda: semana, mês, lista, dia e janela'() {
+        const p = await pagina(NORMAL);
+        await p.goto(NORMAL + 'agenda');
+        const semana = p.locator('[data-semana]');
+        await semana.locator('[data-compromisso]').first().waitFor();
+        await p.locator('[data-agora]').waitFor({ state: 'attached' });
+        await p.foto('20-agenda-semana');
+        await p.semVazar('semana');
+        // Bloco nenhum passa da coluna, e os que se cruzam não se tapam.
+        const tapados = await p.locator('[data-horas]').evaluateAll((l) => l.flatMap((d) => {
+            const r = [...d.querySelectorAll('[data-compromisso]')].map((b) => b.getBoundingClientRect());
+            return r.flatMap((a, i) => r.slice(i + 1).filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 2 && b.top < a.bottom - 2).map(() => d.dataset.horas));
+        }));
+        igual(tapados, [], 'compromissos um em cima do outro');
+        await semana.locator('[data-compromisso]').first().click();
+        await p.getByRole('dialog').getByRole('heading', { name: 'Editar compromisso' }).waitFor();
+        await p.foto('21-agenda-janela');
+        await p.keyboard.press('Escape');
+        await p.getByRole('dialog').waitFor({ state: 'detached' });
+        await p.getByRole('button', { name: 'Mês', exact: true }).click();
+        await p.locator('[data-mes]').waitFor();
+        await p.foto('22-agenda-mes');
+        igual(await p.locator('[data-mes] [data-dia]').count(), 42, 'dias do mês');
+        await p.locator('[data-mes] [data-dia]').filter({ has: p.locator('[aria-current=date]') }).click({ position: { x: 60, y: 8 } });
+        await p.getByRole('dialog').getByRole('heading', { name: /^Hoje/ }).waitFor();
+        await p.waitForTimeout(200);
+        await p.foto('23-agenda-dia');
+        await p.keyboard.press('Escape');
+        await p.getByRole('button', { name: 'Lista', exact: true }).click();
+        await p.getByRole('heading', { name: 'Hoje', exact: true }).waitFor();
+        await p.foto('24-agenda-lista');
+        // O "voltar" do navegador desfaz cada passo.
+        await p.goBack();
+        await p.locator('[data-mes]').waitFor();
+        await p.goBack();
+        await semana.waitFor();
+        igual(p.erros, [], 'erros');
+    },
+    async 'agenda no claro, no celular e no pior caso'() {
+        const claro = await pagina(NORMAL, { claro: true });
+        for (const v of ['semana', 'mes', 'lista']) {
+            await claro.goto(`${NORMAL}agenda?visao=${v}`);
+            await claro.locator('[data-compromisso], [data-item]').first().waitFor();
+            await claro.foto(`25-agenda-claro-${v}`);
+        }
+        await claro.getByRole('button', { name: '+ Novo compromisso' }).click();
+        await claro.getByRole('dialog').waitFor();
+        await claro.foto('25-agenda-claro-janela');
+        const c = await pagina(NORMAL, { viewport: CELULAR });
+        await c.goto(NORMAL + 'agenda');
+        await c.locator('[data-lista-da-agenda] [data-item]').first().waitFor();
+        await c.foto('26-agenda-celular-lista');
+        await c.semVazar('lista no celular');
+        await c.getByRole('button', { name: '+ Novo compromisso' }).click();
+        await c.getByRole('dialog').waitFor();
+        await c.foto('26-agenda-celular-janela');
+        await c.keyboard.press('Escape');
+        for (const v of ['Mês', 'Semana']) {
+            await c.getByRole('button', { name: v, exact: true }).click();
+            await c.locator(v === 'Mês' ? '[data-mes]' : '[data-semana]').waitFor();
+            await c.waitForTimeout(150);
+            await c.foto(`26-agenda-celular-${v === 'Mês' ? 'mes' : 'semana'}`);
+            await c.semVazar(`${v} no celular`);
+        }
+        igual([...claro.erros, ...c.erros], [], 'erros');
+        for (const [nome, viewport] of [['computador', COMPUTADOR], ['celular', CELULAR]]) {
+            const p = await pagina(PIOR, { viewport });
+            for (const v of ['semana', 'mes', 'lista']) {
+                await p.goto(`${PIOR}agenda?visao=${v}`);
+                await p.locator('[data-semana], [data-mes], [data-lista-da-agenda]').waitFor();
+                await p.waitForTimeout(150);
+                await p.foto(`27-agenda-pior-${nome}-${v}`);
+                await p.semVazar(`pior caso ${nome} ${v}`);
+            }
+            await p.locator('[data-item^=c]').first().click();
+            await p.getByRole('dialog').waitFor();
+            await p.foto(`27-agenda-pior-${nome}-janela`);
+            igual(p.erros, [], 'erros');
+        }
+    },
 };
 
 const resultados = await Promise.all(Object.entries(testes).map(async ([nome, teste]) => {

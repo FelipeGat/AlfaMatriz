@@ -411,6 +411,17 @@ CREATE TABLE `compromissos` (
   CONSTRAINT `compromissos_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE SET NULL,
   CONSTRAINT `compromissos_tarefa_id_foreign` FOREIGN KEY (`tarefa_id`) REFERENCES `tarefas` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `compromisso_participantes` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `compromisso_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  `data` date NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `compromisso_participantes_compromisso_id_user_id_unique` (`compromisso_id`,`user_id`),
+  KEY `compromisso_participantes_user_id_data_index` (`user_id`,`data`),
+  CONSTRAINT `compromisso_participantes_compromisso_id_foreign` FOREIGN KEY (`compromisso_id`) REFERENCES `compromissos` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `compromisso_participantes_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `suporte_atendimentos` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `tarefa_id` bigint unsigned NOT NULL,

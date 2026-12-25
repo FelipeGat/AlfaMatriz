@@ -13,7 +13,7 @@
     const linha = 'group flex items-center gap-3 h-item text-[13.5px] font-medium transition-colors border-l-[3px] px-[13px] my-[3px] rail:lg:my-0 rail:lg:justify-center rail:lg:pl-0 rail:lg:pr-[3px] max-md:my-0 max-md:h-11 max-md:border-l-0 max-md:px-4 max-md:text-[16px] max-md:font-normal max-md:border-b max-md:border-b-rule max-md:last:border-b-0';
     const redondo = 'h-[30px] w-[30px] max-md:h-11 max-md:w-11 shrink-0 rounded-ctl text-ink-mute hover:text-ink hover:bg-chip transition flex items-center justify-center';
     const daConta = 'flex w-full items-center gap-2.5 px-3 py-2.5 max-md:min-h-11 text-[13px] text-ink-dim transition';
-    const daqui = (i: ItemDoMenu) => !i.caminho;
+    const daqui = (i: ItemDoMenu) => !!i.tela && i.tela === ui.tela;
 </script>
 
 {#if moldura.gaveta}<button type="button" tabindex="-1" aria-hidden="true" onclick={() => (moldura.gaveta = false)} class="fixed inset-0 z-30 cursor-default bg-black/60 lg:hidden"></button>{/if}
@@ -40,7 +40,7 @@
                 <span class="h-3 w-3 transition-transform {fechado ? '-rotate-90' : ''}"><IconeDoSistema nome="chevron-down" peso={1.5} /></span></button>
             <div id="menu-grupo-{i}" class="max-md:mx-4 max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-line max-md:bg-panel {fechado ? 'hidden rail:lg:block' : ''}">
                 {#each grupo.itens as item (item.rotulo)}
-                    <a href={moldura.endereco(item)} title={item.rotulo} aria-current={daqui(item) ? 'page' : undefined}
+                    <a href={moldura.endereco(item)} onclick={(e) => moldura.seguir(e, item)} title={item.rotulo} aria-current={daqui(item) ? 'page' : undefined}
                        class="{linha} {daqui(item) ? 'bg-nav-active text-brand-text border-brand' : 'text-ink-dim border-transparent hover:bg-chip hover:text-ink'}">
                         <span class="h-[18px] w-[18px] shrink-0 {daqui(item) ? 'text-brand-text' : 'text-ink-mute group-hover:text-ink-dim'}"><IconeDoSistema nome={item.icone} /></span>
                         <span class="truncate rail:lg:hidden">{item.rotulo}</span>
@@ -81,7 +81,7 @@
     <nav class="abas-celular md:hidden" aria-label="Abas">
         {#each quadro.menu.abas as aba (aba.rotulo)}
             <a href={moldura.endereco(aba)} class="aba-celular {moldura.gaveta ? 'aba-celular--apagada' : ''}" data-ativa={daqui(aba) ? '' : undefined} aria-current={daqui(aba) ? 'page' : undefined}
-               onclick={(e) => { if (daqui(aba) && moldura.gaveta) { e.preventDefault(); moldura.gaveta = false; } }}>
+               onclick={(e) => moldura.seguir(e, aba)}>
                 <span class="aba-celular__icone"><IconeDoSistema nome={aba.icone} /></span><span>{aba.rotulo}</span></a>
         {/each}
         <button type="button" onclick={() => (moldura.gaveta = !moldura.gaveta)} aria-expanded={moldura.gaveta} aria-controls="menu-principal" data-ativa={moldura.gaveta ? '' : undefined} class="aba-celular">

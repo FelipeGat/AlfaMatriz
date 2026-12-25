@@ -27,7 +27,7 @@ await sql(`INSERT INTO users (id,name,email,password,primeiro_acesso) VALUES (1,
     INSERT INTO perfis (id,nome,slug,nao_expira_por_ociosidade) VALUES (1,'Admin','admin',0),(2,'Membro','membro',0),(3,'Exibição','exibicao',1);
     INSERT INTO permissoes (id,recurso,descricao) VALUES (1,'tarefas','x'),(2,'tarefas_triagem','x'),(3,'agenda','x'),(4,'secretario','x'),(5,'central_ia','x'),(6,'dashboard','x'),(7,'revendas','x'),(8,'financeiro','x'),(9,'cobrancas','x'),(10,'manutencao','x'),(11,'usuarios','x'),(12,'relatorios','x'),(13,'leads','x'),(14,'monitor','x');
     INSERT INTO perfil_user (user_id,perfil_id) VALUES (1,1),(2,2),(3,2),(4,3);
-    INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,1,1,1,1,1),(1,2,1,1,1,1),(1,3,1,1,1,1),(2,1,1,1,1,0),(3,1,1,0,0,0);
+    INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,1,1,1,1,1),(1,2,1,1,1,1),(1,3,1,1,1,1),(2,1,1,1,1,0),(2,3,1,1,1,0),(3,1,1,0,0,0);
     INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) SELECT 1,id,1 FROM permissoes WHERE id>3;
     INSERT INTO sistemas (id,nome,slug,natureza) VALUES (7,'AlfaGym','alfagym','produto'),(8,'AlfaMatriz','alfamatriz','interno');`);
 /** A hora que o Laravel gravaria: a de São Paulo, sem fuso. */
@@ -766,7 +766,7 @@ const testes = {
         await p.getByText('matriz POST /logout').waitFor();
 
         const b = await como(2, { claro: true });
-        igual((await b.getByRole('navigation', { name: 'Menu principal' }).getByRole('link').allInnerTexts()).map((t) => t.trim()), ['Projetos', 'Tarefas'], 'portas da Bia');
+        igual((await b.getByRole('navigation', { name: 'Menu principal' }).getByRole('link').allInnerTexts()).map((t) => t.trim()), ['Projetos', 'Tarefas', 'Agenda'], 'portas da Bia');
         await b.foto('43-menu-membro-claro');
         const t = await como(4);
         igual(await t.getByRole('button', { name: /^Notificações/ }).count(), 0, 'o telão não tem sino');
@@ -895,6 +895,263 @@ const testes = {
             igual((await p.painel.boundingBox()).x, 0, 'o painel começa na beira da janela');
             await p.context().close();
         } finally { await quem.close(); }
+    },
+    async 'agenda: marca, remarca, avisa quem vai e desmarca'() {
+        const titulo = 'Alinhamento da entrega';
+        const tarefa = await nasceu('Ligada ao compromisso', { responsavel_id: 2 });
+        const p = await como(1);
+        const b = await como(2);
+        await b.getByRole('link', { name: 'Agenda', exact: true }).first().click();
+        await b.locator('[data-semana]').waitFor();
+        await p.getByRole('link', { name: 'Agenda', exact: true }).first().click();
+        await p.locator('[data-semana]').waitFor();
+        certo(new URL(p.url()).pathname === '/agenda', 'o endereço é o da Agenda');
+        // Clicar num horário vazio já traz o dia e a hora.
+        const hoje = await p.locator('[data-dia][aria-current=date]').getAttribute('data-dia');
+        const coluna = p.locator(`[data-horas="${hoje}"]`);
+        const h = (await coluna.boundingBox()).height / 24;
+        await coluna.click({ position: { x: 40, y: h * 10 + 3 } });
+        await p.painel.getByLabel('Título').fill(titulo);
+        igual([await p.painel.getByLabel('Início', { exact: true }).inputValue(), await p.painel.getByLabel('Hora de início').inputValue()], [hoje, '10:00'], 'dia e hora do clique');
+        const dura = p.painel.getByLabel('Quanto dura');
+        igual(await dura.inputValue(), '1h', 'a duração de partida');
+        await p.painel.getByRole('button', { name: 'Mais 15 minutos' }).click();
+        igual(await dura.inputValue(), '1h15', 'a seta anda 15 minutos');
+        for (const [escrito, fica, termina] of [['2:45', '2h45', '12:45'], ['45 min', '45 min', '10:45'], ['bobagem', '45 min', '10:45'], ['1,5', '1h30', '11:30']]) {
+            await dura.fill(escrito);
+            await dura.blur();
+            igual(await dura.inputValue(), fica, `quem digita ${escrito}`);
+            await p.painel.getByText(termina).waitFor();
+        }
+        await p.painel.getByRole('button', { name: /Bia Souza/ }).click();
+        await p.painel.getByLabel('Tarefa ligada').fill(String(tarefa));
+        await p.painel.getByRole('option', { name: 'Ligada ao compromisso' }).click();
+        await p.painel.getByRole('button', { name: 'Marcar', exact: true }).click();
+        await p.painel.waitFor({ state: 'detached' });
+        await p.locator('[data-compromisso]').getByText(titulo).waitFor();
+        await b.locator('[data-compromisso]').getByText(titulo).waitFor();
+        const [c] = await sql('SELECT * FROM compromissos WHERE titulo=?', [titulo]);
+        igual([c.data, c.hora, c.hora_fim, c.tarefa_id, c.criado_por_id], [hoje, '10:00:00', '11:30:00', tarefa, 1], 'gravado');
+        igual((await sql('SELECT user_id FROM compromisso_participantes WHERE compromisso_id=? ORDER BY user_id', [c.id])).map((x) => x.user_id), [1, 2], 'participantes');
+        igual(await um('SELECT COUNT(*) FROM notificacoes WHERE destinatario_id=2 AND titulo LIKE ?', [`%${titulo}%`]), 1, 'aviso a quem vai');
+
+        // Quem só participa vê, e não mexe.
+        await b.locator('[data-compromisso]').getByText(titulo).click();
+        await b.painel.getByText('Só quem marcou este compromisso').waitFor();
+        igual(await b.painel.getByRole('button', { name: 'Salvar' }).count(), 0, 'salvar para quem só participa');
+
+        // Muda enquanto a outra pessoa olha: a janela dela avisa.
+        await p.locator('[data-compromisso]').getByText(titulo).click();
+        await p.painel.getByRole('button', { name: 'Dia e hora' }).click();
+        igual(await p.painel.getByLabel('Hora do término').inputValue(), '11:30', 'o término gravado');
+        await p.painel.getByLabel('Hora do término').fill('09:00');
+        await p.painel.getByText('O término precisa ser depois do início.').waitFor();
+        await p.painel.getByLabel('Hora do término').fill('12:00');
+        await p.painel.getByRole('button', { name: 'Salvar' }).click();
+        await p.painel.waitFor({ state: 'detached' });
+        await b.painel.getByText('Alguém mudou este compromisso agora.').waitFor();
+        await b.painel.getByRole('button', { name: 'Ver como ficou' }).click();
+        igual(await b.painel.getByLabel('Hora do término').inputValue(), '12:00', 'como ficou');
+        await b.keyboard.press('Escape');
+
+        // Outro no mesmo horário: a Bia aparece ocupada.
+        await p.getByRole('button', { name: '+ Novo compromisso' }).click();
+        await p.painel.getByLabel('Hora de início').fill('11:45');
+        await p.painel.getByRole('button', { name: /Bia Souza conflito/ }).click();
+        await p.painel.getByText(`Bia Souza já tem “${titulo}”`).waitFor();
+        await p.foto('agenda-conflito');
+        await p.keyboard.press('Escape');
+        await p.painel.getByText('Fechar perde o que você mudou.').waitFor();
+        await p.painel.getByRole('button', { name: 'Descartar' }).click();
+
+        // Na tarefa, a reunião aparece; e ela some das duas telas ao desmarcar.
+        await p.getByRole('link', { name: 'Tarefas' }).first().click();
+        await p.abrir(tarefa);
+        await p.painel.locator('[data-reunioes]').getByText(titulo).waitFor();
+        await p.foto('agenda-na-tarefa');
+        await p.painel.locator('[data-reunioes]').getByText(titulo).click();
+        await p.getByRole('dialog').last().getByRole('button', { name: 'Desmarcar' }).click();
+        await p.getByRole('dialog').last().getByRole('button', { name: 'Desmarcar' }).click();
+        await p.painel.locator('[data-reunioes]').waitFor({ state: 'detached' });
+        await b.locator('[data-compromisso]').getByText(titulo).waitFor({ state: 'detached' });
+        igual(await um('SELECT COUNT(*) FROM compromissos WHERE id=?', [c.id]), 0, 'desmarcado');
+    },
+    async 'agenda: reservar tempo, duplicar, virar tarefa e arrastar o prazo'() {
+        const hoje = await um('SELECT DATE_FORMAT(UTC_TIMESTAMP() - INTERVAL 3 HOUR, "%Y-%m-%d")');
+        const id = await nasceu('Entregar o relatório', { responsavel_id: 1, prazo: hoje });
+        const p = await como(1);
+        await p.abrir(id);
+        await p.painel.getByRole('button', { name: 'Reservar tempo' }).click();
+        const janela = p.getByRole('dialog').last();
+        igual(await janela.getByLabel('Título').inputValue(), 'Entregar o relatório', 'título da tarefa');
+        await janela.getByRole('button', { name: 'Marcar', exact: true }).click();
+        await p.painel.locator('[data-reunioes]').getByText('Entregar o relatório').waitFor();
+        await p.painel.locator('[data-reunioes]').getByText('Entregar o relatório').click();
+        await janela.getByRole('button', { name: 'Duplicar' }).click();
+        await janela.getByRole('heading', { name: 'Novo compromisso' }).waitFor();
+        await janela.getByLabel('Título').fill('Sem tarefa');
+        await janela.getByRole('button', { name: 'Desligar a tarefa' }).click();
+        await janela.getByRole('button', { name: 'Marcar', exact: true }).click();
+        await chega('a cópia', () => um("SELECT COUNT(*) FROM compromissos WHERE titulo='Sem tarefa' AND tarefa_id IS NULL"), 1);
+        await p.getByRole('dialog', { name: 'Novo compromisso' }).waitFor({ state: 'detached' });
+        await p.keyboard.press('Escape');
+        await p.painel.waitFor({ state: 'detached' });
+
+        await p.goto(`${URL_}agenda?visao=mes`);
+        const prazo = p.locator(`[data-prazo="${id}"]`);
+        await prazo.waitFor();
+        const dias = await p.locator('[data-mes] [data-dia]').evaluateAll((l) => l.map((e) => e.dataset.dia));
+        const outro = dias[dias.indexOf(hoje) + (dias.indexOf(hoje) % 7 === 6 ? -1 : 1)];
+        await prazo.dragTo(p.locator(`[data-mes] [data-dia="${outro}"]`));
+        await chega('o prazo no outro dia', async () => String((await linha(id)).prazo).slice(0, 10), outro);
+        await p.locator(`[data-mes] [data-dia="${outro}"] [data-prazo="${id}"]`).waitFor();
+
+        const c = await um("SELECT id FROM compromissos WHERE titulo='Sem tarefa'");
+        await p.goto(`${URL_}agenda?visao=lista`);
+        await p.locator(`[data-item=c${c}]`).click();
+        await p.painel.getByRole('button', { name: 'Virar tarefa' }).click();
+        await p.painel.getByRole('heading', { name: 'Nova tarefa' }).waitFor();
+        igual(await p.painel.getByLabel('Título').inputValue(), 'Sem tarefa', 'o título vai junto');
+        await p.painel.getByRole('button', { name: 'Cancelar' }).click();
+
+        // Quem não vê a Agenda e abre o endereço dela fica no quadro.
+        const q = await como(4, { onde: 'agenda' });
+        await q.waitForFunction(() => !location.pathname.endsWith('agenda'));
+        igual(await q.locator('h1').innerText(), 'Tarefas', 'tela de quem não vê a Agenda');
+    },
+    async 'agenda: arrastar move, a borda estende e o Alt duplica'() {
+        const novo = async (titulo, data, hora, data_fim, hora_fim, dono = 1, horas = null) => {
+            const { insertId } = await sql('INSERT INTO compromissos (titulo,descricao,categoria,data,hora,data_fim,hora_fim,duracao_modo,duracao_horas,criado_por_id) VALUES (?,?,?,?,?,?,?,?,?,?)', [titulo, 'Pauta', 'cliente', data, hora, data_fim, hora_fim, horas ? 1 : 0, horas, dono]);
+            await sql('INSERT INTO compromisso_participantes (compromisso_id,user_id,data) VALUES (?,2,?)', [insertId, data]);
+            return insertId;
+        };
+        const como_esta = async (id) => { const [c] = await sql('SELECT * FROM compromissos WHERE id=?', [id]); return [c.data, c.hora.slice(0, 5), c.data_fim, c.hora_fim.slice(0, 5), c.duracao_modo, c.duracao_horas && Number(c.duracao_horas)].join(' '); };
+        // Uma semana longe de tudo: domingo, 7 de março de 2027.
+        const id = await novo('Visita', '2027-03-08', '10:00', '2027-03-08', '11:00', 1, 1);
+        const noite = await novo('Virada', '2027-03-08', '22:00', '2027-03-09', '01:00');
+        const p = await como(1);
+        await p.goto(`${URL_}agenda?visao=semana&em=2027-03-08`);
+        const bloco = (n = id, dia) => p.locator(`${dia ? `[data-horas="${dia}"] ` : ''}[data-compromisso="${n}"]`);
+        await bloco().waitFor();
+        /** Leva da parte agarrada até tantos dias para o lado e tantas horas para baixo. */
+        const levar = async (alvo, dias, horas, { pega = 'mover', antes, solta = true } = {}) => {
+            const d = await p.locator('[data-horas]').first().boundingBox();
+            const b = await alvo.boundingBox();
+            const [x, y] = pega === 'dias' ? [b.x + b.width - 3, b.y + b.height / 2] : [b.x + 20, pega === 'horas' ? b.y + b.height - 3 : b.y + 8];
+            await p.mouse.move(x, y);
+            await p.mouse.down();
+            await p.mouse.move(x + 8, y + 8);
+            await p.mouse.move(x + dias * d.width, y + (horas * d.height) / 24, { steps: 6 });
+            await antes?.();
+            if (solta) await p.mouse.up();
+        };
+        const semJanela = async (o) => { await p.waitForTimeout(120); igual(await p.getByRole('dialog').count(), 0, `janela aberta depois de ${o}`); };
+
+        await levar(bloco(), 2, 3, { antes: async () => { await p.locator('[data-dica]').getByText('qua, 10/03, 13:00–14:00').waitFor(); await p.foto('agenda-arrastando'); } });
+        await chega('movido', () => como_esta(id), '2027-03-10 13:00 2027-03-10 14:00 1 1');
+        await semJanela('mover');
+        igual(await um('SELECT descricao FROM compromissos WHERE id=?', [id]), 'Pauta', 'o resto fica como estava');
+        await p.locator('[aria-live]').getByText('Agora é qua, 10/03, 13:00–14:00.').waitFor();
+        await p.getByRole('button', { name: 'Desfazer' }).last().click();
+        await chega('desfeito', () => como_esta(id), '2027-03-08 10:00 2027-03-08 11:00 1 1');
+        await bloco(id, '2027-03-08').waitFor();
+
+        await levar(bloco(), 0, 1.5, { pega: 'horas' });
+        await chega('mais uma hora e meia', () => como_esta(id), '2027-03-08 10:00 2027-03-08 12:30 1 2.5');
+        await semJanela('estender as horas');
+        await levar(bloco(), 2, 0, { pega: 'dias', antes: () => p.foto('agenda-estendendo') });
+        await chega('três dias', () => como_esta(id), '2027-03-08 10:00 2027-03-10 12:30 0 ');
+        await bloco(id, '2027-03-10').waitFor();
+        igual(await bloco().count(), 3, 'um pedaço em cada dia');
+        await bloco(id, '2027-03-09').click();
+        await p.painel.getByText('Todo dia das').waitFor();
+        await p.getByRole('button', { name: 'Desfazer' }).waitFor({ state: 'detached' });
+        await p.foto('agenda-varios-dias');
+        await p.keyboard.press('Escape');
+        await p.painel.waitFor({ state: 'detached' });
+        // Agarrado pelo dia do meio, anda inteiro.
+        await levar(bloco(id, '2027-03-09'), 1, -1);
+        await chega('os três dias andam', () => como_esta(id), '2027-03-09 09:00 2027-03-11 11:30 0 ');
+        await levar(bloco(id, '2027-03-11'), -5, 0, { pega: 'dias' });
+        await chega('volta a um dia só', () => como_esta(id), '2027-03-09 09:00 2027-03-09 11:30 0 ');
+
+        // Esc larga onde estava, e soltar depois não abre nada.
+        await levar(bloco(), 1, 1, { antes: () => p.keyboard.press('Escape') });
+        await semJanela('desistir');
+        igual(await como_esta(id), '2027-03-09 09:00 2027-03-09 11:30 0 ', 'depois do Esc');
+        // Alt solta uma cópia, e o Desfazer apaga só ela.
+        const visitas = () => um("SELECT COUNT(*) FROM compromissos WHERE titulo='Visita'");
+        await p.keyboard.down('Alt');
+        await levar(bloco(), 3, 0, { antes: async () => { await p.locator('[data-dica]').getByText('Duplicar para').waitFor(); await p.foto('agenda-duplicando'); } });
+        await p.keyboard.up('Alt');
+        await chega('a cópia', visitas, 2);
+        igual(await como_esta(id), '2027-03-09 09:00 2027-03-09 11:30 0 ', 'o original fica');
+        const copia = await um("SELECT MAX(id) FROM compromissos WHERE titulo='Visita'");
+        igual(await como_esta(copia), '2027-03-12 09:00 2027-03-12 11:30 0 ', 'onde a cópia nasceu');
+        igual(await um('SELECT user_id FROM compromisso_participantes WHERE compromisso_id=?', [copia]), 2, 'quem participa vai junto');
+        await p.getByRole('button', { name: 'Desfazer' }).last().click();
+        await chega('a cópia desfeita', visitas, 1);
+
+        // O que vira a noite muda de hora sem perder o tamanho, e não tem borda de estender dias.
+        await p.locator('[data-semana]').evaluate((e) => (e.scrollTop = e.scrollHeight));
+        igual(await bloco(noite).locator('[data-puxa=dias]').count(), 0, 'estender dias de quem vira a noite');
+        await levar(bloco(noite, '2027-03-08'), 1, -4);
+        await chega('a noite muda de hora', () => como_esta(noite), '2027-03-09 18:00 2027-03-09 21:00 0 ');
+
+        // No mês: leva para outra semana e estende até o fim da outra.
+        await p.goto(`${URL_}agenda?visao=mes&em=2027-03-08`);
+        const celula = (dia) => p.locator(`[data-mes] [data-dia="${dia}"]`);
+        const noMes = (dia) => celula(dia).locator(`[data-compromisso="${id}"]`);
+        const puxa = async (de, para, pega) => {
+            const [b, a] = [await noMes(de).boundingBox(), await celula(para).boundingBox()];
+            await p.mouse.move(pega ? b.x + b.width - 3 : b.x + 15, b.y + 10);
+            await p.mouse.down();
+            await p.mouse.move(a.x + 20, a.y + 40, { steps: 6 });
+            if (pega) await p.foto('agenda-mes-estendendo');
+            await p.mouse.up();
+        };
+        await noMes('2027-03-09').waitFor();
+        await puxa('2027-03-09', '2027-03-17');
+        await chega('outro dia, mesma hora', () => como_esta(id), '2027-03-17 09:00 2027-03-17 11:30 0 ');
+        await semJanela('mover no mês');
+        await noMes('2027-03-17').waitFor();
+        await puxa('2027-03-17', '2027-03-23', true);
+        await chega('sete dias', () => como_esta(id), '2027-03-17 09:00 2027-03-23 11:30 0 ');
+
+        // Quem só participa não arrasta: vira clique, que abre a janela dele.
+        const b = await como(2);
+        await b.goto(`${URL_}agenda?visao=mes&em=2027-03-08`);
+        const dele = b.locator(`[data-mes] [data-dia="2027-03-17"] [data-compromisso="${id}"]`);
+        await dele.waitFor();
+        igual(await dele.locator('[data-puxa]').count(), 0, 'bordas para quem só participa');
+        await dele.dragTo(b.locator('[data-mes] [data-dia="2027-03-10"]'));
+        await b.waitForTimeout(200);
+        igual(await como_esta(id), '2027-03-17 09:00 2027-03-23 11:30 0 ', 'quem só participa não move');
+        // O servidor recusa: a tela diz e volta.
+        await p.route('**/api/agenda/compromissos/*', (r) => r.fulfill({ status: 422, contentType: 'application/json', body: '{"message":"Não deu.","erro":"Não deu."}' }));
+        await puxa('2027-03-17', '2027-03-10');
+        await p.getByRole('alert').waitFor();
+        await noMes('2027-03-17').waitFor();
+        igual(await noMes('2027-03-10').count(), 0, 'recusado volta');
+        await sql('DELETE FROM compromissos WHERE id IN (?,?)', [id, noite]);
+    },
+    async 'agenda: o aviso do sino abre o dia, em /quadro/'() {
+        const { insertId } = await sql("INSERT INTO compromissos (titulo,data,hora,data_fim,hora_fim,criado_por_id) VALUES ('Virada do ano','2027-02-03','10:00','2027-02-03','11:00',1)");
+        // Quem tem Acompanhamentos trata os avisos lá; a Bia não tem.
+        await avisou(2, 'Alguém marcou "Virada do ano"', { rota: 'http://velho/agenda?em=2027-02-03', icone: 'calendar' });
+        const p = await como(2, { base: DENTRO });
+        await p.getByRole('button', { name: /^Notificações/ }).first().click();
+        await p.locator('[data-aviso]').getByText('Virada do ano').click();
+        await p.locator(`[data-compromisso="${insertId}"]`).waitFor();
+        igual(new URL(p.url()).pathname, '/quadro/agenda', 'endereço');
+        await p.reload();
+        await p.locator(`[data-compromisso="${insertId}"]`).waitFor();
+        await p.goBack();
+        await p.getByRole('navigation', { name: 'Tarefas' }).waitFor();
+        await p.goForward();
+        await p.locator('[data-semana]').waitFor();
+        await sql('DELETE FROM compromissos WHERE id=?', [insertId]);
+        await p.locator(`[data-compromisso="${insertId}"]`).waitFor({ state: 'detached' });
     },
 };
 

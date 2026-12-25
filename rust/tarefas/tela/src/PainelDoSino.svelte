@@ -9,7 +9,7 @@
     let sino = $derived(moldura.sino);
     let rodape = $derived(quadro.menu?.rodape);
     const quando = (em: number) => (quadro.agora - em < 60 ? 'agora' : `há ${duracao(quadro.agora - em)}`);
-    const endereco = (a: AvisoDoSino) => (a.caminho ? quadro.casa + a.caminho : a.tarefa ? `./?tarefa=${a.tarefa}` : a.espera ? './?esperando=1' : './');
+    const endereco = (a: AvisoDoSino) => (a.caminho ? quadro.casa + a.caminho : a.dia ? `agenda?em=${a.dia}` : a.tarefa ? `./?tarefa=${a.tarefa}` : a.espera ? './?esperando=1' : './');
 
     function clicar(e: MouseEvent, a: AvisoDoSino) {
         // Com Ctrl ou ⌘ a pessoa quer outra aba: o navegador cuida.

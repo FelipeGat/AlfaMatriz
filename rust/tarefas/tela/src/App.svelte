@@ -1,5 +1,7 @@
 <script lang="ts">
     import { onMount, tick, untrack } from 'svelte';
+    import { agenda } from './compromissos.svelte';
+    import Agenda from './Agenda.svelte';
     import Ajuda from './Ajuda.svelte';
     import { pedir } from './api';
     import { arrasto } from './arrasto.svelte';
@@ -16,6 +18,7 @@
     import Historico from './Historico.svelte';
     import Icone, { type Desenho } from './Icone.svelte';
     import IconeDoSistema from './IconeDoSistema.svelte';
+    import JanelaDoCompromisso from './JanelaDoCompromisso.svelte';
     import Menu from './Menu.svelte';
     import { moldura } from './moldura.svelte';
     import { movimento } from './movimento.svelte';
@@ -33,7 +36,9 @@
 
     // O que o endereço pede para abrir vale uma vez: o F5 seguinte não abre de novo.
     const pedido = new URLSearchParams(location.search);
-    let cheia = $derived(ui.telaCheia && ui.aba !== 'historico');
+    // Quem não vê a Agenda e abre o endereço dela cai no quadro.
+    let naAgenda = $derived(ui.tela === 'agenda' && quadro.eu.agenda.ler);
+    let cheia = $derived(ui.telaCheia && ui.aba !== 'historico' && !naAgenda);
     let campoDeBusca = $state<HTMLInputElement>();
     let simulado = $state('');
     let simulando = $state(false);
@@ -42,6 +47,7 @@
 
     onMount(() => {
         quadro.aoTocarOSino = (sino) => moldura.receber(sino);
+        quadro.aoMudarAAgenda = (marca) => agenda.receber(marca);
         quadro.abrir().then(chegar);
         const relogio = setInterval(() => quadro.tique(), 20_000);
         return () => clearInterval(relogio);
@@ -51,10 +57,10 @@
         if (quadro.estado !== 'pronto') return;
         const tarefa = Number(pedido.get('tarefa'));
         const compromisso = Number(pedido.get('de_compromisso'));
+        if (ui.tela === 'agenda' && !naAgenda) ui.irPara('tarefas');
         if (tarefa) ui.abrir(tarefa);
         if (compromisso && quadro.eu.incluir) {
-            const c = await pedir<{ compromisso: number; titulo: string; resumo: string | null; prazo: string | null }>('GET', `api/compromissos/${compromisso}`).catch(() => null);
-            if (c) ui.nova = { titulo: c.titulo, resumo: c.resumo ?? '', prazo: c.prazo ?? '', compromisso: c.compromisso };
+            await agenda.virarTarefa(compromisso);
         } else if (pedido.get('esperando') === '1') ui.espera = 'lista';
         else if (!tarefa && !quadro.demo && quadro.eu.editar && !quadro.eu.exibicao && pendencias().length) {
             const { mostrar } = await pedir<{ mostrar: boolean }>('POST', 'api/espera/aviso').catch(() => ({ mostrar: false }));
@@ -62,7 +68,8 @@
         }
     }
 
-    $effect(() => filtros.guardarNoEndereco());
+    $effect(() => { if (ui.tela === 'tarefas') filtros.guardarNoEndereco(); });
+    $effect(() => { document.title = naAgenda ? 'Agenda' : 'Tarefas'; });
     $effect(() => {
         void filtros.busca;
         void filtros.paraOHistorico;
@@ -100,6 +107,7 @@
         if (alvo.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
         // Enter num botão é o clique dele.
         if (e.key === 'Enter' && alvo.closest('button, a, [role=button]')) return;
+        if (naAgenda) return;
         if (e.key === '/') {
             e.preventDefault();
             tick().then(() => campoDeBusca?.select());
@@ -148,7 +156,7 @@
 {/snippet}
 
 <!-- O ponteiro só volta a se mexer depois que o arrasto acaba: é a rede para quando o card some no meio. -->
-<svelte:window onkeydown={aoTeclar} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }} />
+<svelte:window onkeydown={aoTeclar} onpopstate={() => { ui.voltar(); if (ui.tela === 'agenda') agenda.lerEndereco(); }} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }} />
 
 <div class="flex">
 {#if !quadro.demo}<Menu />{/if}
@@ -158,8 +166,8 @@
             <button type="button" onclick={() => moldura.trocarMenu()} aria-controls="menu-principal" aria-label="Recolher ou expandir o menu" title={moldura.aberto ? 'Recolher o menu' : 'Expandir o menu'}
                     class="{botao} max-md:hidden w-[34px] border-btn-line text-ink-mute"><span class="h-4 w-4"><IconeDoSistema nome="panel-left" peso={1.5} /></span></button>
         {/if}
-        <h1 class="font-display text-[20px] font-semibold">Tarefas</h1>
-        {#if quadro.estado === 'pronto'}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{contexto}</p>{/if}
+        <h1 class="font-display text-[20px] font-semibold">{naAgenda ? 'Agenda' : 'Tarefas'}</h1>
+        {#if quadro.estado === 'pronto' && !naAgenda}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{contexto}</p>{/if}
         <div class="ml-auto flex items-center gap-2">
             {#if quadro.estado === 'pronto' && !quadro.eu.exibicao}
                 <button type="button" onclick={() => (ui.espera = 'lista')} data-espera-botao aria-label="O que espera você: {espera}" class="{botao} px-3 gap-1.5 text-[12.5px] whitespace-nowrap {espera ? 'font-semibold !text-warn' : 'text-ink-mute'}"
@@ -169,7 +177,9 @@
             {#if quadro.menu?.sino}<SinoBotao classe="md:hidden h-11 w-11 shrink-0 rounded-full text-ink-dim flex items-center justify-center" />{/if}
             {#if quadro.demo}<button type="button" onclick={() => ui.trocarTema()} aria-label={ui.claro ? 'Usar tema escuro' : 'Usar tema claro'} title={ui.claro ? 'Tema escuro' : 'Tema claro'}
                     class="{botao} w-[34px] max-md:w-11 border-btn-line text-ink-mute"><span class="h-4 w-4"><Icone nome={ui.claro ? 'lua' : 'sol'} /></span></button>{/if}
-            {#if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[34px] max-md:h-11">+ Nova tarefa</button>{/if}
+            {#if naAgenda}
+                {#if quadro.eu.agenda.incluir}<button type="button" onclick={() => agenda.novo()} class="{primario} h-[34px] max-md:h-11">+ Novo compromisso</button>{/if}
+            {:else if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[34px] max-md:h-11">+ Nova tarefa</button>{/if}
         </div>
     </header>
 
@@ -188,6 +198,8 @@
         </div>
     {:else if quadro.estado === 'carregando'}
         <p role="status" class="flex-1 flex items-center justify-center text-[13px] text-ink-mute">Carregando o quadro…</p>
+    {:else if naAgenda}
+        <Agenda />
     {:else}
         <nav aria-label="Tarefas" class="shrink-0 flex gap-1 border-b border-line">
             {#each ABAS as [aba, nome, icone] (aba)}
@@ -278,6 +290,7 @@
     {#if ui.tarefa !== null}{#key ui.tarefa}<Detalhe id={ui.tarefa} />{/key}{/if}
     {#if ui.espera}<OQueEspera />{/if}
     {#if ui.ajuda}<Ajuda />{/if}
+    {#if ui.compromisso}{#key ui.compromisso}<JanelaDoCompromisso dados={ui.compromisso} />{/key}{/if}
     {#if ui.nova}<Formulario rascunho={ui.nova} />{/if}
     {#if quadro.minutos}<Sessao minutos={quadro.minutos} />{/if}
 {/if}

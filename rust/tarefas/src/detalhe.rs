@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::Row;
 
+use crate::agenda::{Compromisso, reunioes};
 use crate::banco::{Banco, Recorte, quando, texto};
 use crate::conversa;
 use crate::dominio::*;
@@ -39,6 +40,8 @@ pub struct Detalhe {
     pub escreve: bool,
     pub novas: u32,
     pub comentarios: Vec<Comentario>,
+    /// Os compromissos ligados a esta tarefa, para quem vê a Agenda.
+    pub reunioes: Vec<Compromisso>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -336,6 +339,7 @@ impl Banco {
         }
 
         let acesso = conversa::acesso(&mut c, id, quem).await?;
+        let reunioes = if quem.agenda.ler { reunioes(&mut c, id).await? } else { vec![] };
         let comentarios = if acesso.ler { conversa::comentarios(&mut c, id).await? } else { vec![] };
         let novas = if acesso.participa { conversa::novas(&mut c, id, quem.id).await? } else { 0 };
 
@@ -360,6 +364,7 @@ impl Banco {
             escreve: acesso.escrever,
             novas,
             comentarios,
+            reunioes,
             tarefa: Some(tarefa),
         }))
     }

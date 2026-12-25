@@ -38,3 +38,9 @@ article[data-prioridade] {
 [data-selo-prioridade=baixa] { background: rgb(var(--good) / 0.2); color: rgb(var(--ink)); }
 /* Prazo vencido: o vermelho do tema escuro some sobre fundo com cor. */
 :root:not(.theme-light) article[data-prioridade] .text-crit { color: color-mix(in srgb, rgb(var(--crit)) 55%, #fff); }
+
+/* Com um compromisso na mão, o ponteiro diz o gesto em qualquer lugar da tela. */
+html[data-puxando] { user-select: none; }
+html[data-puxando] * { cursor: grabbing !important; }
+html[data-puxando='horas'] * { cursor: ns-resize !important; }
+html[data-puxando='dias'] * { cursor: ew-resize !important; }
