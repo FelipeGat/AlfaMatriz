@@ -31,6 +31,8 @@ export interface Eu {
     /** O que pode na Agenda, que tem permissão própria. */
     agenda: { ler: boolean; incluir: boolean; editar: boolean };
     monitor: { ler: boolean; exportar: boolean; hostinger: boolean };
+    /** Editar é mexer no que o vigia ignora. */
+    manutencao: { ler: boolean; editar: boolean };
 }
 
 export interface Tarefa {
@@ -88,7 +90,7 @@ export interface Completo {
     hoje: number;
 }
 /** As telas que moram aqui; as outras ainda são páginas do AlfaMatriz. */
-export type Tela = 'tarefas' | 'agenda' | 'monitor';
+export type Tela = 'tarefas' | 'agenda' | 'manutencao' | 'monitor';
 export interface ItemDoMenu { rotulo: string; caminho?: string; tela?: Tela; icone: string }
 export interface Menu {
     grupos: { nome: string; itens: ItemDoMenu[] }[];

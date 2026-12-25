@@ -79,5 +79,5 @@
             {/each}
         </Tabela>
     </Painel>
-    <Paginas pagina={a.pagina} por={30} total={a.total} nome="alertas recebidos" />
+    <Paginas trocar={(p) => monitor.filtrar(p)} pagina={a.pagina} por={30} total={a.total} nome="alertas recebidos" />
 {/if}

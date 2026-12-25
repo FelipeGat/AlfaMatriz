@@ -45,7 +45,7 @@ html[data-puxando] * { cursor: grabbing !important; }
 html[data-puxando='horas'] * { cursor: ns-resize !important; }
 html[data-puxando='dias'] * { cursor: ew-resize !important; }
 
-/* As tabelas do Monitor. Uma medida só para todas: o olho corre de uma para a outra sem se ajustar. */
+/* As tabelas do Monitor e da Manutenção. Uma medida só para todas: o olho corre de uma para a outra sem se ajustar. */
 [data-tabela] thead:not(.sr-only) tr { background: rgb(var(--head)); border-bottom: 1px solid var(--line); }
 [data-tabela] th { padding: 9px 16px; font-size: 12px; font-weight: 600; white-space: nowrap; color: rgb(var(--ink-mute)); }
 [data-tabela] td { padding: 11px 16px; font-size: 12.5px; vertical-align: top; color: rgb(var(--ink-dim)); }
@@ -68,7 +68,7 @@ html[data-puxando='dias'] * { cursor: ew-resize !important; }
 @page { size: A4 landscape; margin: 12mm; }
 @media print {
     aside, .abas-celular, main > header button { display: none !important; }
-    html, body, body > *, #app > :not(.print\:hidden), main[data-altura-da-janela], [data-corpo-do-monitor] { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+    html, body, body > *, #app > :not(.print\:hidden), main[data-altura-da-janela], [data-corpo-do-monitor], [data-corpo-da-manutencao] { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
     main[data-altura-da-janela] { padding: 0 !important; }
     main > header { margin-bottom: 12px; }
     .numeros { grid-template-columns: repeat(var(--quantos), minmax(0, 1fr)) !important; }

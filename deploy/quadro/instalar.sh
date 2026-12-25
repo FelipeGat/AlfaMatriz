@@ -2,7 +2,7 @@
 # Instala ou atualiza o quadro de tarefas em Rust num container do AlfaMatriz.
 #   deploy/quadro/instalar.sh <115|116> <binario>     instala e confere; se falhar, volta sozinho
 #   deploy/quadro/instalar.sh <115|116> --voltar      volta para o binário anterior
-#   deploy/quadro/instalar.sh <115|116> --menu liga   o menu, o sino e os links de tarefa, da Agenda e do Monitor abrem as telas novas (desliga: as antigas)
+#   deploy/quadro/instalar.sh <115|116> --menu liga   o menu, o sino e os links de tarefa, da Agenda, do Monitor e da Manutenção abrem as telas novas (desliga: as antigas)
 # 115 é a produção; 116, o staging. Instalar não mexe no menu, e nada aqui mexe no banco.
 set -euo pipefail
 CT=${1:?container}; O_QUE=${2:?binário ou --voltar}
@@ -29,7 +29,7 @@ if [[ $O_QUE == --menu ]]; then
             no "nginx -t 2>/opt/tarefas-rust/nginx.log && systemctl reload nginx || {
                 cat /opt/tarefas-rust/nginx.log; rm -f $MENU
                 test ! -f /opt/tarefas-rust/menu-antes || cp -p /opt/tarefas-rust/menu-antes $MENU; exit 1; }"
-            echo "o menu e os links do container $CT abrem o quadro, a Agenda e o Monitor novos" ;;
+            echo "o menu e os links do container $CT abrem o quadro, a Agenda, o Monitor e a Manutenção novos" ;;
         desliga)
             no "rm -f $MENU && nginx -t 2>/dev/null && systemctl reload nginx"
             echo "o menu e os links do container $CT voltaram às telas antigas" ;;

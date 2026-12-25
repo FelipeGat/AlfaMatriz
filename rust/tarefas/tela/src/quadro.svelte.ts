@@ -2,7 +2,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { daCasa, irParaOLogin, ligacao, pedir } from './api';
 import type { Completo, Etapa, EtapaNaTela, Eu, Menu, Mudanca, Ordem, Pessoa, Sino, Sistema, Tarefa, Tipo } from './tipos';
 
-const NINGUEM: Eu = { id: 0, nome: '', email: '', incluir: false, editar: false, excluir: false, triar: false, admin: false, exibicao: false, agenda: { ler: false, incluir: false, editar: false }, monitor: { ler: false, exportar: false, hostinger: false } };
+const NINGUEM: Eu = { id: 0, nome: '', email: '', incluir: false, editar: false, excluir: false, triar: false, admin: false, exibicao: false, agenda: { ler: false, incluir: false, editar: false }, monitor: { ler: false, exportar: false, hostinger: false }, manutencao: { ler: false, editar: false } };
 
 /** O quadro que o servidor mandou, mantido em dia pela conexão ao vivo. */
 class Quadro {
@@ -17,6 +17,8 @@ class Quadro {
     aoTocarOSino: (sino: Sino) => void = () => {};
     aoMudarAAgenda: (marca: string) => void = () => {};
     aoAlertar: () => void = () => {};
+    /** O vigia trouxe erro, alguém mexeu nas regras ou saiu um changelog. */
+    aoMexerNaManutencao = () => {};
     minutos = $state<number | null>(null);
     demo = $state(false);
     hoje = $state(0);
@@ -168,6 +170,7 @@ class Quadro {
         c.addEventListener('sino', (e) => this.aoTocarOSino(JSON.parse(e.data)));
         c.addEventListener('agenda', (e) => this.aoMudarAAgenda(e.data));
         c.addEventListener('monitor', () => this.aoAlertar());
+        c.addEventListener('manutencao', () => this.aoMexerNaManutencao());
         c.addEventListener('sair', (e) => {
             c.close();
             irParaOLogin(e.data);

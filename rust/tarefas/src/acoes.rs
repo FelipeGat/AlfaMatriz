@@ -245,7 +245,7 @@ pub struct Acao {
     tx: Transaction<'static, MySql>,
     pub quem: Quem,
     casa: Arc<Casa>,
-    agora: NaiveDateTime,
+    pub(crate) agora: NaiveDateTime,
 }
 
 impl Acao {

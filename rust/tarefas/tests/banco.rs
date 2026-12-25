@@ -309,3 +309,112 @@ async fn os_alertas_que_o_alfamonitor_mandou() {
     let com_lembrete = ler(tarefas::monitor::Recorte { lembretes: "1".into(), ..Default::default() }, true).await;
     assert_eq!(com_lembrete.total, 5);
 }
+
+#[tokio::test]
+async fn a_manutencao_le_o_que_o_vigia_e_os_changelogs_gravaram() {
+    let Some(banco) = preparar("manutencao").await else {
+        eprintln!("PULADO: sem MySQL");
+        return;
+    };
+    use tarefas::manutencao::Recorte;
+    let vazia = banco.erros_do_vigia(&Recorte::default()).await.unwrap();
+    assert!(vazia.sistemas.is_empty() && vazia.erros.is_empty() && vazia.numeros.vigiados == 0);
+    assert_eq!(banco.atualizacoes(&Recorte { pagina: "9".into(), ..Default::default() }).await.unwrap().pagina, 1);
+
+    let mut c = banco.pool().acquire().await.unwrap();
+    c.execute("SET FOREIGN_KEY_CHECKS=0, @a = UTC_TIMESTAMP() - INTERVAL 3 HOUR").await.unwrap();
+    c.execute(sqlx::raw_sql(
+        "UPDATE sistemas SET vigia_token_hash='x' WHERE id=7;
+         INSERT INTO sistemas (id,nome,slug,vigia_token_hash) VALUES (8,'AlfaHome','alfahome','y'),(9,'Sem vigia','sem',NULL);
+         INSERT INTO vigia_erros (id,sistema_id,ambiente,assinatura,padrao,nivel,excecao,mensagem,trecho,primeira_vez,ultima_vez,total,tarefa_id,ignorado,pico_avisado_em) VALUES
+           (1,7,'producao','a','Pedido {n} sumiu','ERROR','App\\\\Erro','Pedido 5 sumiu',NULL,@a-INTERVAL 40 DAY,@a,90,1,0,@a-INTERVAL 2 DAY),
+           (2,7,'staging','b','lento','WARN',NULL,'lento','#0 /app/vendor/x.php(1)\\n#1 /var/www/_run.php(3)',@a,@a-INTERVAL 1 HOUR,3,4,1,@a-INTERVAL 9 DAY),
+           (3,7,'producao','c','calmo','ERROR',NULL,'calmo',NULL,@a,@a-INTERVAL 2 HOUR,1,NULL,0,NULL);
+         INSERT INTO vigia_ignorados (id,sistema_id,padrao) VALUES (1,NULL,'/var/www/_run.php'),(2,7,'LENTO');
+         INSERT INTO vigia_erros_horas (vigia_erro_id,hora,total) VALUES
+           (1,TIMESTAMP(DATE(@a)),4),(1,TIMESTAMP(DATE(@a))-INTERVAL 3 DAY,9),(1,TIMESTAMP(DATE(@a))-INTERVAL 2 DAY,9),(1,TIMESTAMP(DATE(@a))-INTERVAL 7 DAY,500);
+         UPDATE tarefas SET versao_producao='v1', sistema_id=7 WHERE id IN (2,3);
+         INSERT INTO atualizacoes (id,sistema_id,data,versao,titulo,texto,chave,origem,registrado_por_id,created_at) VALUES
+           (1,7,'2026-12-20','v1','Um','<b>a</b>\\n---\\nb','a','script',1,'2026-12-20 14:05:00'),
+           (2,7,'2026-12-20',NULL,'','só','b','script',1,'2026-12-21 09:00:00'),
+           (3,8,'2026-12-01','v1','Velho','x','c','importado',NULL,'2026-12-20 10:00:00');
+         INSERT INTO atualizacao_tarefa (atualizacao_id,tarefa_id) VALUES (1,4),(1,2);
+         INSERT INTO compromissos (id,titulo,categoria,data,hora,data_fim,hora_fim,tarefa_id,sistema_id,criado_por_id) VALUES
+           (1,'Já foi','deploy',DATE(@a)-INTERVAL 1 DAY,'09:00',DATE(@a)-INTERVAL 1 DAY,'10:00',NULL,7,1),
+           (2,'Agora','deploy',DATE(@a)-INTERVAL 1 DAY,'09:00',DATE(@a)+INTERVAL 1 DAY,'10:00',1,NULL,1),
+           (3,'Reunião','cliente',DATE(@a)+INTERVAL 1 DAY,'09:00',DATE(@a)+INTERVAL 1 DAY,'10:00',NULL,NULL,1);
+         INSERT INTO compromisso_participantes (compromisso_id,user_id,data) VALUES (2,2,DATE(@a)),(2,1,DATE(@a));",
+    ))
+    .await
+    .unwrap();
+
+    let ler = async |sistema: &str, ambiente: &str, situacao: &str| {
+        let r = Recorte { sistema: sistema.into(), ambiente: ambiente.into(), situacao: situacao.into(), ..Default::default() };
+        banco.erros_do_vigia(&r).await.unwrap()
+    };
+    let e = ler("", "", "").await;
+    assert_eq!((e.numeros.vigiados, e.numeros.ignorados, e.numeros.picos), (2, 1, 1));
+    assert_eq!(e.sistemas.iter().map(|s| (s.id, s.quantos)).collect::<Vec<_>>(), [(7, 2), (8, 0)], "ligado e sem erro aparece; desligado, não");
+    assert_eq!(e.erros.iter().map(|x| x.id).collect::<Vec<_>>(), [1, 3], "o mais recente primeiro");
+    let um = &e.erros[0];
+    assert_eq!((um.dias, um.total), ([0, 0, 0, 9, 9, 0, 4], 90));
+    let cheia = um.hora_mais_cheia.as_ref().unwrap();
+    assert_eq!((cheia.total, um.dias.iter().sum::<i64>()), (9, 22), "a de oito dias atrás fica de fora");
+    assert!(um.pico_em.is_some() && um.tarefa.as_ref().unwrap().etapa == "Em staging");
+    // O de sempre primeiro: entre duas horas iguais, a mais antiga.
+    assert!(cheia.em < um.ultima_vez.unwrap() - 2 * 86_400);
+
+    let calados = ler("7", "staging", "ignorados").await;
+    assert_eq!(calados.erros.len(), 1);
+    assert_eq!(calados.erros[0].regra, Some(2), "a regra do sistema vem antes da global");
+    assert!(calados.erros[0].tarefa.as_ref().unwrap().excluida && calados.erros[0].pico_em.is_none());
+    assert_eq!(e.regras.iter().map(|r| (r.id, r.calados)).collect::<Vec<_>>(), [(1, 1), (2, 1)], "a de caminho conta pelo rastro");
+    assert_eq!(ler("8", "", "todos").await.erros.len(), 0);
+
+    let a = banco.atualizacoes(&Recorte::default()).await.unwrap();
+    assert_eq!(a.lista.iter().map(|x| x.id).collect::<Vec<_>>(), [2, 1, 3]);
+    assert_eq!((a.lista[1].hora.as_deref(), a.lista[0].hora.as_deref(), a.lista[2].hora.as_deref()), (Some("14:05"), None, None));
+    assert_eq!(a.lista[1].tarefas.iter().map(|t| (t.id, t.excluida)).collect::<Vec<_>>(), [(2, false), (3, false), (4, true)]);
+    assert!(a.lista[2].tarefas.is_empty(), "a mesma versão em outro sistema não conta");
+    assert_eq!((a.lista[1].partes.len(), a.lista[0].titulo.as_deref()), (2, None));
+    assert_eq!(banco.atualizacoes(&Recorte { sistema: "8".into(), ..Default::default() }).await.unwrap().total, 1);
+
+    let p = banco.programadas().await.unwrap();
+    assert_eq!(p.len(), 1);
+    assert_eq!((p[0].sistema, p[0].pessoas.clone()), (Some(7), vec!["Ana".to_owned(), "Bia".to_owned()]), "o sistema vem da tarefa");
+
+    let marca = banco.marca_da_manutencao().await.unwrap();
+    c.execute("UPDATE vigia_erros SET total=total+1 WHERE id=3").await.unwrap();
+    assert_ne!(banco.marca_da_manutencao().await.unwrap(), marca);
+}
+
+#[tokio::test]
+async fn regra_que_nao_se_entende_nao_solta_o_que_ja_estava_calado() {
+    let Some(banco) = preparar("regras").await else {
+        eprintln!("PULADO: sem MySQL");
+        return;
+    };
+    use tarefas::acoes::{Acao, Casa};
+    let mut c = banco.pool().acquire().await.unwrap();
+    c.execute(sqlx::raw_sql(
+        "SET FOREIGN_KEY_CHECKS=0;
+         INSERT INTO vigia_erros (id,sistema_id,ambiente,assinatura,padrao,nivel,mensagem,primeira_vez,ultima_vez,ignorado) VALUES
+           (1,7,'producao','a','um','ERROR','um',NOW(),NOW(),1),(2,7,'producao','b','dois','ERROR','dois',NOW(),NOW(),0);
+         INSERT INTO vigia_ignorados (id,sistema_id,padrao) VALUES (1,7,'/(?R)?um/');",
+    ))
+    .await
+    .unwrap();
+    let marcas = async || sqlx::query_scalar::<_, bool>("SELECT ignorado FROM vigia_erros ORDER BY id").fetch_all(banco.pool()).await.unwrap();
+    let ana = Quem { id: 1, nome: "Ana".into(), ..Quem::default() };
+    let nova = async || Acao::nova(&banco, ana.clone(), std::sync::Arc::new(Casa::default())).await.unwrap();
+
+    let mut a = nova().await;
+    a.ignorar(Some(" dois ".into()), None).await.unwrap();
+    a.valer().await.unwrap();
+    assert_eq!(marcas().await, [true, true]);
+    let mut a = nova().await;
+    let regra: Id = sqlx::query_scalar("SELECT id FROM vigia_ignorados WHERE padrao='dois'").fetch_one(banco.pool()).await.unwrap();
+    a.deixar_de_ignorar(regra).await.unwrap();
+    a.valer().await.unwrap();
+    assert_eq!(marcas().await, [true, false]);
+}

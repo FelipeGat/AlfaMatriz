@@ -54,4 +54,4 @@
 {:else}
     <p class="rounded-panel border border-line bg-subtle px-5 py-10 text-center text-[13px] text-ink-mute">{monitor.estado === 'aberto' ? 'Nenhum incidente em aberto.' : 'Nenhum incidente neste período.'}</p>
 {/each}
-{#if !monitor.porCliente}<Paginas {pagina} por={POR} total={lista.length} nome="incidentes" />{/if}
+{#if !monitor.porCliente}<Paginas trocar={(p) => monitor.filtrar(p)} {pagina} por={POR} total={lista.length} nome="incidentes" />{/if}

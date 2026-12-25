@@ -106,7 +106,7 @@ pub struct Modelo {
     pub tabela: &'static str,
     classe: &'static str,
     recurso: &'static str,
-    /// A coluna que dá nome ao registro na auditoria.
+    /// O que dá nome ao registro na auditoria: uma coluna, ou uma conta em SQL com as da linha.
     nome: &'static str,
     corta_o_nome: bool,
     inteiros: &'static [&'static str],
@@ -170,6 +170,18 @@ pub const PESSOA: Modelo = Modelo {
     corta_o_nome: false,
     inteiros: &["aviso_sonoro"],
     textos: &["espera_silenciada_ate"],
+};
+
+/// Calar um erro é decisão de alguém: quando ele fizer falta, a pergunta é quem calou e quando.
+pub const IGNORADO: Modelo = Modelo {
+    tabela: "vigia_ignorados",
+    classe: "App\\Models\\VigiaIgnorado",
+    recurso: "manutencao",
+    nome: "CONCAT('Vigia ignora «', padrao, '»', COALESCE(
+             (SELECT CONCAT(' no ', s.nome) FROM sistemas s WHERE s.id = vigia_ignorados.sistema_id), ' em todos os sistemas'))",
+    corta_o_nome: false,
+    inteiros: &["sistema_id"],
+    textos: &["padrao"],
 };
 
 /// `ordem` é posição na tela, não conteúdo.

@@ -1,5 +1,6 @@
 import { agenda } from './compromissos.svelte';
 import { pedir } from './api';
+import { manutencao } from './manutencao/estado.svelte';
 import { monitor } from './monitor/estado.svelte';
 import { quadro } from './quadro.svelte';
 import { avisar, frase } from './recados.svelte';
@@ -101,10 +102,11 @@ class Moldura {
         if (!item.tela || e.ctrlKey || e.metaKey || e.shiftKey) return;
         e.preventDefault();
         this.gaveta = false;
-        // O Monitor sempre abre na Geral, inclusive para quem está num servidor ou num cliente.
-        if (item.tela === 'monitor') monitor.ir({});
+        // O menu sempre abre no começo, inclusive para quem está num cliente do Monitor ou em outra aba da Manutenção.
+        const doComeco = { monitor, manutencao }[item.tela as string];
+        if (doComeco) doComeco.ir({});
         if (item.tela === ui.tela) return;
-        if (item.tela === 'monitor') ui.tela = 'monitor';
+        if (doComeco) ui.tela = item.tela;
         else ui.irPara(item.tela, item.tela === 'agenda' ? agenda.endereco : './');
     }
 }

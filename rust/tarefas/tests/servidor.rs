@@ -116,3 +116,20 @@ async fn o_monitor_da_demonstracao() {
         assert!(String::from_utf8_lossy(&corpo).contains(frase), "{nao_ha}");
     }
 }
+
+#[tokio::test]
+async fn a_manutencao_da_demonstracao() {
+    let app = app();
+    let e = json(&app, "/api/manutencao/erros").await;
+    let vistos = e["erros"].as_array().unwrap();
+    assert!(!vistos.is_empty() && vistos.iter().all(|x| x["ignorado"] == false && x["dias"].as_array().unwrap().len() == 7));
+    let calados = json(&app, "/api/manutencao/erros?situacao=ignorados&sistema=2").await;
+    assert!(calados["erros"].as_array().unwrap().iter().all(|x| x["sistema"] == 2 && x["regra"].is_i64()));
+    let a = json(&app, "/api/manutencao/atualizacoes?pagina=2").await;
+    assert_eq!((a["pagina"].as_i64(), a["lista"].as_array().unwrap().len()), (Some(2), 15));
+    assert!(!json(&app, "/api/manutencao/programadas").await.as_array().unwrap().is_empty());
+    for (uri, status) in [("/api/manutencao/porta", 204), ("/manutencao", 200), ("/api/manutencao/nada", 404)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}

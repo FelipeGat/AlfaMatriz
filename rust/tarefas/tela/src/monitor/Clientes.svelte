@@ -40,4 +40,4 @@
         {/each}
     </Tabela>
 </Painel>
-<Paginas {pagina} por={POR} total={achados.length} nome="clientes" />
+<Paginas trocar={(p) => monitor.filtrar(p)} {pagina} por={POR} total={achados.length} nome="clientes" />

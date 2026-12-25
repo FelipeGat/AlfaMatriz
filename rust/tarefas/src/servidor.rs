@@ -14,7 +14,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use chrono::Utc;
 use rust_embed::RustEmbed;
@@ -34,6 +34,8 @@ use crate::banco::{Achado, Banco, FiltroDoHistorico, Recorte, marca_enviada};
 use crate::demo::Demo;
 use crate::dominio::*;
 use crate::registro::{self, PESSOA};
+use crate::manutencao::{self, Atualizacoes, Erros, Programada};
+use crate::manutencao_demo;
 use crate::moldura::{self, Menu};
 use crate::monitor::{self, Api, Janela, Rota};
 use crate::monitor_demo;
@@ -289,6 +291,13 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/monitor/alertas", get(monitor_alertas))
         .route("/api/monitor/relatorio", get(monitor_relatorio))
         .route("/api/monitor/relatorio/exportar", get(monitor_exportar))
+        .route("/api/manutencao/porta", get(porta_da_manutencao))
+        .route("/api/manutencao/erros", get(erros_do_vigia))
+        .route("/api/manutencao/erros/{id}/ignorar", post(ignorar_erro))
+        .route("/api/manutencao/ignorados", post(ignorar))
+        .route("/api/manutencao/ignorados/{id}", delete(deixar_de_ignorar))
+        .route("/api/manutencao/atualizacoes", get(atualizacoes))
+        .route("/api/manutencao/programadas", get(programadas))
         .route("/marcas/{slug}", get(marca));
     if matches!(estado.fonte, Fonte::Demo(_)) {
         rotas = rotas.route("/demo/simular", post(simular));
@@ -310,6 +319,7 @@ pub fn rotas(estado: Estado) -> Router {
     // A compressão não toca no ao vivo: juntar bytes para comprimir atrasaria o aviso.
     rotas
         .fallback(tela)
+        .layer(axum::middleware::from_fn(ate_o_fim))
         .layer(CompressionLayer::new())
         .layer(fixo("x-content-type-options", "nosniff"))
         .layer(fixo("x-frame-options", "SAMEORIGIN"))
@@ -317,6 +327,15 @@ pub fn rotas(estado: Estado) -> Router {
         .layer(fixo("permissions-policy", "camera=(), microphone=(), geolocation=()"))
         .layer(SetResponseHeaderLayer::if_not_present(header::CONTENT_SECURITY_POLICY, politica))
         .with_state(estado)
+}
+
+/// Quem fecha ou recarrega a página larga o pedido no meio, e largar uma leitura no meio deixa a
+/// conexão do banco presa: presas as doze, ninguém mais lê. Aqui o pedido começado vai até o fim.
+async fn ate_o_fim(pedido: axum::extract::Request, segue: axum::middleware::Next) -> Response {
+    tokio::spawn(segue.run(pedido)).await.unwrap_or_else(|e| {
+        eprintln!("quadro: {e}");
+        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+    })
 }
 
 // ---- o quadro -------------------------------------------------------------------------------
@@ -437,6 +456,7 @@ async fn transmitir(
         return;
     }
     let mut alertas = e.publicador.assinar_monitor();
+    let mut manutencoes = e.publicador.assinar_manutencao();
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -471,6 +491,12 @@ async fn transmitir(
             _ = alertas.changed() => {
                 let ultimo = alertas.borrow_and_update().unwrap_or_default().to_string();
                 if sessao.quem.monitor.ler && tx.send(Ok(Event::default().event("monitor").data(ultimo))).await.is_err() {
+                    return;
+                }
+            }
+            _ = manutencoes.changed() => {
+                let marca = manutencoes.borrow_and_update().clone().unwrap_or_default();
+                if sessao.quem.manutencao.ler && tx.send(Ok(Event::default().event("manutencao").data(marca))).await.is_err() {
                     return;
                 }
             }
@@ -1077,6 +1103,77 @@ async fn remarcar_prazo(w: Escrita, Path(id): Path<Id>, Json(p): Json<NovoPrazo>
     let prazo = a.remarcar_prazo(id, p.prazo, p.de).await?;
     w.valer(a).await?;
     Ok(aviso(format!("Prazo remarcado para {}.", prazo.format("%d/%m"))))
+}
+
+// ---- a Manutenção ---------------------------------------------------------------------------
+
+fn ve_a_manutencao(l: &Ligado) -> Result<(), Falha> {
+    if l.quem().manutencao.ler { Ok(()) } else { Err(sem_permissao()) }
+}
+
+async fn porta_da_manutencao(l: Ligado) -> Resposta<StatusCode> {
+    ve_a_manutencao(&l)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn erros_do_vigia(State(e): State<Estado>, l: Ligado, Query(r): Query<manutencao::Recorte>) -> Resposta<Json<Erros>> {
+    ve_a_manutencao(&l)?;
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => manutencao_demo::erros(&r, Utc::now().timestamp(), demo.1),
+        Fonte::Banco { banco, .. } => banco.erros_do_vigia(&r).await?,
+    }))
+}
+
+async fn atualizacoes(State(e): State<Estado>, l: Ligado, Query(r): Query<manutencao::Recorte>) -> Resposta<Json<Atualizacoes>> {
+    ve_a_manutencao(&l)?;
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => manutencao_demo::atualizacoes(&r, Utc::now().timestamp(), demo.1),
+        Fonte::Banco { banco, .. } => banco.atualizacoes(&r).await?,
+    }))
+}
+
+async fn programadas(State(e): State<Estado>, l: Ligado) -> Resposta<Json<Vec<Programada>>> {
+    ve_a_manutencao(&l)?;
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => manutencao_demo::programadas(Utc::now().timestamp(), demo.1),
+        Fonte::Banco { banco, .. } => banco.programadas().await?,
+    }))
+}
+
+/// Grava, e só responde depois de avisar quem mais está com a tela aberta.
+async fn valer_no_vigia(w: &Escrita, a: Acao, frase: String) -> Resposta {
+    a.valer().await?;
+    if let Err(e) = w.publicador.atualizar_manutencao(&w.banco).await {
+        eprintln!("quadro: não leu a manutenção ({e})");
+    }
+    Ok(aviso(frase))
+}
+
+async fn ignorar_erro(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.manutencao.editar)?;
+    let mut a = w.acao().await?;
+    let frase = a.ignorar_erro(id).await?;
+    valer_no_vigia(&w, a, frase).await
+}
+
+#[derive(Deserialize)]
+struct Ignorar {
+    padrao: Option<String>,
+    sistema: Option<Id>,
+}
+
+async fn ignorar(w: Escrita, Json(i): Json<Ignorar>) -> Resposta {
+    w.exige(|q| q.manutencao.editar)?;
+    let mut a = w.acao().await?;
+    let frase = a.ignorar(i.padrao, i.sistema).await?;
+    valer_no_vigia(&w, a, frase).await
+}
+
+async fn deixar_de_ignorar(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.manutencao.editar)?;
+    let mut a = w.acao().await?;
+    let frase = a.deixar_de_ignorar(id).await?;
+    valer_no_vigia(&w, a, frase).await
 }
 
 // ---- o Monitor ------------------------------------------------------------------------------

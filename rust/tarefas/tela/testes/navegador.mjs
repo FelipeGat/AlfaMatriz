@@ -1,5 +1,6 @@
 // A tela inteira num navegador de verdade, contra o programa compilado e os dados fictícios.
 // Uso: node navegador.mjs <programa> <pasta dos prints>
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -20,6 +21,8 @@ const subir = async (porta, env = {}) => {
 
 const servidores = [await subir(8140), await subir(8141, { QUADRO_PIOR_CASO: '1' }), await subir(8142)];
 const navegador = await chromium.launch();
+/** As janelas de cada teste, para fechar quando ele acaba. */
+const janelas = new AsyncLocalStorage();
 const NORMAL = 'http://127.0.0.1:8140/';
 const PIOR = 'http://127.0.0.1:8141/';
 const COMPUTADOR = { width: 1440, height: 900 };
@@ -32,6 +35,7 @@ const certo = (v, o_que) => { if (!v) throw new Error(o_que); };
 
 async function pagina(url, { viewport = COMPUTADOR, claro = false, ...resto } = {}) {
     const contexto = await navegador.newContext({ viewport, hasTouch: viewport === CELULAR, ...resto });
+    janelas.getStore().push(contexto);
     await contexto.addInitScript((c) => localStorage.setItem('alfamatriz:tema', c ? 'claro' : 'escuro'), claro);
     contexto.setDefaultTimeout(12_000);
     const p = await contexto.newPage();
@@ -464,17 +468,97 @@ const testes = {
             igual(p.erros, [], `erros (${modo})`);
         }));
     },
+    async 'manutenção: filtros, mensagem inteira, changelog e o voltar do navegador'() {
+        const p = await pagina(NORMAL);
+        const ler = (onde) => fetch(`${NORMAL}api/manutencao/${onde}`).then((r) => r.json());
+        await p.goto(NORMAL + 'manutencao');
+        const nav = p.getByRole('navigation', { name: 'Manutenção' });
+        await nav.waitFor();
+        const e = await ler('erros');
+        await p.locator('[data-erro]').first().waitFor();
+        igual(await p.locator('[data-erro]').count(), e.erros.length, 'erros');
+        igual(await p.locator('[data-regra]').count(), e.regras.length, 'regras');
+        certo((await p.locator('[data-em-paz]').textContent()).includes('AlfaMatriz'), 'ligado e sem erro');
+        await p.semVazar('erros');
+        igual((await p.locator('h1').innerText()).replace(/\s/g, ' '), 'Manutenção e atualizações', 'título');
+        await p.foto('40-manutencao-erros');
+        const primeiro = p.locator('[data-erro]').first();
+        await primeiro.getByRole('button').first().click();
+        await primeiro.locator('[data-mensagem]').waitFor();
+        await p.foto('41-manutencao-mensagem');
+        await p.getByRole('button', { name: /^O que o vigia ignora/ }).click();
+        await p.waitForTimeout(500);
+        await p.foto('42-manutencao-regras');
+        await p.getByRole('group', { name: 'Situação' }).getByRole('button', { name: 'Ignorados' }).click();
+        const calados = (await ler('erros?situacao=ignorados')).erros;
+        await p.waitForFunction((n) => document.querySelectorAll('[data-erro]').length === n, calados.length);
+        await p.locator('[data-erro]').getByRole('button', { name: 'Voltar a vigiar' }).first().click();
+        await p.getByRole('dialog').getByText(/cala \d+ erros?/).waitFor();
+        await p.foto('43-manutencao-voltar-a-vigiar');
+        await p.keyboard.press('Escape');
+        await p.getByRole('group', { name: 'Sistema' }).getByRole('button').nth(1).click();
+        await p.waitForFunction(() => /sistema=\d+/.test(location.search) && /situacao=ignorados/.test(location.search));
+        await p.getByRole('group', { name: 'Sistema' }).getByRole('button').nth(1).click();
+        await p.waitForFunction(() => !/sistema=/.test(location.search));
+        await p.waitForFunction((n) => document.querySelectorAll('[data-erro]').length === n, calados.length);
+        await nav.getByRole('link', { name: 'Atualizações' }).click();
+        await p.locator('[data-atualizacao]').first().waitFor();
+        igual(await p.locator('[data-atualizacao]').count(), 15, 'atualizações por página');
+        await p.foto('44-manutencao-atualizacoes');
+        await p.locator('[data-atualizacao]').first().getByRole('button', { name: /^Ver o changelog/ }).click();
+        const texto = await p.locator('[data-changelog]').innerText();
+        certo(!/<b>|&amp;|<code>/.test(texto) && texto.includes('R$ 1.000 & menor') && texto.includes('central de ajuda (https://exemplo.com.br/ajuda)'), texto);
+        await p.foto('45-manutencao-changelog');
+        await p.getByRole('button', { name: 'Próxima página' }).click();
+        await p.waitForFunction(() => /pagina=2/.test(location.search));
+        await p.goBack();
+        await nav.getByRole('link', { name: 'Programadas' }).click();
+        await p.locator('[data-janela]').first().waitFor();
+        await p.foto('46-manutencao-programadas');
+        await p.getByRole('link', { name: 'Abrir na Agenda' }).first().click();
+        await p.locator('[data-semana]').waitFor();
+        await p.goBack();
+        await p.locator('[data-janela]').first().waitFor();
+        await p.getByRole('button', { name: 'Marcar janela' }).click();
+        await p.getByRole('dialog').waitFor();
+        await p.foto('47-manutencao-marcar');
+        igual(p.erros, [], 'erros');
+    },
+    async 'manutenção no claro, no celular e no pior caso'() {
+        await Promise.all([['claro', NORMAL, { claro: true }], ['celular', NORMAL, { viewport: CELULAR }], ['pior', PIOR, {}], ['pior-celular', PIOR, { viewport: CELULAR, claro: true }], ['meio', PIOR, { viewport: { width: 900, height: 1000 } }]].map(async ([modo, base, opcoes]) => {
+            const p = await pagina(base, opcoes);
+            for (const [aba, pronto] of [['erros', '[data-erro]'], ['atualizacoes', '[data-atualizacao]'], ['programadas', '[data-janela]']]) {
+                await p.goto(`${base}manutencao?aba=${aba}`);
+                await p.locator(pronto).first().waitFor();
+                if (aba === 'erros') await p.locator('[data-erro]').nth(1).getByRole('button').first().click();
+                if (aba === 'atualizacoes') await p.locator('[data-atualizacao]').nth(1).getByRole('button', { name: /changelog/ }).click();
+                await p.waitForTimeout(100);
+                await p.screenshot({ path: `${prints}/48-manutencao-${modo}-${aba}.png` });
+                await p.semVazar(`${modo} ${aba}`);
+            }
+            igual(p.erros, [], `erros (${modo})`);
+        }));
+    },
 };
 
-const resultados = await Promise.all(Object.entries(testes).map(async ([nome, teste]) => {
+// Seis por vez: todos juntos passam da memória que o container tem.
+const fila = Object.entries(testes);
+const resultados = [];
+await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let t; (t = fila.shift());) resultados.push(await rodar(...t));
+}));
+async function rodar(nome, teste) {
+    const abertas = [];
     try {
-        await teste();
+        await janelas.run(abertas, teste);
         return `passou  ${nome}`;
     } catch (e) {
         process.exitCode = 1;
-        return `FALHOU  ${nome}\n        ${e.message.split('\n').slice(0, 12).join('\n        ')}`;
+        return `FALHOU  ${nome}\n        ${e.message.split('\n').slice(0, 12).join('\n        ')}\n        ${(e.stack ?? '').split('\n').find((l) => l.includes('navegador.mjs:'))?.trim() ?? ''}`;
+    } finally {
+        for (const c of abertas) await c.close().catch(() => {});
     }
-}));
+}
 console.log(resultados.join('\n'));
 await navegador.close();
 for (const s of servidores) s.kill('SIGKILL');

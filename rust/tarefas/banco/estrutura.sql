@@ -561,4 +561,79 @@ CREATE TABLE `monitor_eventos` (
   KEY `monitor_eventos_ocorreu_em_index` (`ocorreu_em`),
   CONSTRAINT `monitor_eventos_monitor_alerta_id_foreign` FOREIGN KEY (`monitor_alerta_id`) REFERENCES `monitor_alertas` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `vigia_erros` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `sistema_id` bigint unsigned NOT NULL,
+  `ambiente` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `assinatura` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `padrao` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nivel` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `excecao` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `mensagem` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `trecho` text COLLATE utf8mb4_unicode_ci,
+  `origem` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `primeira_vez` datetime NOT NULL,
+  `ultima_vez` datetime NOT NULL,
+  `total` int unsigned NOT NULL DEFAULT '0',
+  `tarefa_id` bigint unsigned DEFAULT NULL,
+  `ignorado` tinyint(1) NOT NULL DEFAULT '0',
+  `comentado_em` datetime DEFAULT NULL,
+  `pico_avisado_em` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `vigia_erros_sistema_id_ambiente_assinatura_unique` (`sistema_id`,`ambiente`,`assinatura`),
+  KEY `vigia_erros_tarefa_id_foreign` (`tarefa_id`),
+  CONSTRAINT `vigia_erros_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `vigia_erros_tarefa_id_foreign` FOREIGN KEY (`tarefa_id`) REFERENCES `tarefas` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `vigia_erros_horas` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `vigia_erro_id` bigint unsigned NOT NULL,
+  `hora` datetime NOT NULL,
+  `total` int unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `vigia_erros_horas_vigia_erro_id_hora_unique` (`vigia_erro_id`,`hora`),
+  CONSTRAINT `vigia_erros_horas_vigia_erro_id_foreign` FOREIGN KEY (`vigia_erro_id`) REFERENCES `vigia_erros` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `vigia_ignorados` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `sistema_id` bigint unsigned DEFAULT NULL,
+  `padrao` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `vigia_ignorados_sistema_id_foreign` (`sistema_id`),
+  CONSTRAINT `vigia_ignorados_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `atualizacoes` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `sistema_id` bigint unsigned NOT NULL,
+  `data` date NOT NULL,
+  `versao` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `titulo` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `texto` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `chave` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `origem` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'script',
+  `arquivo` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `registrado_por_id` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `atualizacoes_sistema_id_chave_unique` (`sistema_id`,`chave`),
+  KEY `atualizacoes_registrado_por_id_foreign` (`registrado_por_id`),
+  KEY `atualizacoes_sistema_id_data_index` (`sistema_id`,`data`),
+  CONSTRAINT `atualizacoes_registrado_por_id_foreign` FOREIGN KEY (`registrado_por_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `atualizacoes_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `atualizacao_tarefa` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `atualizacao_id` bigint unsigned NOT NULL,
+  `tarefa_id` bigint unsigned NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `atualizacao_tarefa_atualizacao_id_tarefa_id_unique` (`atualizacao_id`,`tarefa_id`),
+  KEY `atualizacao_tarefa_tarefa_id_foreign` (`tarefa_id`),
+  CONSTRAINT `atualizacao_tarefa_atualizacao_id_foreign` FOREIGN KEY (`atualizacao_id`) REFERENCES `atualizacoes` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `atualizacao_tarefa_tarefa_id_foreign` FOREIGN KEY (`tarefa_id`) REFERENCES `tarefas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET FOREIGN_KEY_CHECKS=1;

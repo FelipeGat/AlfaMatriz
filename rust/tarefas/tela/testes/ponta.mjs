@@ -1232,6 +1232,70 @@ const testes = {
         await p.getByRole('region', { name: 'Fora agora' }).getByText('Disco cheio').waitFor();
         await p.screenshot({ path: `${prints}/42-monitor-alerta-ao-vivo.png` });
     },
+    async 'manutenção: ignorar, voltar a vigiar e a expressão recusada'() {
+        await sql('UPDATE perfil_permissao SET editar=1 WHERE perfil_id=1 AND permissao_id=10');
+        const p = await como(1);
+        await p.goto(`${URL_}manutencao`);
+        await p.getByText('Nenhum sistema manda erros ao vigia ainda.').waitFor();
+        const errou = (texto, sistema = 7) => sql(`INSERT INTO vigia_erros SET ?, primeira_vez=${AGORA}, ultima_vez=${AGORA}, created_at=${AGORA}, updated_at=${AGORA}`, [{ sistema_id: sistema, ambiente: 'producao', assinatura: randomBytes(32).toString('hex'), padrao: texto, nivel: 'ERROR', mensagem: texto, total: 3 }]).then((r) => r.insertId);
+        const [um_, dois] = [await errou('Catraca muda'), await errou('Boleto sem linha digitável', 8)];
+        // O vigia grava por fora: aparece sozinho.
+        const linhaDe = (id) => p.locator(`[data-erro="${id}"]`);
+        await linhaDe(dois).waitFor();
+        await linhaDe(um_).getByRole('button', { name: 'Ignorar' }).click();
+        await p.getByRole('dialog').getByText('Ignorar este erro no AlfaGym?').waitFor();
+        await p.screenshot({ path: `${prints}/43-manutencao-ignorar.png` });
+        await p.getByRole('dialog').getByRole('button', { name: 'Ignorar' }).click();
+        await linhaDe(um_).waitFor({ state: 'detached' });
+        igual(await sql('SELECT sistema_id,padrao FROM vigia_ignorados').then((l) => l.map((x) => ({ ...x }))), [{ sistema_id: 7, padrao: 'Catraca muda' }], 'regra');
+        igual(await um('SELECT ignorado FROM vigia_erros WHERE id=?', [um_]), 1, 'marca');
+        const campo = p.getByLabel('Texto ou /regex/ a ignorar');
+        await campo.fill('/(boleto/');
+        await campo.press('Enter');
+        await p.getByText('Expressão regular inválida: /(boleto/').waitFor();
+        igual(await campo.inputValue(), '/(boleto/', 'a recusada fica para corrigir');
+        await campo.fill('/^boleto/');
+        await campo.press('Enter');
+        await linhaDe(dois).waitFor({ state: 'detached' });
+        await chega('campo limpo', () => campo.inputValue(), '');
+        // Janela baixa: a lista rola, e o botão "Conversas" não pode ficar por cima do último.
+        await p.setViewportSize({ width: 1440, height: 480 });
+        await p.locator('[data-regra]').filter({ hasText: 'Catraca muda' }).getByRole('button', { name: 'Voltar a vigiar' }).click();
+        await p.getByRole('dialog').getByRole('button', { name: 'Voltar a vigiar' }).click();
+        await linhaDe(um_).waitFor();
+        igual(await um('SELECT COUNT(*) FROM vigia_ignorados'), 1, 'sobra uma');
+        // Quem só lê vê tudo e não mexe; quem não tem a permissão nem vê.
+        await sql('UPDATE perfil_permissao SET editar=0 WHERE perfil_id=1 AND permissao_id=10');
+        await p.reload();
+        await linhaDe(um_).waitFor();
+        igual(await p.locator('[data-corpo-da-manutencao]').getByRole('button', { name: /^(Ignorar|Voltar a vigiar)$/ }).count(), 0, 'botões de quem só lê');
+        const bia = await como(2);
+        igual(await bia.getByRole('link', { name: 'Manutenção e atualizações' }).count(), 0, 'item do menu');
+        igual((await bia.request.get(`${URL_}api/manutencao/erros`)).status(), 403, 'api');
+        await sql('DELETE FROM vigia_erros; DELETE FROM vigia_ignorados');
+    },
+    async 'página fechada no meio do pedido não prende o banco'() {
+        const ana = await login(1);
+        const fim = Date.now() + 5000;
+        const ler = (quem, onde, signal) => fetch(URL_ + onde, { signal, headers: { cookie: `${COOKIE}=${quem.cookie}` } });
+        const larga = async (onde) => {
+            while (Date.now() < fim) {
+                const a = new AbortController();
+                setTimeout(() => a.abort(), Math.random() * 12);
+                await ler(ana, onde, a.signal).then((r) => r.text()).catch(() => {});
+            }
+        };
+        const respostas = {};
+        const confere = async () => {
+            while (Date.now() < fim) {
+                // Login novo a cada volta: uma conexão presa numa foto antiga do banco não o conhece.
+                const { status } = await ler(await login(1), 'api/manutencao/erros');
+                respostas[status] = (respostas[status] ?? 0) + 1;
+            }
+        };
+        await Promise.all([...['manutencao/erros', 'manutencao/atualizacoes', 'agenda?de=2027-01-01&ate=2027-01-31', 'quadro', 'busca?q=x', 'monitor/alertas'].map((o) => larga(`api/${o}`)), confere(), confere()]);
+        igual(Object.keys(respostas), ['200'], `respostas ${JSON.stringify(respostas)}`);
+    },
 };
 
 const so = process.env.SO;

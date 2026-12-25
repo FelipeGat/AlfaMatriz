@@ -11,6 +11,8 @@ base64 = "0.22"
 cbc = { version = "0.1", features = ["alloc"] }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
+# As regras do vigia são expressões do PCRE, com olhar para trás e referência.
+fancy-regex = "0.16"
 futures-util = "0.3"
 hmac = "0.12"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }

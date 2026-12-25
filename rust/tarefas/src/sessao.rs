@@ -43,6 +43,13 @@ pub struct NoMonitor {
     pub hostinger: bool,
 }
 
+/// O que a pessoa pode na Manutenção. Editar é mexer no que o vigia ignora.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct NaManutencao {
+    pub ler: bool,
+    pub editar: bool,
+}
+
 /// A pessoa ligada e o que ela pode, como `User::canPermissao`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Quem {
@@ -60,6 +67,7 @@ pub struct Quem {
     pub exibicao: bool,
     pub agenda: NaAgenda,
     pub monitor: NoMonitor,
+    pub manutencao: NaManutencao,
     /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
     #[serde(skip)]
     pub leituras: BTreeSet<String>,
@@ -270,6 +278,10 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
             Some("monitor") => {
                 quem.monitor.ler |= pode("ler")?;
                 quem.monitor.exportar |= pode("imprimir")?;
+            }
+            Some("manutencao") => {
+                quem.manutencao.ler |= pode("ler")?;
+                quem.manutencao.editar |= pode("editar")?;
             }
             Some("monitor_hostinger") => quem.monitor.hostinger |= pode("ler")?,
             _ => {}

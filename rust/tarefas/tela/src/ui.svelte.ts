@@ -22,7 +22,7 @@ export function guardar(chave: string, valor: string) {
     try { localStorage.setItem(chave, valor); } catch { /* nada a fazer */ }
 }
 
-const telaDoEndereco = (): Tela => (/\/(agenda|monitor)\/?$/.exec(location.pathname)?.[1] as Tela | undefined) ?? 'tarefas';
+const telaDoEndereco = (): Tela => (/\/(agenda|manutencao|monitor)\/?$/.exec(location.pathname)?.[1] as Tela | undefined) ?? 'tarefas';
 
 /** O que está aberto na tela. */
 class Ui {

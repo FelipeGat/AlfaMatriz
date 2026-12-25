@@ -7,9 +7,11 @@ const RUST = 'http://127.0.0.1:8140';
 $db = new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT').';charset=utf8mb4', getenv('DB_USERNAME'), getenv('DB_PASSWORD'));
 $db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
 const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
-    'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes'];
+    'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes',
+    'vigia_erros', 'vigia_ignorados'];
 const COPIA = [...COMPARA, 'users', 'sistemas', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
-    'suporte_atendimentos', 'clientes', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions'];
+    'suporte_atendimentos', 'clientes', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
+    'vigia_erros_horas', 'atualizacoes', 'atualizacao_tarefa'];
 
 function copiar(array $tabelas): void
 {
@@ -69,9 +71,9 @@ function normal($v, string $campo = '')
 }
 function linhas(string $banco): array
 {
-    global $db;
+    global $db, $soEstas;
     $tudo = [];
-    foreach (COMPARA as $t) {
+    foreach ($soEstas ?? COMPARA as $t) {
         foreach ($db->query("SELECT * FROM $banco.$t ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $l) {
             foreach ($l as $c => $v) {
                 $j = $t === 'auditorias' && $c === 'alteracoes' ? json_decode($v ?? 'null', true) : $v;
@@ -223,7 +225,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -725,6 +727,148 @@ for ($i = 0; $i < 3000; $i++) {
 @mkdir(__DIR__.'/../target', 0777, true);
 file_put_contents(__DIR__.'/../target/monitor-do-php.json', json_encode(['telas' => $gabarito, 'pares' => $pares], JSON_UNESCAPED_UNICODE));
 echo 'gabarito do Monitor: '.count($gabarito).' telas, '.array_sum(array_map(fn ($g) => array_sum(array_map('count', $g['tabelas'])), $gabarito))." linhas\n";
+
+// ---- a Manutenção ---------------------------------------------------------------------------
+$sistemas = $db->query('SELECT id, nome FROM teste.sistemas ORDER BY id LIMIT 4')->fetchAll(PDO::FETCH_KEY_PAIR);
+[$s1, $s2, $s3, $s4] = array_keys($sistemas);
+$db->exec("UPDATE teste.sistemas SET vigia_token_hash='x' WHERE id IN ($s1,$s2,$s4)");
+$mensagens = ['Pedido 12 não encontrado', 'PEDIDO 99 NÃO ENCONTRADO', "SQLSTATE[42S22]: Unknown column 'x' in 'where clause'", 'cURL error 28: Operation timed out', '/var/log/', 'preço de R$ 1.500,00 (à vista)', "primeira linha\nsegunda linha", 'aaa bbb  ccc',
+    'usuario@exemplo.com.br', '{n} itens a{2} no lote [abc]', 'tab	aqui', 'C:\\pasta\\arquivo', 'fim.', 'Ação concluída', '100% #hash ~til', ''.'x-y_z'];
+$criadas = [];
+mt_srand(11);
+foreach (range(0, 47) as $i) {
+    $m = $mensagens[$i % count($mensagens)];
+    $ultima = time() - $i * 5000 - 90;
+    $id = por('vigia_erros', ['sistema_id' => [$s1, $s2, $s1, $s3][$i % 4], 'ambiente' => $i % 5 ? 'producao' : 'staging', 'assinatura' => hash('sha256', "e$i"), 'padrao' => str_replace(['12', '99'], '{n}', $m), 'nivel' => 'ERROR',
+        'excecao' => [null, 'App\\Erros\\Falhou', 'java.net.SocketTimeoutException'][$i % 3], 'mensagem' => $m, 'trecho' => $i % 6 ? "#0 /srv/vendor/a.php(1): x()\n#1 /srv/app/Pag$i.php(7): y()" : null,
+        'primeira_vez' => date('Y-m-d H:i:s', $ultima - 900000), 'ultima_vez' => date('Y-m-d H:i:s', $ultima), 'total' => 1000 + $i * 777, 'tarefa_id' => $i % 3 ? 1 + $i : null, 'pico_avisado_em' => $i % 7 ? null : date('Y-m-d H:i:s', time() - $i * 30000 - 60),
+        'created_at' => '2026-12-01 10:00:00', 'updated_at' => '2026-12-01 10:00:00']);
+    foreach (array_unique([mt_rand(0, 23), mt_rand(24, 80), mt_rand(81, 140), mt_rand(170, 300)]) as $n => $h) {
+        por('vigia_erros_horas', ['vigia_erro_id' => $id, 'hora' => date('Y-m-d H:00:00', time() - $h * 3600), 'total' => mt_rand(1, 15) * 4 + $n]); // sem empate: na hora mais cheia, cada lado desempata de um jeito
+    }
+}
+foreach (range(0, 36) as $i) {
+    $dia = date('Y-m-d', time() - $i * 86400 * 2);
+    $a = por('atualizacoes', ['sistema_id' => [$s1, $s2, $s3][$i % 3], 'data' => $dia, 'versao' => $i % 4 ? "v$i" : null, 'titulo' => $i % 5 ? "Título $i & mais" : null, 'texto' => "<b>Sistema</b>\nTexto $i\n---\nParte dois", 'chave' => "k$i",
+        'origem' => $i > 25 ? 'importado' : 'script', 'arquivo' => $i > 25 ? "a$i.txt" : null, 'registrado_por_id' => $i % 2 ? $ana : null, 'created_at' => ($i % 3 ? $dia : date('Y-m-d')).' 09:12:00']);
+    foreach (range(1, $i % 5) as $t) {
+        $i % 5 && por('atualizacao_tarefa', ['atualizacao_id' => $a, 'tarefa_id' => $t * 3]);
+    }
+}
+$db->exec("UPDATE teste.tarefas SET versao_producao='v1', sistema_id=$s2 WHERE id IN (2,3,5)");
+$db->exec("DELETE FROM teste.compromissos WHERE categoria='deploy'");
+foreach ([[-1, -1, null, null], [-1, 1, $s1, null], [0, 2, null, 2], [3, 3, null, null], [2, 2, $s1, null], [9, 10, $s3, 5]] as $i => [$de, $ate, $s, $t]) {
+    $c = por('compromissos', ['titulo' => "Janela $i", 'descricao' => $i % 2 ? 'parar o banco' : null, 'categoria' => 'deploy', 'data' => date('Y-m-d', time() + $de * 86400), 'hora' => '00:30', 'data_fim' => date('Y-m-d', time() + $ate * 86400), 'hora_fim' => '02:00', 'sistema_id' => $s, 'tarefa_id' => $t, 'criado_por_id' => $ana]);
+    foreach ($i % 2 ? [$bia, $ana] : [] as $u) {
+        por('compromisso_participantes', ['compromisso_id' => $c, 'user_id' => $u, 'data' => date('Y-m-d', time() + $de * 86400)]);
+    }
+}
+copiar(['tarefas', 'sistemas', 'compromissos', 'compromisso_participantes', 'vigia_erros', 'vigia_erros_horas', 'vigia_ignorados', 'atualizacoes', 'atualizacao_tarefa']);
+
+$ler = fn (string $onde, string $q = '') => json_decode(pedir('GET', RUST."/api/manutencao/$onde?$q", $quem)[1], true);
+$ver = function (string $q) use ($quem) {
+    // Os botões e o "há 3 dias" ficam de fora; as janelas de confirmação também.
+    return preg_replace('~<(form|template|svg)\b.*?</\1>~s', '', pedir('GET', PHP_."/manutencao?$q", $quem)[1]);
+};
+$milhar = fn (int $n) => number_format($n, 0, ',', '.');
+$selo = fn (array $t) => '#'.$t['id'].($t['excluida'] ? 'excluída' : $t['etapa']);
+$erros = function (string $q) use ($ver, $ler, $junto, $celulas, $milhar, $selo) {
+    $html = $ver($q);
+    $r = $ler('erros', $q);
+    $php = array_map(fn ($t) => array_map(fn ($l) => array_slice($l, 0, 6), $celulas($t)), achar($html, '//table'));
+    $regras = array_pop($php);
+    // "há 3 dias": quem escreve é a tela.
+    $php = array_map(fn ($t) => array_map(function ($l) { $l[3] = substr($l[3], 0, 15); return $l; }, $t), $php);
+    $rust = [];
+    foreach ($r['sistemas'] as $s) {
+        if (preg_match('/sistema=(\d+)/', $q, $m) && (int) $m[1] !== $s['id']) {
+            continue;
+        }
+        $rust[] = array_values(array_map(fn ($e) => [
+            $junto(strtok($e['mensagem'], "\n").($e['ambiente'] === 'staging' ? 'staging' : 'produção').($e['ignorado'] ? 'ignorado' : '').preg_replace('/^.*[\\\\.]/', '', $e['excecao'] ?? '')),
+            $junto($milhar($e['total']).$milhar(array_sum($e['dias'])).'na semana'), $junto(date('d/m/Y H:i', $e['primeira_vez'])), $junto(date('d/m/Y H:i', $e['ultima_vez'])),
+            $junto(($e['pico_em'] ? 'pico' : '').($e['hora_mais_cheia'] ? 'hora mais cheia: '.$e['hora_mais_cheia']['total'].' às '.date('d/m H\h', $e['hora_mais_cheia']['em']) : '')),
+            $junto($e['tarefa'] ? $selo($e['tarefa']) : '—'),
+        ], array_filter($r['erros'], fn ($e) => $e['sistema'] === $s['id'])));
+    }
+    // Sistema sem erro: lá, uma tabela com o aviso; aqui, uma linha para todos.
+    confere("manutenção: erros ($q), ".count($r['erros']), array_merge(...$php), array_merge(...$rust));
+    preg_match_all('~data-kpi-valor[^>]*>([^<]+)<~', $html, $k);
+    confere("manutenção: números ($q)", $k[1], array_map($milhar, [$r['numeros']['vigiados'], $r['numeros']['vezes_24h'], $r['numeros']['picos'], $r['numeros']['ignorados']]));
+
+    return [$regras, $r];
+};
+foreach (['', 'situacao=todos', 'situacao=ignorados', 'ambiente=staging', "sistema=$s2&situacao=todos", "sistema=$s4", 'situacao=nada&ambiente=nada&sistema=abc'] as $q) {
+    $erros($q);
+}
+$umErro = fn (string $m, int $s) => (int) $db->query('SELECT id FROM teste.vigia_erros WHERE mensagem='.$db->quote($m)." AND sistema_id=$s ORDER BY id LIMIT 1")->fetchColumn();
+$calar = fn (string $nome, string $q, int $id) => $simples("vigia: ignorar $nome", $q, 'POST', "/manutencao/erros/$id/ignorar", [], "/api/manutencao/erros/$id/ignorar", []);
+$regra = fn (string $nome, string $q, ?string $p, ?int $s = null) => $simples("vigia: regra $nome", $q, 'POST', '/manutencao/ignorados', ['padrao' => $p, 'sistema_id' => $s], '/api/manutencao/ignorados', ['padrao' => $p, 'sistema' => $s]);
+$tirar = fn (string $nome, string $q, int $id) => $simples("vigia: voltar a vigiar $nome", $q, 'DELETE', "/manutencao/ignorados/$id", [], "/api/manutencao/ignorados/$id", []);
+$calar('um erro', 'ana', $umErro('Pedido 12 não encontrado', $s1));
+$calar('o mesmo de novo', 'ana', $umErro('Pedido 12 não encontrado', $s1));
+$calar('um que é um caminho', 'ana', $umErro('/var/log/', $s1));
+$calar('sem poder editar', 'tudo', 1);
+$calar('sem poder ver', 'edu', 1);
+$calar('que não existe', 'ana', 99999);
+$regra('de texto, com outra caixa e espaços', 'ana', '  AÇÃO concluída ');
+$regra('repetida em minúsculas', 'ana', 'ação concluída');
+$regra('repetida só num sistema', 'ana', 'ação concluída', $s1);
+$regra('vazia', 'ana', '   ');
+$regra('nula', 'ana', null);
+// Acima de 200 e poucas o PHP dá erro 500: a frase não cabe na auditoria dele. Aqui ela é cortada.
+$regra('de 200 letras', 'ana', str_repeat('é', 200));
+$regra('de 501 letras', 'ana', str_repeat('é', 501));
+$regra('em sistema que não existe', 'ana', 'x', 99999);
+$regra('sem poder editar', 'tudo', 'x');
+$regra('sem poder ver', 'edu', 'x');
+$regra('pelo arquivo do rastro', 'ana', '/srv/app/Pag7.php');
+foreach (['situacao=todos', 'situacao=ignorados', ''] as $q) {
+    [$regras, $r] = $erros($q);
+}
+// A tela em PHP não lê o rastro ao contar, e diz 0 na regra que cala pelo arquivo.
+confere('manutenção: a lista de regras', array_map(fn ($l) => array_slice($l, 0, 4), $regras), array_map(fn ($x) => [$junto($x['padrao']), $x['regex'] ? 'regex' : 'texto', $junto($x['sistema'] ? $sistemas[$x['sistema']] : 'Todos'), str_contains($x['padrao'], 'Pag7') ? '0' : (string) $x['calados']], $r['regras']));
+foreach ($db->query('SELECT id FROM teste.vigia_ignorados ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $n => $id) {
+    $n || $tirar('sem poder editar', 'tudo', $id);
+    $tirar("a regra $id", 'ana', $id);
+}
+$tirar('a que não existe', 'ana', 99999);
+// A expressão do PHP lida pelo Rust: cada uma entra sozinha, e os mesmos erros têm de se calar.
+$expressoes = ['/pedido \d+ não/', '/^PEDIDO/', '/encontrado$/', '/linha$/', '/linha\Z/', '/^segunda/', '/(?m)^segunda/', '/primeira.*segunda/', '/(?s)primeira.*segunda/', '/a{2,}/', '/a{2}{3}/', '/a**/', '/{2}/', '/{n}/', '/a{,3}/', '/a{2\}/', '/\bab?c\b/', '/[[:digit:]]+%/',
+    '/[^\w\s]{2}/', '/(a)\1\1/', '/(?<!x)-y/', '/x(?=-)/', '/(?:cURL|curl) error (?P<n>\d+)/', '/\p{Lu}çã/', '/R\$ [\d.]+,\d\d/', '/C:\\\\pasta/', '/\/var\/log/', '/[\/]var/', '/\h{2}/', '/\t/', '/\x41/', '/\Q[42S22]\E/', '/(?i)AÇÃO/', '/(?-i)AÇÃO/', '/#hash/', '/~til/',
+    '/[a-/', '/(aberta/', '/fecha)/', '/a++b/', '/(?>a+)b/', '/^$/', '/./', '/[]a]b/', '/\w+@\w+\.com(?!\.br)/', '/a/b/', '/\R/', '/[\w-]+_z/', '/\d(?#nota) /', '/é|ã/', '/\K/', '/\G/', '/x*+/', '/[a&&b]/', '/[[a]/', '/\//', '/\e/', '/\cA/', '/[\b]/', '/\N/', '/\y/', '/\_z/'];
+foreach (['/(?|a|b)c/', '/\X/', '/(?1)(a)/'] as $x) {
+    $r = pedir('POST', RUST.'/api/manutencao/ignorados', [...$quem, 'X-CSRF-TOKEN: '.$login['ana']['token'], 'Content-Type: application/json'], json_encode(['padrao' => $x]));
+    confere("vigia: $x, que só o PHP entende, é recusada com aviso", 422, $r[0]);
+}
+$soEstas = ['vigia_erros', 'vigia_ignorados']; // são dezenas: a auditoria delas já foi conferida acima
+foreach ($expressoes as $x) {
+    $antes = (int) um('SELECT COUNT(*) FROM teste.vigia_ignorados');
+    $regra($x, 'ana', $x);
+    if ((int) um('SELECT COUNT(*) FROM teste.vigia_ignorados') > $antes) {
+        $db->exec('DELETE FROM teste.vigia_ignorados');
+        $db->exec('UPDATE teste.vigia_erros SET ignorado=0');
+        copiar(['vigia_ignorados', 'vigia_erros']);
+    }
+}
+$soEstas = null;
+foreach (['', 'pagina=2', 'pagina=3', "sistema=$s2"] as $q) {
+    $r = $ler('atualizacoes', $q);
+    $php = array_map(fn ($a) => $junto(explode('Fechar', str_replace('Ver changelog', 'Fechar', $a->textContent))[0]), achar($ver('aba=atualizacoes&'.str_replace('pagina', 'page', $q)), '//article'));
+    $php = array_map(fn ($t) => preg_replace('/(Enviadoem|Publicadoem|Importadode).*$/u', '', $t), $php);
+    confere("manutenção: atualizações ($q), ".count($r['lista'])." de {$r['total']}", $php, array_map(fn ($a) => $junto($sistemas[$a['sistema']].date('d/m/Y', strtotime($a['data'])).($a['hora'] ? "às{$a['hora']}" : '').$a['versao'].($a['importado'] ? 'importado' : '').$a['titulo'].implode('', array_map(fn ($t) => "#{$t['id']}", $a['tarefas']))), $r['lista']));
+}
+$r = $ler('programadas');
+usort($r, fn ($a, $b) => [$a['sistema'] === null, $sistemas[$a['sistema']] ?? '', $a['inicio']] <=> [$b['sistema'] === null, $sistemas[$b['sistema']] ?? '', $b['inicio']]);
+$semana = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+confere('manutenção: programadas, '.count($r), array_merge(...array_map(fn ($t) => array_map(fn ($l) => array_merge([preg_replace('/(acontecendoagora|(?<!termina)em\d|daqui|há).*$/u', '', $l[0])], array_slice($l, 1, 3)), $celulas($t)), achar($ver('aba=programadas'), '//table'))),
+    array_map(fn ($p) => [$semana[date('w', $p['inicio'])].','.date('d/m/YH:i', $p['inicio']).'–'.date('H:i', $p['fim']).(date('Ymd', $p['inicio']) === date('Ymd', $p['fim']) ? '' : '(terminaem'.date('d/m', $p['fim']).')'), $junto($p['titulo'].$p['descricao']), $p['tarefa'] ? "#{$p['tarefa']['id']}" : '—', $junto(implode(', ', $p['pessoas']) ?: '—')], $r));
+foreach ($login as $q => $l) {
+    $n = pedir('GET', PHP_.'/manutencao', [$l['cookie']])[0];
+    foreach (['erros', 'atualizacoes', 'programadas'] as $o) {
+        confere("manutenção: $q lê $o ($n)", $n, pedir('GET', RUST."/api/manutencao/$o", [$l['cookie']])[0]);
+    }
+}
 
 // ---- o que a tela lê ------------------------------------------------------------------------
 $sem = pedir('POST', RUST."/api/tarefas/$b/bloquear", [$login['ana']['cookie'], 'Content-Type: application/json'], '{"motivo":"x"}');

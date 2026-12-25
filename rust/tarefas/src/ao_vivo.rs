@@ -22,6 +22,8 @@ pub struct Publicador {
     agenda: watch::Sender<String>,
     /// O alerta mais novo do AlfaMonitor. Vazio até a primeira leitura, que não é novidade.
     monitor: watch::Sender<Option<Id>>,
+    /// A marca da Manutenção: o vigia trouxe erro, alguém mexeu nas regras ou saiu um changelog.
+    manutencao: watch::Sender<Option<String>>,
     /// Muda a cada vez que o servidor sobe, para uma versão antiga nunca parecer atual.
     partida: i64,
     contador: AtomicU64,
@@ -36,6 +38,7 @@ impl Publicador {
             sinos: watch::channel(Arc::default()).0,
             agenda: watch::channel(String::new()).0,
             monitor: watch::channel(None).0,
+            manutencao: watch::channel(None).0,
             partida: Utc::now().timestamp_millis(),
             contador: AtomicU64::new(0),
             fila: tokio::sync::Mutex::new(()),
@@ -115,6 +118,25 @@ impl Publicador {
         self.monitor.subscribe()
     }
 
+    /// Sem ninguém olhando, nem pergunta ao banco.
+    pub async fn atualizar_manutencao(&self, banco: &Banco) -> sqlx::Result<()> {
+        if self.manutencao.receiver_count() == 0 {
+            return Ok(());
+        }
+        let nova = Some(banco.marca_da_manutencao().await?);
+        // Como no Monitor, a primeira leitura também avisa.
+        self.manutencao.send_if_modified(|atual| {
+            let mudou = *atual != nova;
+            atual.clone_from(&nova);
+            mudou
+        });
+        Ok(())
+    }
+
+    pub fn assinar_manutencao(&self) -> watch::Receiver<Option<String>> {
+        self.manutencao.subscribe()
+    }
+
     pub fn atual(&self) -> Arc<Quadro> {
         self.tx.borrow().clone()
     }
@@ -147,6 +169,9 @@ pub async fn vigiar(banco: Banco, publicador: Arc<Publicador>) {
         }
         if let Err(e) = publicador.atualizar_monitor(&banco).await {
             eprintln!("quadro: não leu os alertas do monitor ({e})");
+        }
+        if let Err(e) = publicador.atualizar_manutencao(&banco).await {
+            eprintln!("quadro: não leu a manutenção ({e})");
         }
 
         let marca = match banco.assinatura().await {

@@ -16,7 +16,7 @@ const nunca = new Promise<never>(() => {});
  * Dentro do sistema (`/quadro/`) os links ficam no endereço por onde a pessoa entrou: ele atende
  * pela internet e pela rede interna, e o login de um não vale no outro.
  */
-export const daCasa = (url: string) => (/^\/(agenda|monitor)?$/.test(location.pathname) ? url : url.replace(/^https?:\/\/[^/]+/, ''));
+export const daCasa = (url: string) => (/^\/(agenda|manutencao|monitor)?$/.test(location.pathname) ? url : url.replace(/^https?:\/\/[^/]+/, ''));
 
 export function irParaOLogin(endereco?: string) {
     location.assign(daCasa(endereco || `${ligacao.casa}/login`));
