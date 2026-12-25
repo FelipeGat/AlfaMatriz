@@ -1,0 +1,23 @@
+<b>📋 AlfaMatriz — Changelog 25/12/2026</b>
+<i>Manutenção e atualizações refeita, e uma correção em Tarefas, Agenda e Monitor</i>
+
+<b>🛠️ Manutenção e atualizações</b>
+• <b>Tecnologia nova:</b> depois de Tarefas, Agenda e Monitor, esta tela também saiu do PHP e roda em Rust. Dados, login e permissões são os mesmos.
+
+<b>🐞 Erros</b>
+• <b>Mensagem inteira:</b> clicar no erro abre o texto completo.
+• <b>Por sistema:</b> cada sistema tem um botão com o número de erros e as barras da última semana. Os que estão sem erro ficam juntos numa linha só.
+• <b>Lista ao vivo:</b> os erros novos aparecem sem recarregar a página.
+• <b>Ignorar e voltar a vigiar</b> ficam na própria tela.
+
+<b>📦 Atualizações e janelas programadas</b>
+• Os changelogs aparecem com a formatação original, a versão e as tarefas.
+• <b>Programadas:</b> o botão "Marcar janela" cria a manutenção, e "Abrir na Agenda" leva até ela.
+
+<b>🔧 Correção</b>
+• Recarregar ou fechar a página no meio de uma leitura podia prender uma conexão com o banco. Com várias presas, Tarefas, Agenda e Monitor poderiam parar de responder. Foi corrigido antes de causar parada: não há registro disso em produção nos últimos 3 dias.
+
+<b>🔗 Acesso</b>
+• O menu e os links antigos já abrem a tela nova. Se ela sair do ar, a antiga abre no lugar.
+
+<i>Alfa Soluções Tecnológicas</i>

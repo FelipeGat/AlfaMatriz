@@ -1,5 +1,26 @@
 # Changelog — AlfaMatriz
 
+## AlfaMatriz — 25/12/2026 — Manutenção e atualizações refeita (em Rust, sem tag)
+
+### Novidades
+
+- **Tecnologia nova:** a tela saiu do PHP e roda em Rust, com os mesmos dados,
+  login e permissões. Se a tela nova sair do ar, a antiga abre no lugar.
+- **Erros:** clicar abre a mensagem inteira, e os erros novos aparecem sozinhos.
+- **Programadas:** botão "Marcar janela" e atalho "Abrir na Agenda".
+
+### Melhorias
+
+- **Erros por sistema:** botão com o número de erros e barras da última semana;
+  os sistemas sem erro ficam numa linha só.
+- **Ignorar e voltar a vigiar** na própria tela.
+- **Menu e links antigos** abrem a tela nova.
+
+### Correções
+
+- **Tarefas, Agenda e Monitor:** recarregar ou fechar a página no meio de uma
+  leitura podia prender uma conexão com o banco.
+
 ## AlfaMatriz — 25/12/2026 — Monitor refeito (em Rust, sem tag)
 
 ### Novidades
