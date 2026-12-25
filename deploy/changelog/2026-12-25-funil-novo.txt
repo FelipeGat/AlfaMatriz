@@ -1,0 +1,30 @@
+<b>📋 AlfaMatriz — Changelog 25/12/2026</b>
+<i>Funil de Vendas refeito</i>
+
+<b>💼 Funil de Vendas</b>
+• <b>Tecnologia nova:</b> é a primeira tela do Comercial a sair do PHP e rodar em Rust. Leads, login e permissões são os mesmos.
+• <b>Card mais completo:</b> mostra o próximo passo, há quantos dias o lead está parado e, nos perdidos, o motivo.
+• <b>Ao vivo:</b> o que outra pessoa muda aparece sem recarregar a página.
+
+<b>📂 Lead aberto</b>
+• Abre na lateral direita, e cada campo é salvo na hora.
+• Ganhou CPF ou CNPJ e um atalho para o WhatsApp.
+• Conversa e anexos ficam no mesmo lugar.
+
+<b>↔️ Mover de estágio</b>
+• <b>Perdido:</b> ao arrastar para lá, o sistema pergunta o motivo. Antes, arrastar não funcionava nessa coluna.
+• <b>Cliente Ativo:</b> pede confirmação antes de criar o cadastro. O lead que já virou cliente não gera um segundo cadastro.
+• Se outra pessoa já moveu o lead, o sistema avisa em vez de passar por cima.
+
+<b>🔎 Filtros</b>
+• <b>Quentes, Esfriando e Frios</b> à vista, com a quantidade de cada um. Frio é o lead parado há 15 dias ou mais.
+• Também dá para filtrar por revenda, período de entrada, origem, interesse e sistema.
+
+<b>✅ Cadastro</b>
+• Avisa se já existe um lead com o mesmo nome.
+• Excluir um lead pede confirmação.
+
+<b>🔗 Acesso</b>
+• O menu e os links antigos já abrem a tela nova. Se ela sair do ar, a antiga abre no lugar.
+
+<i>Alfa Soluções Tecnológicas</i>
