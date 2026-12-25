@@ -1,0 +1,33 @@
+<b>📋 AlfaMatriz — Changelog 25/12/2026</b>
+<i>Tarefas e Agenda refeitas: mais rápidas e ao vivo</i>
+
+<b>🚀 O que mudou por baixo</b>
+• <b>Tecnologia nova:</b> Tarefas e Agenda saíram do PHP e agora rodam em Rust. Login, permissões e dados são os mesmos.
+• <b>Mais rápido:</b> o quadro aparece em 0,27 segundo; antes, 0,66. O servidor responde 7 vezes mais rápido. Medido na produção, com as tarefas reais.
+• <b>Mais leve:</b> abrir o quadro baixa 6,5 vezes menos dados, o que ajuda no celular e em internet fraca.
+• <b>Ao vivo:</b> o que um colega muda aparece sem recarregar, em até 0,8 segundo nos testes. Antes levava de 9 a 30 segundos.
+• <b>Mais seguro:</b> se a tela nova sair do ar, a antiga abre no lugar.
+
+<b>📋 Tarefas</b>
+• <b>Painel lateral:</b> clicar no card abre a tarefa ao lado, sem sair do quadro.
+• <b>Cor pela prioridade:</b> o fundo do card mostra a urgência.
+• <b>Busca nova:</b> os resultados aparecem numa lista enquanto você digita, inclusive tarefas encerradas.
+• <b>Filtros num clique:</b> por pessoa, pelo rosto, e por prioridade, pela cor.
+• <b>Conversa no card:</b> a última mensagem aparece no card, só para quem pode ler. Da conversa, um clique leva à tarefa.
+• <b>Menu e sino:</b> ficam dentro do quadro, e os avisos chegam na hora.
+
+<b>📅 Agenda</b>
+• <b>Arrastar para mover:</b> leve o compromisso para outro dia ou horário, na Semana ou no Mês.
+• <b>Puxar para estender:</b> a borda de baixo muda as horas; a da direita, os dias.
+• <b>Duplicar arrastando:</b> segure Option (Mac) ou Alt (Windows).
+• <b>Desfazer:</b> mexeu errado, um clique volta atrás.
+• <b>Conflito à vista:</b> ao marcar, mostra quem já tem compromisso no horário.
+• <b>Duração clara:</b> em horas e minutos, como 2h45.
+
+<b>🔗 Acesso</b>
+• O menu, os avisos do sino e os links de tarefa e da Agenda já abrem as telas novas.
+
+<b>✅ Conferência</b>
+• 207 ações feitas na versão antiga e na nova deram o mesmo resultado, além dos testes no navegador.
+
+<i>Alfa Soluções Tecnológicas</i>

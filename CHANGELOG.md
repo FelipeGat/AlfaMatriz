@@ -1,5 +1,25 @@
 # Changelog — AlfaMatriz
 
+## AlfaMatriz — 25/12/2026 — Tarefas e Agenda refeitas (em Rust, sem tag)
+
+### Novidades
+
+- **Tecnologia nova:** Tarefas e Agenda saíram do PHP e rodam em Rust, com o
+  mesmo login, as mesmas permissões e os mesmos dados. Se a tela nova sair do
+  ar, a antiga abre no lugar.
+- **Agenda:** arrastar para mover, puxar a borda para estender horas ou dias,
+  Option ou Alt para duplicar, e Desfazer.
+- **Tarefas:** painel ao lado do quadro, busca em lista, filtros por rosto e
+  cor, e a última mensagem da conversa no card.
+
+### Melhorias
+
+- **Mais rápido:** medido na produção, o quadro aparece em 0,27 segundo (antes,
+  0,66) e baixa 6,5 vezes menos dados.
+- **Ao vivo:** o que um colega muda aparece sem recarregar.
+- **Card com a cor da prioridade** e duração em horas e minutos, como 2h45.
+- **Menu, avisos do sino e links** de tarefa e da Agenda abrem as telas novas.
+
 ## AlfaMatriz — 04/12/2026 — Conversas: lidas e não lidas (v2026.12.04.3, T-715)
 
 ### Novidades
