@@ -39,7 +39,7 @@
         critico: 'background: rgb(var(--warn)); color: rgb(var(--on-brand))',
     };
 
-    let borda = $derived(grave ? `rgb(var(--${prioridade.cor}))` : t.prioridade === 'nao_definida' ? 'var(--btn-line)' : t.prioridade === 'media' ? 'rgb(var(--brand) / 0.4)' : 'var(--line)');
+    let borda = $derived(grave ? `rgb(var(--${prioridade.cor}))` : t.prioridade === 'nao_definida' ? 'var(--btn-line)' : t.prioridade === 'media' ? 'rgb(var(--brand) / 0.4)' : 'rgb(var(--good) / 0.45)');
     let hoje = $derived(diaIso(quadro.agora));
     const corDaData = (d: string) => (d < hoje && !noAr ? 'font-semibold text-crit' : 'text-ink-dim');
     let rotuloDoExame = $derived(noAr ? 'Validação com' : t.etapa === 'em_staging' ? 'Teste com' : 'Revisão com');

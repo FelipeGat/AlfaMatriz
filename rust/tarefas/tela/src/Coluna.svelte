@@ -155,8 +155,8 @@
         </div>
         {#if sobram}
             <button type="button" onclick={() => (inteira = !inteira)}
-                    class="shrink-0 h-9 border-t border-rule text-[12.5px] font-medium text-ink-dim transition hover:bg-chip hover:text-ink">
-                {inteira ? `Mostrar só as ${PRIMEIRAS} primeiras` : sobram === 1 ? 'Ver a outra' : `Ver as outras ${sobram}`}</button>
+                    class="shrink-0 mx-[10px] my-2 h-10 max-md:h-11 flex items-center justify-center gap-2 rounded-control border border-brand bg-nav-active text-[13px] font-semibold text-brand-text transition hover:brightness-110">
+                <span class="h-3 w-3 {inteira ? 'rotate-180' : ''}"><Icone nome="seta" peso={2.2} /></span>{inteira ? `Mostrar só as ${PRIMEIRAS} primeiras` : sobram === 1 ? 'Ver a outra' : `Ver as outras ${sobram}`}</button>
         {/if}
         {#if criaAqui}
             <form onsubmit={criar} class="shrink-0 px-[10px] py-2 border-t border-rule">

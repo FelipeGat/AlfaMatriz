@@ -21,6 +21,7 @@
     import { movimento } from './movimento.svelte';
     import OQueEspera from './OQueEspera.svelte';
     import PainelDoSino from './PainelDoSino.svelte';
+    import { procura } from './procura.svelte';
     import { quadro } from './quadro.svelte';
     import Sessao from './Sessao.svelte';
     import SinoBotao from './SinoBotao.svelte';
@@ -32,6 +33,7 @@
 
     // O que o endereço pede para abrir vale uma vez: o F5 seguinte não abre de novo.
     const pedido = new URLSearchParams(location.search);
+    let cheia = $derived(ui.telaCheia && ui.aba !== 'historico');
     let campoDeBusca = $state<HTMLInputElement>();
     let simulado = $state('');
     let simulando = $state(false);
@@ -69,13 +71,17 @@
         return untrack(() => filtros.procurarNoServidor());
     });
     $effect(() => {
+        void procura.termo;
+        return untrack(() => procura.perguntar());
+    });
+    $effect(() => {
         if (ui.aba !== 'arquivadas' || quadro.estado !== 'pronto') return;
         void quadro.noticias;
         untrack(() => quadro.lerArquivadas());
     });
     $effect(() => {
         document.documentElement.toggleAttribute('data-cards-compactos', ui.compacto);
-        document.documentElement.toggleAttribute('data-tela-cheia', ui.telaCheia && ui.aba !== 'historico');
+        document.documentElement.toggleAttribute('data-tela-cheia', cheia);
     });
 
     function aoTeclar(e: KeyboardEvent) {
@@ -86,7 +92,6 @@
             else if (moldura.gaveta) moldura.gaveta = false;
             else if (movimento.pendente) movimento.pendente = null;
             else if (ui.menu !== null) ui.menu = null;
-            else if (ui.filtros) ui.filtros = false;
             else if (ui.conversas) return;
             else if (ui.telaCheia) ui.trocarTelaCheia();
             return;
@@ -97,8 +102,7 @@
         if (e.key === 'Enter' && alvo.closest('button, a, [role=button]')) return;
         if (e.key === '/') {
             e.preventDefault();
-            if (ui.telaCheia) ui.filtros = true;
-            tick().then(() => campoDeBusca?.focus());
+            tick().then(() => campoDeBusca?.select());
         } else if (ui.aba !== 'historico' && atalho(e)) e.preventDefault();
     }
 
@@ -110,6 +114,7 @@
     function trocarAba(aba: Aba) {
         ui.aba = aba;
         ui.menu = null;
+        procura.limpar();
         movimento.pendente = null;
         filtros.pagina = 1;
     }
@@ -191,7 +196,7 @@
                     <span class="h-[15px] w-[15px]"><Icone nome={icone} peso={1.7} /></span>{nome}</button>
             {/each}
         </nav>
-        <BarraDeFiltros bind:campoDeBusca />
+        {#if !cheia}<BarraDeFiltros bind:campoDeBusca />{/if}
 
         {#if ui.aba === 'historico'}
             <Historico bind:pagina={historico} />
@@ -199,10 +204,11 @@
             <div data-corpo-do-quadro class="relative flex-1 min-h-0 flex flex-col rounded-panel border border-line bg-board overflow-hidden">
                 {#if bordas.esquerda && !filtros.comoTabela}<div aria-hidden="true" class="max-lg:hidden pointer-events-none absolute left-0 inset-y-0 w-10 z-10" style="background: linear-gradient(90deg, rgb(var(--canvas) / 0.55), transparent)"></div>{/if}
                 {#if bordas.direita && !filtros.comoTabela}<div aria-hidden="true" class="max-lg:hidden pointer-events-none absolute right-0 inset-y-0 w-10 z-10" style="background: linear-gradient(270deg, rgb(var(--canvas) / 0.55), transparent)"></div>{/if}
+                <!-- Na tela cheia a busca vem junto, no lugar dela: flutuando, tapava o nome das colunas. -->
+                {#if cheia}<div class="shrink-0 px-3.5 pt-3 pb-1"><BarraDeFiltros bind:campoDeBusca /></div>{/if}
                 <div data-cabeca-do-quadro class="shrink-0 h-[44px] flex items-center gap-2 px-3.5 border-b border-line">
                     <button type="button" onclick={() => (ui.ajuda = 'fluxo')} title="Como a esteira funciona" aria-label="Como a esteira funciona" class="shrink-0 h-[28px] w-[28px] max-md:h-11 max-md:w-11 rounded-badge flex items-center justify-center text-ink-mute hover:text-brand transition"><span class="h-[18px] w-[18px]"><Icone nome="duvida" peso={1.7} /></span></button>
                     <div data-so-na-tela-cheia class="shrink-0 items-center gap-2">
-                        <button type="button" onclick={() => (ui.filtros = !ui.filtros)} aria-expanded={ui.filtros} title="Buscar, filtrar e agrupar em raias · /" class="{pequeno} px-2.5 {ui.filtros ? 'border-brand text-brand-text' : 'border-btn-line text-ink-dim'}"><span class="h-3 w-3"><Icone nome="funil" /></span>Buscar e filtrar</button>
                         {#if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[28px]">+ Nova tarefa</button>{/if}
                     </div>
                     <div data-chips-do-quadro class="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto">

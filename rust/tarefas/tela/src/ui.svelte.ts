@@ -31,7 +31,6 @@ class Ui {
     ajuda = $state<'atalhos' | 'fluxo' | null>(null);
     espera = $state<'lista' | 'aviso' | null>(null);
     conversas = $state(false);
-    filtros = $state(false);
     /** O card com o menu de mover aberto. */
     menu = $state<number | null>(null);
     /** O card escolhido pelo teclado. */

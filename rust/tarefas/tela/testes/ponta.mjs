@@ -119,9 +119,16 @@ async function como(pessoa, { onde = '', viewport = COMPUTADOR, claro = false, a
     };
     return p;
 }
-const filtrar = async (p, chave, ...opcoes) => {
-    await p.locator(`[data-filtro=${chave}]`).click();
-    for (const nome of opcoes) await p.getByRole('option', { name: nome, exact: true }).click();
+/** Rosto e prioridade ficam à vista; sistema tem o seu botão; o resto mora no "Mais". */
+const filtrar = async (p, chave, ...nomes) => {
+    const aVista = { prioridade: 'Prioridade', responsavel: 'Responsável' }[chave];
+    for (const nome of nomes) {
+        if (aVista) await p.getByRole('group', { name: aVista }).getByRole('button', { name: nome, exact: true }).click();
+        else {
+            await p.locator(`[data-filtro=${chave === 'sistema' ? 'sistema' : 'mais'}]`).click();
+            await p.locator(`[data-secao=${chave}]`).getByRole('button', { name: nome }).click();
+        }
+    }
 };
 const chega = async (o_que, f, esperado) => {
     let v;
@@ -335,7 +342,7 @@ const testes = {
         await p.card(a).waitFor();
         certo(p.url().includes('motivo=depois'), 'o filtro vai no endereço');
         await p.foto('09-arquivadas');
-        await p.getByRole('button', { name: 'Limpar tudo' }).click();
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
         await p.card(outra).waitFor();
         await p.abrir(a);
         await p.painel.getByRole('button', { name: /(Tirar|Trazer|Desarquivar|Voltar para o quadro)/ }).first().click();
@@ -470,7 +477,7 @@ const testes = {
         await filtrar(p, 'desfecho', 'Cancelada');
         await p.getByText(/\d+ de \d+ no histórico/).waitFor();
         await chega('só canceladas', async () => new Set((await p.locator('tr[data-encerrada] td:nth-child(5)').allInnerTexts()).map((x) => x.trim().split('\n')[0])).size, 1);
-        await p.getByRole('button', { name: 'Limpar tudo' }).click();
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
         await p.keyboard.press('/');
         await p.keyboard.type('Reabrir esta');
         const l = p.locator(`tr[data-encerrada="${id}"]`);
@@ -511,10 +518,17 @@ const testes = {
         const caixa = await p.locator('[data-corpo-do-quadro]').boundingBox();
         igual([caixa.x, caixa.y, caixa.width, caixa.height], [0, 0, 1440, 900], 'ocupa a tela toda');
         await p.keyboard.press('/');
-        await p.getByRole('searchbox').first().fill('teclado');
+        await p.getByLabel('Buscar tarefas').fill('teclado');
+        await p.locator('[data-resultado]').first().waitFor();
+        await p.foto('18-tela-cheia-busca');
+        await p.keyboard.press('Escape');
         await p.foto('18-tela-cheia-filtros');
-        await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+        const [barra, nome] = [await p.locator('[data-busca-e-filtros]').boundingBox(), await p.getByRole('heading', { name: 'Em andamento' }).boundingBox()];
+        certo(barra.y >= 0 && barra.y + barra.height <= nome.y, 'a busca não cobre o nome das colunas');
+        await p.keyboard.press('Escape');
         await chega('saiu da tela cheia', () => p.evaluate(() => document.documentElement.hasAttribute('data-tela-cheia')), false);
+        await p.locator('h1').click(); await p.keyboard.press('/');
+        certo(await p.getByLabel('Buscar tarefas').evaluate((e) => e === document.activeElement), 'a tecla / volta a achar o campo da página');
     },
     async 'reler a tarefa no meio da resposta anterior não quebra o painel'() {
         const id = await nasceu('Relida depressa', { responsavel_id: 1 });
@@ -545,31 +559,78 @@ const testes = {
     async 'busca: diz onde achou e aponta as encerradas; card tem a cor da prioridade'() {
         const id = await nasceu('Título sem a palavra', { prioridade: 'critica', responsavel_id: 1 });
         const acento = await nasceu('Integração com avaliação', { prioridade: 'alta', responsavel_id: 1 });
-        const baixa = await nasceu('Fundo neutro', { prioridade: 'baixa', responsavel_id: 1 });
+        const baixa = await nasceu('Sem pressa', { prioridade: 'baixa', responsavel_id: 1 });
         await nasceu('Antiga do pinguim', { status: 'concluida' });
         await sql('INSERT INTO tarefa_comentarios (tarefa_id,autor_id,corpo,created_at,updated_at) VALUES (?,1,?,NOW(),NOW())', [id, 'fala do pinguim']);
         const p = await como(1);
         await p.card(id).waitFor();
         const fundos = await p.evaluate((ids) => ids.map((i) => getComputedStyle(document.querySelector(`article[data-tarefa="${i}"]`)).backgroundImage), [id, acento, baixa]);
-        certo(new Set(fundos).size === 3 && fundos[2] === 'none', `cada prioridade tem o seu fundo: ${fundos}`);
+        certo(new Set(fundos).size === 3 && !fundos.includes('none'), `cada prioridade tem o seu fundo: ${fundos}`);
         const busca = p.getByLabel('Buscar tarefas');
         await busca.fill('pinguim');
+        await p.locator(`[data-resultado="${id}"]`).getByText('Achado na conversa').waitFor();
+        await p.card(baixa).waitFor();
+        certo(!p.url().includes('busca='), 'digitar não mexe no quadro');
+        await p.foto('54-busca-lista');
+        await p.getByRole('button', { name: 'Mostrar só esta no quadro' }).click();
+        await p.card(baixa).waitFor({ state: 'detached' });
         await p.card(id).getByText('Achado na conversa').waitFor();
         await p.getByText('1 com “pinguim”').waitFor();
         await p.foto('54-busca');
         await p.getByRole('button', { name: '1 encerrada no Histórico' }).click();
         await p.locator('tr[data-encerrada]').getByText('Antiga do pinguim').waitFor();
         await p.getByRole('navigation', { name: 'Tarefas' }).getByRole('button', { name: 'Quadro' }).click();
+        await p.locator('[data-tirar-filtro=busca]').click();
         await busca.fill('avaliacao');
+        await p.locator(`[data-resultado="${acento}"] mark`).waitFor();
+        await p.getByRole('button', { name: 'Mostrar só esta no quadro' }).click();
         igual(await p.card(acento).locator('mark').innerText(), 'avaliação', 'marca com o acento do título');
         igual(await p.card(acento).locator('[data-achado]').count(), 0, 'à vista não precisa explicar');
-        await p.getByRole('button', { name: 'Limpar a busca' }).click();
-        await filtrar(p, 'responsavel', 'Eu (Ana Lima)');
+        await p.locator('[data-tirar-filtro=busca]').click();
+        await filtrar(p, 'responsavel', 'Ana Lima');
         await p.card(id).waitFor();
         certo(p.url().includes('responsavel=1'), 'o filtro vai no endereço');
         await p.foto('55-cores-escuro');
         await p.evaluate(() => document.documentElement.classList.add('theme-light')); await p.waitForTimeout(250);
         await p.foto('56-cores-claro');
+    },
+    async 'lista da busca: teclado, número exato, encerrada e nada achado'() {
+        const [a, b] = [await nasceu('Girafa na catraca', { responsavel_id: 1 }), await nasceu('Girafa no portão', { responsavel_id: 3 })];
+        const velha = await nasceu('Girafa encerrada', { status: 'concluida' });
+        const p = await como(1, { onde: '?responsavel=1' });
+        await p.card(a).waitFor();
+        const busca = p.getByLabel('Buscar tarefas');
+        const lista = p.locator('[data-resultado]');
+        const marcado = () => p.locator('[data-resultado][aria-selected=true]').evaluateAll((l) => l.map((e) => Number(e.dataset.resultado)));
+        await p.keyboard.press('/');
+        await p.keyboard.type('girafa');
+        await chega('acha também fora do filtro e as encerradas', () => lista.evaluateAll((l) => l.map((e) => Number(e.dataset.resultado))), [b, a, velha]);
+        await chega('a primeira já vem escolhida', marcado, [b]);
+        await p.keyboard.press('ArrowDown');
+        await chega('a seta desce', marcado, [a]);
+        await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowUp');
+        await chega('e dá a volta', marcado, [velha]);
+        await p.keyboard.press('Enter');
+        await p.painel.getByText('Girafa encerrada').first().waitFor();
+        igual(await lista.count(), 0, 'abrir fecha a lista');
+        await p.keyboard.press('Escape');
+        await p.painel.waitFor({ state: 'detached' });
+        await busca.fill(`#${a}`);
+        await lista.first().waitFor();
+        await chega('o número exato vem primeiro', async () => Number(await lista.first().getAttribute('data-resultado')), a);
+        await lista.first().click();
+        await p.painel.getByText('Girafa na catraca').first().waitFor();
+        await p.keyboard.press('Escape');
+        await p.painel.waitFor({ state: 'detached' });
+        await busca.fill('nada disso existe');
+        await p.getByText('Nada em curso nem encerrado com “nada disso existe”.').waitFor();
+        await p.foto('57-busca-vazia');
+        await busca.press('Escape');
+        igual(await busca.inputValue(), '', 'Esc limpa o campo');
+        certo(p.url().includes('responsavel=1'), 'e o filtro que já estava continua');
+        await busca.fill('girafa'); await lista.first().waitFor();
+        await p.locator('h1').click();
+        await lista.first().waitFor({ state: 'detached' });
     },
     async 'raias viram lista quando há recorte'() {
         const id = await nasceu('Na lista de raias', { responsavel_id: 3 });
@@ -648,6 +709,7 @@ const testes = {
         await chega('o anexo gravou', () => um('SELECT COUNT(*) FROM tarefa_anexos WHERE tarefa_id=?', [id]), 1);
         await p.keyboard.press('Escape');
         await p.getByPlaceholder(/^Buscar/).fill('ao vivo');
+        await p.getByRole('button', { name: /^Mostrar só/ }).click();
         await p.waitForURL(/\/quadro\/\?busca=/);
         await p.reload(); await p.card(id).waitFor();
         const de = (l) => l.map((a) => new URL(a.href).origin);

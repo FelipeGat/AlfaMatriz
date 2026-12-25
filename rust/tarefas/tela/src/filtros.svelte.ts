@@ -29,6 +29,23 @@ const LUGARES: Record<string, string> = {
     teste: 'no relatório de teste', anexo: 'no nome de um anexo', entrega: 'na entrega',
 };
 
+/** Se o termo está na tarefa: no que o card mostra ou no que só o servidor acha. */
+export function bate(t: Tarefa, termo: string, doServidor: ReadonlyMap<number, string>): boolean {
+    return termo.replace('#', '') === String(t.id)
+        || doServidor.has(t.id)
+        || achatar([t.titulo, t.resumo ?? '', quadro.nome(t.responsavel) ?? '', quadro.sistema(t.sistema)?.nome ?? ''].join('\n')).includes(achatar(termo));
+}
+
+/** Por que a tarefa apareceu, quando o termo não está no que o card mostra. */
+export function achadoEm(t: Tarefa, procurado: string, doServidor: ReadonlyMap<number, string>): string | null {
+    const termo = achatar(procurado);
+    const tem = (texto?: string) => !!texto && achatar(texto).includes(termo);
+    if (!termo || tem(t.titulo) || tem(t.resumo) || termo.replace('#', '') === String(t.id)) return null;
+    if (tem(quadro.nome(t.responsavel))) return 'no responsável';
+    if (tem(quadro.sistema(t.sistema)?.nome)) return 'no sistema';
+    return LUGARES[doServidor.get(t.id) ?? ''] ?? null;
+}
+
 export interface Faixa {
     chave: string;
     titulo: string | null;
@@ -149,19 +166,9 @@ class Filtros {
         };
     }
 
-    /** Por que esta tarefa apareceu, quando o termo não está no que o card mostra. */
-    achadoEm(t: Tarefa): string | null {
-        const termo = achatar(this.termo);
-        const tem = (texto?: string) => !!texto && achatar(texto).includes(termo);
-        if (!termo || tem(t.titulo) || tem(t.resumo) || termo.replace('#', '') === String(t.id)) return null;
-        if (tem(quadro.nome(t.responsavel))) return 'no responsável';
-        if (tem(quadro.sistema(t.sistema)?.nome)) return 'no sistema';
-        return LUGARES[this.#doServidor.get(t.id) ?? ''] ?? null;
-    }
+    achadoEm = (t: Tarefa) => achadoEm(t, this.termo, this.#doServidor);
 
     #passa = $derived.by(() => {
-        const termo = achatar(this.busca.trim());
-        const numero = /^#?\d+$/.test(termo) ? Number(termo.replace('#', '')) : null;
         return (t: Tarefa) => {
             if (this.sistema === 'sem' ? t.sistema : this.sistema && String(t.sistema) !== this.sistema) return false;
             if (this.responsavel === 'sem'
@@ -171,15 +178,7 @@ class Filtros {
             if (this.prioridades.length && !this.prioridades.includes(t.prioridade)) return false;
             if (this.situacao && ui.aba === 'quadro' && !naSituacao[this.situacao](t)) return false;
             if (this.motivo && ui.aba === 'arquivadas' && t.arquivada?.motivo !== this.motivo) return false;
-            if (!termo) return true;
-            return t.id === numero
-                || this.#doServidor.has(t.id)
-                || achatar([
-                    t.titulo,
-                    t.resumo ?? '',
-                    quadro.nome(t.responsavel) ?? '',
-                    quadro.sistema(t.sistema)?.nome ?? '',
-                ].join('\n')).includes(termo);
+            return !this.termo || bate(t, this.termo, this.#doServidor);
         };
     });
 
