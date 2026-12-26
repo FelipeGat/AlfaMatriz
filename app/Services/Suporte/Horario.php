@@ -27,6 +27,26 @@ class Horario
         return $hora >= self::inicio() && $hora < self::fim();
     }
 
+    /**
+     * Quando o atendimento volta a abrir, dito como a pessoa fala (Felipe, 13/12/2026: "amanhã de manhã", e não "no
+     * próximo horário"): "hoje a partir das 08:00" antes de abrir num dia útil, "amanhã" ou o dia da semana depois.
+     */
+    public static function proximaAbertura(?Carbon $quando = null): string
+    {
+        $q = ($quando ?? now())->copy()->setTimezone(config('app.timezone'));
+        if (! $q->isWeekend() && $q->format('H:i') < self::inicio()) {
+            return 'hoje a partir das '.self::inicio();
+        }
+        $dia = $q->copy()->addDay();
+        while ($dia->isWeekend()) {
+            $dia->addDay();
+        }
+        // Só o fim de semana é pulado: o dia que não é amanhã é sempre a segunda-feira.
+        $rotulo = $dia->isSameDay($q->copy()->addDay()) ? 'amanhã' : 'na segunda-feira';
+
+        return $rotulo.' a partir das '.self::inicio();
+    }
+
     /** "das 08:00 às 18:00": o mesmo ajuste em todo texto que fala do horário, para nenhum ficar para trás. */
     public static function faixa(): string
     {

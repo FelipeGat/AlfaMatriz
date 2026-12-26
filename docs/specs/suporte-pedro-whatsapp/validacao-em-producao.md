@@ -276,6 +276,25 @@ Cadastre o apelido em Suporte › Apelidos (ou `suporte:apelido`). De um número
 tem ruído no portão". **Esperado:** o Pedro reconhece o Parque das Castanheiras sem pedir CNPJ, e o atendimento no Gestor
 traz "Local: torre Ipês". Atenção: o teste cria atendimento real no Gestor; encerre-o depois.
 
+## N. Registro, risco e retorno (13/12/2026, T-763)
+
+Pré-requisito: a publicação, `gestor_gravar` ligado e o Telegram do suporte configurado. O mesmo número de teste do
+passo L. **Atenção: este teste cria atendimento real no Gestor. Encerre-o depois e avise quem acompanha a fila.**
+
+1. No horário, identificado, escreva "o portão da garagem está solto, balançando com o vento". **Esperado:** a resposta
+   diz que está encaminhando, sem "registrei" nem "anotei"; o número chega em outra mensagem, depois que o Gestor grava;
+   no Gestor, o atendimento nasce com prioridade alta.
+2. Peça "quero falar com uma pessoa" sobre o mesmo portão. **Esperado:** o sino do Alexandre mostra "RISCO — …" como
+   crítico e o Telegram do suporte recebe "🚨 RISCO DE SEGURANÇA" na hora; nenhum atendimento novo.
+3. Em Suporte › Conversas, o motivo da fila. **Esperado:** cliente, problema, risco e o que a foto mostra, sem o Alexandre
+   precisar perguntar de novo.
+4. Fora do horário, de um número fora do cadastro e sem se identificar, peça uma pessoa. **Esperado:** a frase diz quando
+   a equipe volta ("amanhã a partir das 08:00" ou "na segunda-feira a partir das 08:00"), e não "no próximo horário".
+
+O cliente do cadastro que escreve fora do horário não passa pela IA (aviso fixo com o plantão, 31/10/2026): ali o risco
+não é visto, e quem avisa a urgência é o plantão. O aviso de risco fora do horário vale para o pedido que entrou antes
+das 18:00 e foi respondido depois, e para quem ainda não está no cadastro.
+
 ## Fora do alcance desta semana
 
 - Consultar boleto ou NF individual: o Pedro não tem essa fonte hoje. Exige uma leitura autorizada no

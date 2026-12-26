@@ -349,6 +349,71 @@ class PedroAnaliseDasConversasTest extends TestCase
         $this->assertSame('humano', SuporteConversa::sole()->situacao);
     }
 
+    public function test_risco_de_seguranca_abre_com_prioridade_alta(): void
+    {
+        $this->identificada();
+        $this->repasse('O portão da garagem está solto e balançando com o vento', 'wamid.1', $this->estado());
+        $this->responde(['resposta' => 'Vou encaminhar para a equipe técnica.', 'acao' => 'abrir_atendimento', 'resumo' => 'Portão solto', 'assunto_id' => 3, 'risco' => true]);
+
+        $this->assertSame('alta', SuporteGestorAbertura::sole()->prioridade);
+    }
+
+    public function test_sem_risco_o_atendimento_nasce_com_prioridade_media(): void
+    {
+        $this->identificada();
+        $this->repasse('A catraca está lenta', 'wamid.1', $this->estado());
+        $this->responde(['resposta' => 'Vou encaminhar para a equipe técnica.', 'acao' => 'abrir_atendimento', 'resumo' => 'Catraca lenta', 'assunto_id' => 3]);
+
+        $this->assertSame('media', SuporteGestorAbertura::sole()->prioridade);
+    }
+
+    public function test_risco_ao_passar_a_pessoa_avisa_a_equipe_na_hora_mesmo_fora_do_horario(): void
+    {
+        // O cliente do cadastro que escreve fora do horário nem chega à IA (aviso fixo, 31/10/2026): o risco fora do
+        // horário é o pedido que entrou às 17:59 de sexta e foi respondido às 18:01, quando o grupo já não seria acordado.
+        config(['services.telegram_suporte' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100']]);
+        Carbon::setTestNow(Carbon::parse('2026-11-06 17:59', 'America/Sao_Paulo'));
+        $this->identificada();
+        $this->repasse('O portão caiu e está aberto', 'wamid.1', $this->estado());
+        Carbon::setTestNow(Carbon::parse('2026-11-06 18:01', 'America/Sao_Paulo'));
+        $this->responde(['resposta' => 'Vou chamar um colega.', 'acao' => 'transferir', 'resumo' => 'Portão caiu', 'assunto_id' => 3, 'risco' => true]);
+
+        $this->assertSame('alta', SuporteGestorAbertura::sole()->prioridade);
+        $this->assertTrue(Notificacao::where('titulo', 'like', 'RISCO — %')->where('nivel', 'critico')->exists());
+        Http::assertSent(fn (Pedido $r) => str_contains($r->url(), 'api.telegram.org') && str_contains((string) $r['text'], 'RISCO DE SEGURANÇA'));
+        $this->assertStringContainsString('o retorno é na segunda-feira a partir das 08:00.', last($this->doPedro()));
+    }
+
+    public function test_sem_risco_a_passagem_fora_do_horario_nao_acorda_o_grupo(): void
+    {
+        config(['services.telegram_suporte' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100']]);
+        Carbon::setTestNow(Carbon::parse('2026-11-06 17:59', 'America/Sao_Paulo'));
+        $this->identificada();
+        $this->repasse('A catraca está lenta', 'wamid.1', $this->estado());
+        Carbon::setTestNow(Carbon::parse('2026-11-06 18:01', 'America/Sao_Paulo'));
+        $this->responde(['resposta' => 'Vou chamar um colega.', 'acao' => 'transferir', 'resumo' => 'Catraca lenta', 'assunto_id' => 3]);
+
+        $this->assertSame('media', SuporteGestorAbertura::sole()->prioridade);
+        Http::assertNotSent(fn (Pedido $r) => str_contains($r->url(), 'api.telegram.org') && (str_starts_with((string) $r['text'], '🙋') || str_contains((string) $r['text'], 'RISCO')));
+        $this->assertFalse(Notificacao::where('titulo', 'like', 'RISCO — %')->exists());
+    }
+
+    public function test_o_retorno_fora_do_horario_diz_quando(): void
+    {
+        $h = \App\Services\Suporte\Horario::class;
+        $this->assertSame('hoje a partir das 08:00', $h::proximaAbertura(Carbon::parse('2026-11-09 06:00', 'America/Sao_Paulo')));
+        $this->assertSame('amanhã a partir das 08:00', $h::proximaAbertura(Carbon::parse('2026-11-09 19:00', 'America/Sao_Paulo')));
+        $this->assertSame('na segunda-feira a partir das 08:00', $h::proximaAbertura(Carbon::parse('2026-11-13 19:00', 'America/Sao_Paulo')));
+        $this->assertSame('na segunda-feira a partir das 08:00', $h::proximaAbertura(Carbon::parse('2026-11-14 10:00', 'America/Sao_Paulo')));
+    }
+
+    public function test_o_pedido_manda_registrar_antes_de_prometer_e_a_ia_devolve_o_risco(): void
+    {
+        $this->assertStringContainsString('REGISTRAR ANTES DE PROMETER', file_get_contents(base_path('app/Services/Suporte/Contexto.php')));
+        $this->assertTrue(Contexto::ler("<<<PEDRO\n{\"resposta\":\"ok\",\"acao\":\"abrir_atendimento\",\"risco\":true}\nPEDRO>>>")['risco']);
+        $this->assertFalse(Contexto::ler("<<<PEDRO\n{\"resposta\":\"ok\",\"acao\":\"responder\"}\nPEDRO>>>")['risco']);
+    }
+
     public function test_passar_a_uma_pessoa_sem_identificacao_nao_registra(): void
     {
         SuporteConversa::create(['telefone' => self::TELEFONE, 'gestor_conversa_id' => 55, 'gestor_setor' => 'aguardando_menu', 'ultima_entrada_em' => now()]);

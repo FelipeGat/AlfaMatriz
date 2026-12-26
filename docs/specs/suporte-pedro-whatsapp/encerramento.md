@@ -91,3 +91,11 @@
   (`suporte_avaliacoes`).
   - **Nota 1 ou 2:** avisa toda a equipe na hora, no sino e no Telegram.
   - **Na tela:** a média dos últimos 30 dias, a quantidade "Na fila" e a última avaliação de cada conversa.
+
+## Registro, risco e retorno (13/12/2026)
+
+- **Registrar antes de prometer:** o Pedro não escreve "registrei" nem "abri o chamado"; o número chega depois que o Gestor grava.
+- **Resumo para quem assume:** cliente e solicitante, problema, risco e o que as mídias mostram, em até quatro frases.
+- **Risco de segurança** (`risco: true`): o atendimento nasce com prioridade alta; ao passar a conversa, o aviso vai ao sino (crítico) e ao Telegram na hora, inclusive fora do horário. O cliente do cadastro fora do horário não chega à IA (aviso fixo com o plantão), então esse aviso vale para o pedido respondido depois das 18:00 e para quem ainda não está no cadastro.
+- **Retorno fora do horário** diz quando: "hoje/amanhã/na segunda-feira a partir das 08:00" (`Horario::proximaAbertura`).
+- Validação pelo WhatsApp: passo N de `validacao-em-producao.md` (cria atendimento real: encerrar depois).

@@ -46,7 +46,7 @@ class Transferencia
     /** O que se acrescenta fora do horário, onde quer que a conversa passe a uma pessoa (o horário vem do ajuste, Horario::faixa). */
     public static function foraDoHorario(): string
     {
-        return ' Como já passou do nosso horário ('.Horario::faixa().', de segunda a sexta), o retorno é no próximo horário de atendimento.';
+        return ' Como já passou do nosso horário ('.Horario::faixa().', de segunda a sexta), o retorno é '.Horario::proximaAbertura().'.';
     }
 
     public function __construct(private AvisoNoTelegramDoSuporte $telegram) {}
@@ -91,14 +91,14 @@ class Transferencia
      *
      * @return array{atendente: ?User, texto: string} o que o cliente ouve no fim da resposta
      */
-    public function transferir(SuporteConversa $c, ?string $nome, string $motivo): array
+    public function transferir(SuporteConversa $c, ?string $nome, string $motivo, bool $urgente = false): array
     {
         $chamado = $this->atendentePorNome($nome);
         $alvo = $chamado ?? $this->responsavel();
         $c->update(['situacao' => 'humano', 'humano_id' => $alvo?->id, 'humano_ate' => now()->addHours(SuporteConversa::HUMANO_HORAS),
             'fila_desde' => now(), 'fila_motivo' => Str::limit(trim($motivo) ?: 'cliente pediu um atendente', 250, '…'), 'fila_lembrada_em' => now()]);
         app(CanalWhatsApp::class)->marcarSuporte($c);
-        $this->avisarPassagem($c, $alvo, $chamado !== null);
+        $this->avisarPassagem($c, $alvo, $chamado !== null, $urgente);
         $primeiro = $chamado ? Str::before($chamado->name, ' ') : null;
         // Como uma pessoa da equipe chamaria um colega (T-478): sem "fila" nem "transferência". O cliente
         // ouve o mesmo de antes quando a conversa vai ao responsável: quem ele é não muda nada para o cliente.
@@ -208,13 +208,14 @@ class Transferencia
     }
 
     /** O aviso de quando a conversa passa a uma pessoa: no sino de quem ficou com ela (ou da equipe) e no Telegram. */
-    private function avisarPassagem(SuporteConversa $c, ?User $alvo, bool $chamado): void
+    private function avisarPassagem(SuporteConversa $c, ?User $alvo, bool $chamado, bool $urgente = false): void
     {
         $quem = $c->nome_perfil ?: $c->telefoneLegivel();
-        $this->noSino($c, $alvo, ($chamado ? 'Chamaram você no WhatsApp: ' : 'Na fila do WhatsApp: ').$quem.' — '.$c->fila_motivo, 'atencao');
+        $this->noSino($c, $alvo, ($urgente ? 'RISCO — ' : '').($chamado ? 'Chamaram você no WhatsApp: ' : 'Na fila do WhatsApp: ').$quem.' — '.$c->fila_motivo, $urgente ? 'critico' : 'atencao');
         // Fora do horário o grupo não é acordado: a conversa entra no resumo da abertura (AlertasDoSuporte).
-        if (Horario::aberto() && $this->telegram->configurado()) {
-            $this->telegram->enviar('🙋 <b>'.e($alvo ? 'Para '.$alvo->name : 'Fila do WhatsApp').'</b>: '.e($quem)."\n".e((string) $c->fila_motivo)."\n".e(route('suporte.conversas', $c->id)));
+        // Exceção (Felipe, 13/12/2026): risco de segurança (portão solto, local aberto) avisa na hora, a qualquer hora.
+        if ((Horario::aberto() || $urgente) && $this->telegram->configurado()) {
+            $this->telegram->enviar(($urgente ? '🚨 <b>RISCO DE SEGURANÇA</b> — ' : '🙋 ').'<b>'.e($alvo ? 'Para '.$alvo->name : 'Fila do WhatsApp').'</b>: '.e($quem)."\n".e((string) $c->fila_motivo)."\n".e(route('suporte.conversas', $c->id)));
         }
     }
 
@@ -256,7 +257,7 @@ class Transferencia
         foreach ($alvo ? collect([$alvo]) : $this->atendentes() as $u) {
             Notificacao::where('destinatario_id', $u->id)->where('rota', $rota)->where('meta', 'Suporte WhatsApp')
                 ->where(fn ($q) => $q->where('titulo', 'like', 'Ainda sem resposta:%')->orWhere('titulo', 'like', 'Na fila do WhatsApp:%')
-                    ->orWhere('titulo', 'like', 'Chamaram você no WhatsApp:%')->orWhere('titulo', 'like', 'Prazo do WhatsApp acabou:%'))
+                    ->orWhere('titulo', 'like', 'Chamaram você no WhatsApp:%')->orWhere('titulo', 'like', 'Prazo do WhatsApp acabou:%')->orWhere('titulo', 'like', 'RISCO — %'))
                 ->delete();
             Notificacao::create(['destinatario_id' => $u->id, 'tipo' => 'direcionamento', 'nivel' => $nivel, 'icone' => 'balao',
                 'titulo' => Notificacao::caber($titulo), 'meta' => 'Suporte WhatsApp', 'rota' => $rota]);

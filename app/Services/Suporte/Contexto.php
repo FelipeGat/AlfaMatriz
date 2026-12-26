@@ -311,6 +311,10 @@ class Contexto
             // Felipe, 11/12/2026: todo atendimento tem de estar no Gestor, inclusive o que passa ao Alexandre.
             ."REGISTRO OBRIGATÓRIO: identificado o cliente e dito o problema, o atendimento nasce JÁ NESTA resposta (acao \"abrir_atendimento\"), sem esperar a equipe. "
             ."Se for passar a conversa a uma pessoa (acao \"transferir\") e o cliente já está identificado, devolva também \"assunto_id\" e, se já houver chamado do mesmo problema, \"atendimento\": o sistema registra no Gestor antes de passar.\n"
+            ."REGISTRAR ANTES DE PROMETER: nunca escreva \"registrei\", \"anotei\" ou \"abri o chamado\" no texto; diga que está encaminhando, porque o sistema só confirma e acrescenta o número depois que o Gestor grava. "
+            ."No \"resumo\" para a equipe, escreva já pronto para o Alexandre não perguntar de novo: quem é (cliente e solicitante), o problema, o risco se houver e o que as fotos, o vídeo ou o áudio mostram, em até quatro frases. "
+            ."RISCO: se o problema põe gente ou o local em perigo ou o deixa aberto (portão que se solta ou cai, fechadura quebrada, choque, alarme parado), devolva \"risco\": true; o atendimento nasce com prioridade alta e a equipe é avisada na hora, mesmo fora do horário. "
+            ."Fora do horário, diga o retorno como o sistema informa (\"amanhã a partir das 08:00\"), sem inventar outro prazo.\n"
             ."ANTES DE ABRIR, confira ATENDIMENTOS: se já existe um aberto sobre o mesmo problema, ou um concluído recente do mesmo problema (garantia), devolva o nº dele em \"atendimento\": a informação nova vai para ele (ou ele é reaberto) em vez de abrir outro. Mesmo problema, e não só a mesma categoria: pedir tags não é o portão que parou. Não prometa número: ele é informado automaticamente.\n"
             .(app(CanalWhatsApp::class)->viaGestor()
                 ? "SETORES: assunto COMERCIAL (quem quer conhecer, contratar ou pedir orçamento) ou FINANCEIRO (boleto, pagamento, nota, cobrança) é atendido pela equipe desse setor. Faça a sua parte conforme o roteiro (apresentar, orientar) e, quando o cliente precisar de uma pessoa, use acao \"encaminhar_setor\" com \"setor\": \"comercial\" ou \"financeiro\", dizendo que um atendente do setor continua por aqui. Suporte técnico continua com você.\n"
@@ -318,7 +322,7 @@ class Contexto
             .($base ? self::REGRAS_DA_BASE : '')
             .self::REGRAS_DO_REGISTRO
             ."Responda SOMENTE com este bloco, sem nenhum texto fora dele:\n"
-            ."<<<PEDRO\n{\"resposta\": \"o texto que vai para o cliente\", \"acao\": \"responder|abrir_atendimento|encaminhar_setor|transferir|encerrar\", \"atendente\": \"o nome pedido, só com transferir, ou null\", \"resumo\": \"o problema, para a equipe\", \"sistema\": \"o nome exato de um sistema do cliente, ou null\", \"cliente\": \"o código confirmado, ou null\", \"destino\": \"gestor|sistema|null\", \"assunto_id\": \"o número de um assunto da lista ASSUNTOS, ou null\", \"roteiro\": \"o número do roteiro seguido, ou null\", \"setor\": \"comercial|financeiro, só com encaminhar_setor\", \"atendimento\": \"o nº de um atendimento existente do mesmo problema, ou null\", \"solicitante\": {\"nome\": \"…\", \"funcao\": \"… ou null\"} ou null"
+            ."<<<PEDRO\n{\"resposta\": \"o texto que vai para o cliente\", \"acao\": \"responder|abrir_atendimento|encaminhar_setor|transferir|encerrar\", \"atendente\": \"o nome pedido, só com transferir, ou null\", \"resumo\": \"o problema, para a equipe\", \"sistema\": \"o nome exato de um sistema do cliente, ou null\", \"cliente\": \"o código confirmado, ou null\", \"destino\": \"gestor|sistema|null\", \"assunto_id\": \"o número de um assunto da lista ASSUNTOS, ou null\", \"roteiro\": \"o número do roteiro seguido, ou null\", \"risco\": \"true se há risco de segurança, senão false\", \"setor\": \"comercial|financeiro, só com encaminhar_setor\", \"atendimento\": \"o nº de um atendimento existente do mesmo problema, ou null\", \"solicitante\": {\"nome\": \"…\", \"funcao\": \"… ou null\"} ou null"
             .', "registro": {"titulo": "…", "relato": "…", "verificado": "…", "solucao": "…", "situacao": "em_curso|resolvido"} ou null'
             .($base ? ', "fontes": [o número de cada nota da BASE DO SUPORTE que você usou nesta resposta]' : '')."}\nPEDRO>>>",
             "## A EMPRESA\n".app(Conhecimento::class)->empresa(),
@@ -653,6 +657,8 @@ class Contexto
             'sistema' => $texto($b['sistema'] ?? null), 'cliente' => $texto($b['cliente'] ?? null),
             'destino' => in_array($b['destino'] ?? null, ['gestor', 'sistema'], true) ? $b['destino'] : null,
             'assunto_id' => is_numeric($b['assunto_id'] ?? null) ? (int) $b['assunto_id'] : null,
+            // Risco de segurança dito pela IA (13/12/2026): o atendimento nasce com prioridade alta e a equipe é avisada na hora.
+            'risco' => filter_var($b['risco'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'roteiro' => is_numeric($b['roteiro'] ?? null) ? (int) $b['roteiro'] : null,
             'setor' => $b['acao'] === 'encaminhar_setor' ? $setor : null,
             'atendente' => $b['acao'] === 'transferir' && $texto($b['atendente'] ?? null) !== null ? mb_substr(trim((string) $b['atendente']), 0, 60) : null,

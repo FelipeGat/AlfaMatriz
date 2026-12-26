@@ -405,7 +405,7 @@ class Pedro
             };
             // O número do Gestor vai em outra mensagem, quando a máquina gravar.
             $semGestor ??= $this->atendimento->pedirNoGestor($c, $bloco['resumo'], $bloco['assunto_id'], $bloco['atendimento'],
-                in_array($roteiro?->prioridade, ['critica', 'alta'], true) ? 'alta' : null) ? null : 'nenhum assunto do Gestor para o cliente';
+                (in_array($roteiro?->prioridade, ['critica', 'alta'], true) || ! empty($bloco['risco'])) ? 'alta' : null) ? null : 'nenhum assunto do Gestor para o cliente';
             // Sem o Gestor, nada de tarefa no quadro (T-488): um atendente da Invest lança lá.
             if ($semGestor) {
                 $urgente = $roteiro?->prioridade === 'critica' ? 'CRÍTICO ('.$roteiro->titulo.'); ' : '';
@@ -430,9 +430,9 @@ class Pedro
             // Alexandre; pedirNoGestor vincula ao que já existe do mesmo problema em vez de abrir outro. Sem
             // identificação ou sem cadastro, não há onde registrar: segue só a passagem.
             if (! $interno && $c->identificada() && $c->gestor_cliente_id && config('services.suporte_pedro.gestor_gravar')) {
-                $this->atendimento->pedirNoGestor($c, $bloco['resumo'] ?: 'Cliente pediu para falar com a equipe.', $bloco['assunto_id'], $bloco['atendimento']);
+                $this->atendimento->pedirNoGestor($c, $bloco['resumo'] ?: 'Cliente pediu para falar com a equipe.', $bloco['assunto_id'], $bloco['atendimento'], ! empty($bloco['risco']) ? 'alta' : null);
             }
-            $transferencia = app(Transferencia::class)->transferir($c, $bloco['atendente'], $bloco['resumo'] ?: 'cliente pediu um atendente');
+            $transferencia = app(Transferencia::class)->transferir($c, $bloco['atendente'], $bloco['resumo'] ?: 'cliente pediu um atendente', ! empty($bloco['risco']));
             $resposta .= "\n\n".$transferencia['texto'];
         }
         // O registro que o Pedro propõe para a base (T-476): fica à espera de quem confirme.
