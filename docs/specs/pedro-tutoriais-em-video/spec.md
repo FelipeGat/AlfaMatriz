@@ -23,7 +23,7 @@ responder por escrito como e enviar o video demonstrativo."
 
 | Sistema | Catálogo | Aprovado | Rascunho | Aguardando versão do app |
 |---|---|---|---|---|
-| AlfaGym | `AlfaGym/Treinamento/catalogo.json`, atualizado em 25/12/2026, 116 tutoriais | 73 | 42 | 1 |
+| AlfaGym | `AlfaGym/Treinamento/catalogo.json`, atualizado em 26/12/2026 (09:13), 116 tutoriais | 114 | 1 | 1 |
 | AlfaJornada | `AlfaJornada/Treinamento/catalogo.json`, 3 tutoriais | 0 | 3 | 0 |
 
 - Cada tutorial tem pasta própria com `tutorial-whatsapp.mp4`, `conhecimento.md`, `roteiro.txt`, `legenda.srt`,
