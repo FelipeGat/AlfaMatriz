@@ -14,4 +14,4 @@ for i in 0 1 2 3; do PARTE=$i/4 node ponta.mjs "$P" ../../prints > ponta-$i.log 
 node navegador.mjs "$P" ../../prints > demo.log 2>&1 &
 wait
 grep -hv 'no ar em' ponta-*.log demo.log
-! grep -q FALHOU ponta-*.log demo.log && [ "$(cat ponta-*.log demo.log | grep -c '^passou')" -ge "${TOTAL:-64}" ]
+! grep -q FALHOU ponta-*.log demo.log && [ "$(cat ponta-*.log demo.log | grep -c '^passou')" -ge "${TOTAL:-65}" ]

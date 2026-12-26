@@ -1516,11 +1516,15 @@ const testes = {
         const l = d.locator('[data-licenca="7"]');
         const licenca = async () => (await sql('SELECT * FROM cliente_sistema WHERE cliente_id=? AND sistema_id=7', [id]))[0];
         await l.getByText('Aguarda liberação').waitFor();
+        // Quem espera pode ainda não contar como quem usa: liberado, passa a contar e não some da ficha.
+        await sql('UPDATE cliente_sistema SET ativo=0, cancelado_em=NOW(), uso_unidades=0 WHERE cliente_id=? AND sistema_id=7', [id]);
+        await l.getByText('0 academias ativas').waitFor();
         await l.getByRole('button', { name: 'Liberar licença' }).click();
         await l.getByLabel('Valor, em reais').fill('150');
         await l.getByRole('button', { name: 'Liberar a licença' }).click();
         await l.getByText('Ativa', { exact: true }).waitFor();
         igual([(await licenca()).licenca_fim_em, (await licenca()).licenca_id_externo], ['2099-01-31', 'l-1'], 'liberada');
+        igual([(await licenca()).ativo, (await licenca()).cancelado_em], [1, null], 'passa a usar');
         igual(pedidosAoSistema.at(-1), ['/licencas', { tipo: 'mensal', valor: 150, obs: null, cliente_id_externo: 'c-1' }], 'pedido ao AlfaGym');
         await l.getByRole('button', { name: 'Suspender' }).click();
         igual((await licenca()).status_saas, 'ativo', 'o primeiro clique só pergunta');
@@ -1605,6 +1609,23 @@ const testes = {
         const c = await (await p.request.get(`${DENTRO}api/carteira`)).json();
         igual([c.revendas.length, c.clientes.length], [0, 1], 'sem permissão de revendas, elas não vão na resposta');
         await sql('DELETE FROM clientes; DELETE FROM revendas; DELETE FROM perfil_user WHERE user_id=3; INSERT INTO perfil_user (user_id,perfil_id) VALUES (3,2); DELETE FROM perfil_permissao WHERE perfil_id=9; DELETE FROM perfis WHERE id=9; DELETE FROM permissoes WHERE id IN (20,21)');
+    },
+    async 'as páginas da lista não ficam debaixo do botão das conversas'() {
+        await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'clientes','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,20,1,1,1,1); DELETE FROM clientes; DELETE FROM revendas`);
+        for (let i = 100; i < 160; i++) await sql(`INSERT INTO revendas (id,nome,ativo) VALUES (${i},'Revenda ${i}',1); INSERT INTO clientes (id,nome,razao_social,revenda_id) VALUES (${i},'Academia ${i}','Academia ${i}',${i})`);
+        for (const viewport of [COMPUTADOR, CELULAR]) for (const lista of ['clientes', 'revendas']) {
+            const p = await como(1, { viewport });
+            await p.goto(`${URL_}revendas${lista === 'clientes' ? '?aba=clientes' : ''}`);
+            const seguinte = p.getByRole('navigation', { name: `Páginas: ${lista}` }).getByRole('button', { name: 'Próxima página' });
+            await seguinte.waitFor();
+            await p.locator('[data-corpo-da-carteira]').evaluate((e) => { for (let x = e; x; x = x.parentElement) x.scrollTop = x.scrollHeight; });
+            const [b, c] = [await seguinte.boundingBox(), await p.getByRole('button', { name: 'Abrir as conversas das tarefas' }).boundingBox()];
+            certo(b.y + b.height <= c.y || b.x + b.width <= c.x, `${lista} ${viewport.width}: ${JSON.stringify([b, c])}`);
+            await p.foto(`51-paginas-${lista}-${viewport.width}`);
+            await seguinte.click();
+            await p.getByText('51–60 de 60').waitFor();
+        }
+        await sql('DELETE FROM clientes; DELETE FROM revendas; DELETE FROM perfil_permissao WHERE permissao_id=20; DELETE FROM permissoes WHERE id=20');
     },
     async 'página fechada no meio do pedido não prende o banco'() {
         const ana = await login(1);

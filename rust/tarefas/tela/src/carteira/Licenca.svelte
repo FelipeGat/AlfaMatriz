@@ -5,7 +5,7 @@
     import Escolha from '../monitor/Escolha.svelte';
     import Situacao from '../monitor/Situacao.svelte';
     import { quadro } from '../quadro.svelte';
-    import { diaInteiro, plural } from '../texto';
+    import { diaInteiro, noPlural, plural } from '../texto';
     import { carteira, LICENCAS } from './estado.svelte';
     import type { Cliente, Uso } from './tipos';
 
@@ -26,7 +26,7 @@
     let detalhes = $derived([
         u.plano && `Plano ${u.plano}`,
         u.inicio && u.fim ? `de ${diaInteiro(u.inicio)} a ${diaInteiro(u.fim)}` : u.fim ? `até ${diaInteiro(u.fim)}` : u.inicio ? `desde ${diaInteiro(u.inicio)}, sem data para acabar` : u.desde ? `usa desde ${diaInteiro(u.desde)}` : '',
-        u.medido !== null && produto?.unidade ? plural(u.medido, produto.unidade, `${produto.unidade}s`) : '',
+        u.medido !== null && produto?.unidade ? plural(u.medido, produto.unidade, noPlural(produto.unidade)) : '',
         u.modulos ? plural(u.modulos, 'módulo', 'módulos') : '',
     ].filter(Boolean).join(' · '));
 

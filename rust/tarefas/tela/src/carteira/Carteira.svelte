@@ -82,7 +82,8 @@
             {/each}
         </nav>
     {/if}
-    <div data-corpo-da-carteira class="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-3 -mx-4 px-4 max-md:-mx-3 max-md:px-3 [&>*]:shrink-0">
+    <!-- A folga do fim deixa o último botão da lista sair de baixo do "Conversas". -->
+    <div data-corpo-da-carteira class="pb-14 flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-3 -mx-4 px-4 max-md:-mx-3 max-md:px-3 [&>*]:shrink-0">
         <Numeros lista={numeros} />
         {#if carteira.dados[carteira.aba].length}
             <Filtros bind:campo />

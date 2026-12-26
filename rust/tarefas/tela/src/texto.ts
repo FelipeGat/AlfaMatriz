@@ -89,6 +89,8 @@ export function realcar(texto: string, termo: string): { texto: string; achou: b
 export const NATUREZAS: Record<string, string> = { produto: 'Produto', interno: 'Sistema interno', vixcard: 'Produto VixCard' };
 
 export const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+/** "funcionário ativo" vira "funcionários ativos"; o que já está no plural fica. */
+export const noPlural = (t: string) => t.replace(/[aeiouáéíóúãâêô](?![\p{L}])/giu, '$&s');
 
 export function tamanho(bytes: number): string {
     const casa = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');

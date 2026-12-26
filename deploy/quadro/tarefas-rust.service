@@ -9,6 +9,8 @@ StartLimitIntervalSec=0
 # O mesmo .env do sistema: senha trocada lá vale aqui.
 EnvironmentFile=/var/www/alfamatriz/compartilhado/.env
 Environment=QUADRO_PORTA=8140 QUADRO_ENDERECO=127.0.0.1
+# Certificados internos, `<endereço>.crt`: só o staging tem, para falar com o AlfaControl de teste.
+Environment=QUADRO_CERTIFICADOS=/opt/tarefas-rust/certificados
 ExecStart=/opt/tarefas-rust/tarefas
 User=www-data
 Group=www-data

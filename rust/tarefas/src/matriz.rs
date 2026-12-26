@@ -1,6 +1,7 @@
 //! A conversa com os sistemas da Alfa, pelo contrato `/api/matriz/v1`. Espelha `ContratoMatriz`.
 //! Só escreve quando alguém manda: liberar uma licença, criar o cliente ou a revenda do outro lado.
 
+use std::path::Path;
 use std::time::Duration;
 
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
@@ -9,6 +10,7 @@ use sqlx::{MySqlConnection, Row};
 
 use crate::acoes::{Erro, Feito, regra};
 use crate::banco::texto;
+use crate::certificados;
 use crate::dominio::Id;
 use crate::sessao::Chaveiro;
 
@@ -74,8 +76,10 @@ pub struct Contrato {
 }
 
 impl Contrato {
-    pub fn novo() -> Result<Self, String> {
+    /// `da_casa` é a pasta dos certificados internos; ver `certificados`.
+    pub fn novo(da_casa: Option<&Path>) -> Result<Self, String> {
         let http = reqwest::Client::builder()
+            .use_preconfigured_tls(certificados::tls(da_casa)?)
             .connect_timeout(Duration::from_secs(8))
             .timeout(PACIENCIA)
             // Um desvio levaria a chave para outro endereço.

@@ -1333,6 +1333,14 @@ impl Acao {
             .bind(sistema)
             .execute(&mut *c)
             .await?;
+            // Quem estava só à espera passa a usar o sistema: sem isto a licença nova sumiria da ficha.
+            if op.gesto == Gesto::Liberar && bloqueia == 0 {
+                sqlx::query("UPDATE cliente_sistema SET ativo = 1, cancelado_em = NULL WHERE cliente_id = ? AND sistema_id = ?")
+                    .bind(id)
+                    .bind(sistema)
+                    .execute(&mut *c)
+                    .await?;
+            }
         }
 
         let depois = retrato(c, id, sistema).await?;

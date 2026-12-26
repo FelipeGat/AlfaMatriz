@@ -1,5 +1,5 @@
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sqlx::mysql::MySqlConnectOptions;
@@ -44,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tokio::spawn(vigiar(banco.clone(), publicador.clone()));
         let monitor = Arc::new(Api::do_ambiente(ler)?);
         let casa = Casa { url: chaveiro.url.clone(), pasta };
-        let contrato = Arc::new(Contrato::novo()?);
+        let contrato = Arc::new(Contrato::novo(ler("QUADRO_CERTIFICADOS").as_deref().map(Path::new))?);
         Estado { publicador, fonte: Fonte::Banco { banco, chaveiro: Arc::new(chaveiro), casa: Arc::new(casa), monitor, contrato } }
     };
 

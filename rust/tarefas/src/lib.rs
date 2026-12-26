@@ -6,6 +6,7 @@ pub mod agenda;
 pub mod anexos;
 pub mod ao_vivo;
 pub mod banco;
+pub mod certificados;
 pub mod clientes;
 pub mod clientes_demo;
 pub mod conversa;

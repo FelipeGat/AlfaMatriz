@@ -47,7 +47,8 @@
 </nav>
 
 <div bind:this={corpo} data-corpo-do-monitor aria-busy={monitor.carregando} class="relative flex-1 min-h-0 max-md:flex-none overflow-y-auto">
-    <div class="flex flex-col gap-4 pb-2 transition-opacity {monitor.trocando ? 'opacity-50' : ''}">
+    <!-- A folga do fim deixa o último botão da lista sair de baixo do "Conversas". -->
+    <div class="flex flex-col gap-4 pb-14 transition-opacity {monitor.trocando ? 'opacity-50' : ''}">
         {#if monitor.retrato?.velho}
             <p role="status" class="rounded-panel border px-4 py-3 text-[13px]" style="border-color: var(--warn-line); background: var(--warn-tint)">
                 <strong class="font-semibold">{monitor.retrato.erro}</strong>
