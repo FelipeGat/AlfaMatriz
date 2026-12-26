@@ -8,9 +8,10 @@ use App\Mcp\Tools\AtualizarItem;
 use App\Mcp\Tools\BloquearTarefa;
 use App\Mcp\Tools\ComentarTarefa;
 use App\Mcp\Tools\ConversarNaTarefa;
+use App\Mcp\Tools\CriarEventoNoGoogle;
 use App\Mcp\Tools\CriarTarefa;
-use App\Mcp\Tools\DesmarcarCompromisso;
 use App\Mcp\Tools\DesarquivarTarefa;
+use App\Mcp\Tools\DesmarcarCompromisso;
 use App\Mcp\Tools\DestravarTarefa;
 use App\Mcp\Tools\EditarTarefa;
 use App\Mcp\Tools\ExcluirTarefa;
@@ -25,6 +26,8 @@ use App\Mcp\Tools\RemoverItem;
 use App\Mcp\Tools\VerAgenda;
 use App\Mcp\Tools\VerAnexo;
 use App\Mcp\Tools\VerCompromisso;
+use App\Mcp\Tools\VerMeusEmails;
+use App\Mcp\Tools\VerMinhaAgenda;
 use App\Mcp\Tools\VerTarefa;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
@@ -107,6 +110,10 @@ class AlfaMatrizServer extends Server
         MarcarCompromisso::class,
         RemarcarCompromisso::class,
         DesmarcarCompromisso::class,
+        // Só para token emitido com `--pessoal` (ver FerramentaPessoal).
+        VerMinhaAgenda::class,
+        CriarEventoNoGoogle::class,
+        VerMeusEmails::class,
     ];
 
     /**

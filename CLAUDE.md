@@ -226,6 +226,14 @@ comando pelo Telegram, tag de produção só depois de ele autorizar — ainda n
   pedido sem ferramentas nunca. O runner monta o servidor `quadro` (ver `deploy/central-ia/README.md`).
   Achado no caminho: `matriz.alfasolucoes.cloud/mcp` responde pela internet (401 sem token) — o "só
   pela tailnet" acima já não descreve a produção.
+- **Agenda pessoal e e-mails pela porta (26/12/2026, pedido do Felipe para o JARVIS).** Três ferramentas
+  a mais: `ver_minha_agenda` (Google, Secretário e Matriz, com título), `criar_evento_google` e
+  `ver_meus_emails` (só metadados). Agem na conta de quem emitiu o token, que é o que fica registrado.
+  Exigem a capacidade `secretario` ALÉM de `mcp` (`FerramentaPessoal`): só sai com
+  `alfa:mcp-token <email> --pessoal`, vale 90 dias, e quem não a tem nem vê as três na lista (continuam 24).
+  Criar evento são sempre duas chamadas, proposta e confirmação, pelo mesmo `Propostas::confirmar` da tela;
+  depois o `EventoPeloAgente` relê o evento no Google antes de dizer que está lá. A proposta do agente
+  (`origem = agente`) não é confirmada pelo "sim" do Telegram. Conta lida pela máquina só lê.
 - **O tipo "Bug" (#204) nasceu "Defeito"** e foi renomeado no mesmo dia — chave `bug`, convertida
   pela migração `2026_10_02_090000`. As colunas do relato continuam `defeito_*` de propósito (nome de
   coluna ninguém vê, e renomear quebra a cor antiga na troca azul/verde). **Pendente:** remover

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\CentralIa\Eventos;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Da frase ao item, sempre passando pela confirmação da pessoa (FR-008). A
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 class Propostas
 {
     private const SIM = '/^(sim|s|ok|okay|pode|confirma|confirmo|confirmado|isso|certo|beleza|blz|manda|fechado|perfeito)[.! ]*$/u';
+
     private const NAO = '/^(nao|n|cancela|cancelar|deixa|deixa pra la|esquece|desconsidera)[.! ]*$/u';
 
     public function __construct(private Interpretador $interpretador, private Despachante $despachante) {}
@@ -44,7 +46,8 @@ class Propostas
 
         return DB::transaction(function () use ($user, $texto, $origem, $r) {
             // Uma pendente por vez: a frase nova substitui a anterior.
-            SecretarioProposta::de($user)->where('status', SecretarioProposta::PENDENTE)->update(['status' => SecretarioProposta::DESCARTADA]);
+            SecretarioProposta::de($user)->where('status', SecretarioProposta::PENDENTE)->where('origem', '!=', EventoPeloAgente::ORIGEM)
+                ->update(['status' => SecretarioProposta::DESCARTADA]);
             $p = SecretarioProposta::create([
                 'user_id' => $user->id, 'origem' => $origem, 'texto' => $texto,
                 'dados' => $r['dados'] + ['avisos' => $r['avisos'] ?? []],
@@ -64,7 +67,8 @@ class Propostas
      */
     public function responder(User $user, string $texto): ?array
     {
-        $p = SecretarioProposta::de($user)->abertas()->latest('id')->first();
+        // A do agente tem confirmação própria: a pessoa não a viu nesta conversa.
+        $p = SecretarioProposta::de($user)->abertas()->where('origem', '!=', EventoPeloAgente::ORIGEM)->latest('id')->first();
         if (! $p) {
             return null;
         }
@@ -83,7 +87,7 @@ class Propostas
             }
 
             return DB::transaction(function () use ($user, $p, $texto) {
-                $p->update(['dados' => ['titulo' => \Illuminate\Support\Str::limit(\Illuminate\Support\Str::ucfirst(trim($texto)), 200, '…')] + $p->dados, 'falta' => null]);
+                $p->update(['dados' => ['titulo' => Str::limit(Str::ucfirst(trim($texto)), 200, '…')] + $p->dados, 'falta' => null]);
 
                 return $this->depoisDeMontar($user, $p->fresh());
             });
@@ -251,7 +255,8 @@ class Propostas
     public function pedirNovoQuando(User $user, SecretarioItem $item, string $origem): SecretarioProposta
     {
         return DB::transaction(function () use ($user, $item, $origem) {
-            SecretarioProposta::de($user)->where('status', SecretarioProposta::PENDENTE)->update(['status' => SecretarioProposta::DESCARTADA]);
+            SecretarioProposta::de($user)->where('status', SecretarioProposta::PENDENTE)->where('origem', '!=', EventoPeloAgente::ORIGEM)
+                ->update(['status' => SecretarioProposta::DESCARTADA]);
 
             return SecretarioProposta::create([
                 'user_id' => $user->id, 'origem' => $origem, 'texto' => 'reagendar',
