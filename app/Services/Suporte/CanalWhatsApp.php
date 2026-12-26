@@ -276,6 +276,41 @@ class CanalWhatsApp
         return $m;
     }
 
+    /**
+     * O vídeo de um tutorial do Pedro (docs/specs/pedro-tutoriais-em-video): o arquivo que a máquina
+     * mandou vai ao Gestor NA MESMA requisição, e o Gestor o passa à Meta sem guardar (FR-022). Aqui
+     * também não fica cópia: é o temporário da requisição, que o PHP apaga no fim. Devolve o wamid;
+     * recusa vira ValidationException com o motivo do contrato, como o texto.
+     */
+    public function enviarVideo(SuporteConversa $c, \Illuminate\Http\UploadedFile $video, string $legenda, string $chave): string
+    {
+        if (! $this->viaGestor() || ! $c->gestor_conversa_id) {
+            throw ValidationException::withMessages(['video' => 'sem o Gestor']);
+        }
+        if (! $c->janelaAberta()) {
+            throw ValidationException::withMessages(['video' => self::motivoDoGestor('janela_fechada')]);
+        }
+        try {
+            $r = Http::withToken((string) config('services.suporte_gestor.token'))->acceptJson()->timeout(60)
+                ->attach('video', fopen($video->getRealPath(), 'r'), 'tutorial.mp4', ['Content-Type' => 'video/mp4'])
+                ->post(rtrim((string) config('services.suporte_gestor.url'), '/')."/api/integracao/matriz/whatsapp/conversas/{$c->gestor_conversa_id}/enviar-video",
+                    ['legenda' => mb_substr($legenda, 0, 200), 'autor' => 'Pedro (assistente)', 'chave' => $chave]);
+        } catch (ConnectionException) {
+            throw ValidationException::withMessages(['video' => 'O Gestor não respondeu.']);
+        }
+        $wamid = $r->successful() ? (string) $r->json('wamid') : '';
+        if ($wamid === '') {
+            $motivo = (string) ($r->json('motivo') ?? ($r->successful() ? 'sem wamid' : 'HTTP '.$r->status()));
+            // Como no texto: o Gestor já mandou o menu, ou um setor pegou a conversa — ela deixa de ser do Pedro.
+            if (in_array($motivo, ['tempo_limite_passou', 'conversa_com_setor'], true)) {
+                $c->update(['situacao' => 'gestor']);
+            }
+            throw ValidationException::withMessages(['video' => self::motivoDoGestor($motivo)]);
+        }
+
+        return $wamid;
+    }
+
     /** A chave para achar o cliente pelo número: DDD + os 8 últimos dígitos (o 9º dígito some em alguns números do WhatsApp). */
     public static function chave(string $numero): ?string
     {

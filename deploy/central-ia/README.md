@@ -103,6 +103,10 @@ CENTRAL_IA_MEMORIA=…                   # o MEMORY.md que vai aos agentes quand
 CENTRAL_IA_AGENDA="programa|script"    # agenda pessoal: chamado com `list --inicio AAAA-MM-DD --dias N`,
                                        # uma linha por evento. Sem ele, a agenda é a do AlfaMatriz
 CENTRAL_IA_RETRATO=…/retrato.json      # fase e atividade de um painel de andamento, se a pessoa usa um
+CENTRAL_IA_TUTORIAIS=…/VIDEOS TUTORIAIS # só na máquina do Pedro, sem aspas mesmo com espaço: a pasta do OneDrive com
+                                       # <Sistema>/Treinamento/catalogo.json e os tutorial-whatsapp.mp4
+                                       # (docs/specs/pedro-tutoriais-em-video). Lida a cada dúvida de uso, sem cópia;
+                                       # sem ela, o Pedro responde por texto e não promete vídeo
 ```
 
 Instalação à mão (sem a tela) continua possível: `php artisan alfa:central-ia-token <email> --nome=<maquina>`

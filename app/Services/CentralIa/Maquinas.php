@@ -55,6 +55,8 @@ class Maquinas
         // A agenda dos técnicos (pedro-dia-do-tecnico) ficou fora desta lista e foi copiada à mão em 23/10/2026;
         // o orçamento dos proprietários (pedro-orcamento) entra junto, para os dois chegarem pelo instalador.
         'suporte_gestor_agenda.php', 'suporte_gestor_orcamento.php',
+        // Os vídeos tutoriais do Pedro, lidos do OneDrive desta máquina (pedro-tutoriais-em-video): o suporte.mjs o importa.
+        'tutoriais.mjs',
     ];
 
     /**

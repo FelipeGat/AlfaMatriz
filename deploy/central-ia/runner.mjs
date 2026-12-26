@@ -28,7 +28,7 @@ import { transcrever, whisperInstalado } from './transcricao.mjs';
 import { hora as horaDoGestor, lerGestor } from './gestor.mjs';
 import { hora as horaDaAgenda, lerAgenda as lerAgendaGoogle } from './agenda-google.mjs';
 import { aplicarAlteracoes, configuracao as pastasDeDocumentos, espelhar as espelharDocumentos } from './documentos.mjs';
-import { atenderSuporte, gravarAberturas, gravarAgenda, gravarContatos, gravarOrcamentos, lerGestorParaPedro, naPonte } from './suporte.mjs';
+import { atenderSuporte, enviarTutoriais, gravarAberturas, gravarAgenda, gravarContatos, gravarOrcamentos, lerGestorParaPedro, naPonte } from './suporte.mjs';
 import { acompanharAcesso, ESTADO_INICIAL, ritmoDaConsulta, acessoEfetivo, agendaSemIa, arquivoDeMemoria, CITA_CREDENCIAL, configDoQuadro, decisaoSemConfirmacao, dentroDe, exigeConfirmacao, instrucaoDoQuadro, modeloArgs, pedeDeploy, permissoes, regraCstk, regraEfetiva, VARIAVEL_DO_QUADRO } from './politica.mjs';
 
 // Chats já confirmados nesta máquina (vale 12 h; chave servidor + conta +
@@ -102,6 +102,9 @@ function lerConfig() {
         google: v('CENTRAL_IA_GOOGLE') || '',
         // Pastas espelhadas do OneDrive: "Nome|caminho;Outro|caminho" (documentos-espelhados).
         documentos: v('CENTRAL_IA_DOCUMENTOS') || '',
+        // A pasta "VIDEOS TUTORIAIS" do OneDrive, lida a cada dúvida de uso do Pedro (pedro-tutoriais-em-video).
+        // Sem ela, o Pedro responde por texto e não promete vídeo.
+        tutoriais: (v('CENTRAL_IA_TUTORIAIS') || '').replace(/^~/, HOME),
         retrato: (v('CENTRAL_IA_RETRATO') || '').replace(/^~/, HOME),
         // O arquivo que o launchd enche com a saída deste processo (instalar.sh),
         // para girar quando passa do limite (T-378). No Linux e no WSL a saída
@@ -1132,6 +1135,9 @@ let proximoRetratoPedro = 0;
 let gravandoGestor = false;
 let gravandoDesde = 0;
 let proximaGravacao = 0;
+// Os vídeos de tutorial do Pedro: a cada 10 s, e já na volta seguinte quando a resposta escolheu um (SC-004: até 2 min).
+let enviandoTutoriais = false;
+let proximoTutorial = 0;
 let whisperConferido = { em: 0, ok: false };
 async function whisperPronto() {
     if (Date.now() - whisperConferido.em > 600_000) whisperConferido = { em: Date.now(), ok: await whisperInstalado() };
@@ -1193,13 +1199,14 @@ while (!parar) {
         // ferramentas; 403/404 = esta conta não atende o suporte (tenta de novo em 1 h).
         if (!atendendoSuporte && Date.now() >= suportePausadoAte) {
             atendendoSuporte = true;
-            atenderSuporte(cfg.maquina, { api, agentes })
+            atenderSuporte(cfg.maquina, { api, agentes, tutoriais: cfg.tutoriais })
                 .then(r => {
                     if (r.status === 403 || r.status === 404 || r.status === 405 || r.status === 422) suportePausadoAte = Date.now() + 3600_000;
                     if (r.id) log(`suporte: pedido #${r.id} ${r.erro ? 'falhou (' + r.erro + ')' : 'respondido'} em ${Math.round(r.ms / 1000)} s`);
                     // A resposta pode ter sido o "sim" de um orçamento ou de um atendimento (pedro-orcamento,
                     // FR-023): grava no ciclo seguinte, sem esperar a volta de 20 s. A pausa de 1 h (403/404) fica.
                     if (r.id && !r.erro && proximaGravacao - Date.now() <= 20_000) proximaGravacao = 0;
+                    if (r.tutorial && proximoTutorial - Date.now() <= 10_000) proximoTutorial = 0;
                 })
                 .catch(e => { log('suporte: erro', e.message); suportePausadoAte = Date.now() + 15_000; })
                 .finally(() => { atendendoSuporte = false; });
@@ -1238,6 +1245,15 @@ while (!parar) {
                 })
                 .catch(e => log('suporte: gravação no Gestor —', e.message))
                 .finally(() => { gravandoGestor = false; });
+        }
+        if (cfg.tutoriais && !enviandoTutoriais && Date.now() >= proximoTutorial && Date.now() >= suportePausadoAte) {
+            enviandoTutoriais = true;
+            proximoTutorial = Date.now() + 10_000;
+            // 403/404: a conta não atende o suporte, ou o Matriz ainda não tem a rota (publicado antes dele).
+            enviarTutoriais(cfg.tutoriais, cfg.maquina, { api, apiArquivo, log })
+                .then(r => { if (r.status === 403 || r.status === 404) proximoTutorial = Date.now() + 3600_000; })
+                .catch(e => log('suporte: tutoriais —', e.message))
+                .finally(() => { enviandoTutoriais = false; });
         }
         // Mão dupla (documentos-mao-dupla): a cada 30 s, aplica no OneDrive o que foi
         // pedido pelo Matriz; aplicou algo, espelha de novo logo em seguida.

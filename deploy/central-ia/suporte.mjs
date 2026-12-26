@@ -1,11 +1,13 @@
 import { execFile, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { modeloArgs, permissoes } from './politica.mjs';
 import { analisarVideoCurto, transcreverAudioCurto, whisperInstalado } from './transcricao.mjs';
+import { ARQUIVO_MAXIMO, lerCatalogos, tutoriaisParaOPedido, VIDEO } from './tutoriais.mjs';
 
 /**
  * O Pedro, atendente do suporte no WhatsApp (docs/specs/suporte-pedro-whatsapp).
@@ -82,10 +84,16 @@ export async function responderComIa(job, agentes, { executar = rodar, tempoMs =
  * Uma rodada: pega o próximo pedido do suporte e devolve a resposta (ou o erro).
  * @returns {Promise<{status: number, id?: number, ms?: number, erro?: string}>}
  */
-export async function atenderSuporte(maquina, { api, agentes, responder = responderComIa, transcrever = transcreverAudioCurto, analisarVideo = analisarVideoCurto, temWhisper = whisperInstalado }) {
+export async function atenderSuporte(maquina, { api, agentes, responder = responderComIa, transcrever = transcreverAudioCurto, analisarVideo = analisarVideoCurto, temWhisper = whisperInstalado,
+    tutoriais = '', escolherTutoriais = tutoriaisParaOPedido, lerTutoriais = lerCatalogos }) {
     const r = await api('suporte/proxima', { maquina });
     if (r.status !== 200 || !r.json?.id) return { status: r.status };
     const inicio = Date.now();
+    // Os tutoriais em vídeo (pedro-tutoriais-em-video) só quando o Matriz pede: conversa identificada ou da
+    // casa. A primeira leitura do OneDrive é a lenta (6,75 s em 26/12/2026): ela já começa aqui, junto
+    // das transcrições, e a escolha, que precisa do que o cliente disse no áudio, encontra a pasta no cache.
+    const pedeTutoriais = r.json.tutoriais && typeof r.json.tutoriais === 'object';
+    if (pedeTutoriais && tutoriais) lerTutoriais(tutoriais).catch(() => {});
     // Áudios do cliente: transcritos aqui, sem rede, e o texto entra no prompt no
     // lugar do marcador (⟦AUDIO:id⟧). Sem Whisper ou com falha: "não transcrito".
     const transcricoes = [];
@@ -123,11 +131,61 @@ export async function atenderSuporte(maquina, { api, agentes, responder = respon
             return `[VÍDEO nº ${id} — ${v.quadros.length} quadro(s) dele ANEXADO(S) como imagens, do início ao fim; veja-os]`
                 + (v.fala ? ` fala no vídeo: ${v.fala}` : ' (sem fala)');
         }) };
+    // A seção no lugar do marcador, e a lista do que foi oferecido volta ao Matriz, que só aceita dela (FR-016).
+    let oferecidos = null;
+    if (pedeTutoriais) {
+        const consulta = [...transcricoes.map(t => t.texto), String(r.json.tutoriais.consulta || '')].filter(Boolean).join('\n');
+        const t = await escolherTutoriais(tutoriais, { sistemas: r.json.tutoriais.sistemas ?? null, consulta });
+        job.prompt = job.prompt.replace('⟦TUTORIAIS⟧', () => t.secao);
+        oferecidos = t.lista;
+    }
     let texto = null;
     let erro = null;
     try { texto = await responder(job, agentes); } catch (e) { erro = String(e.message || e).slice(0, 400); }
-    await api(`suporte/${r.json.id}/resposta`, { maquina, texto, erro, ...(transcricoes.length ? { transcricoes } : {}) });
-    return { status: 200, id: r.json.id, ms: Date.now() - inicio, erro: erro || undefined };
+    const enviada = await api(`suporte/${r.json.id}/resposta`, { maquina, texto, erro, ...(transcricoes.length ? { transcricoes } : {}), ...(oferecidos ? { tutoriais: oferecidos } : {}) });
+    return { status: 200, id: r.json.id, ms: Date.now() - inicio, erro: erro || undefined, ...(enviada?.json?.tutorial ? { tutorial: true } : {}) };
+}
+
+/**
+ * Onde está o vídeo de um envio, ou por que ele não sai (contrato runner-tutoriais §4). O catálogo é
+ * relido: o tutorial pode ter saído de uso entre a escolha e o envio (edge case da spec).
+ */
+async function videoDoEnvio(catalogo, envio, tamanho) {
+    if (!catalogo) return { motivo: 'pasta fora do alcance' };
+    const t = catalogo.find(x => x.sistema === envio.sistema && x.codigo === envio.codigo);
+    if (!t) return { motivo: 'fora de uso no catálogo' };
+    const arquivo = join(t.dir, VIDEO);
+    let bytes;
+    try { bytes = await tamanho(arquivo); } catch { return { motivo: 'arquivo ausente' }; }
+    return bytes > ARQUIVO_MAXIMO ? { motivo: 'arquivo grande demais' } : { arquivo };
+}
+
+/**
+ * Os vídeos que o Matriz deixou para esta máquina mandar (pedro-tutoriais-em-video), um por vez e sem nova
+ * tentativa: o Matriz só aceita o resultado de envio reservado, e o Gestor não repete a mesma chave (FR-015).
+ * O arquivo sai da pasta do OneDrive direto para a requisição, sem cópia aqui (FR-017).
+ */
+export async function enviarTutoriais(raiz, maquina, { api, apiArquivo, log = () => {}, ler = lerCatalogos, lerArquivo = readFile, tamanho = async f => (await stat(f)).size }) {
+    const r = await api('suporte/tutoriais', { maquina });
+    if (r.status !== 200) return { status: r.status, feitos: 0 };
+    const envios = r.json?.envios || [];
+    if (!envios.length) return { status: 200, feitos: 0 };
+    let catalogo = null;
+    try { catalogo = await ler(raiz); } catch {}
+    let feitos = 0;
+    for (const e of envios) {
+        const v = await videoDoEnvio(catalogo, e, tamanho);
+        let status;
+        if (v.motivo) {
+            status = (await api(`suporte/tutoriais/${e.id}`, { maquina, nao_enviado: v.motivo })).status;
+        } else {
+            const st = await apiArquivo(`suporte/tutoriais/${e.id}`, { maquina }, await lerArquivo(v.arquivo), VIDEO);
+            status = typeof st === 'number' ? st : st?.status;
+        }
+        log(`suporte: tutorial ${e.codigo} ${v.motivo ? `não enviado (${v.motivo})` : 'enviado ao Matriz'} → ${status}`);
+        feitos++;
+    }
+    return { status: 200, feitos };
 }
 
 // ── O retrato do Gestor, SÓ LEITURA (Felipe, 20/10/2026) ────────────────────

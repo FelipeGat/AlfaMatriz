@@ -8,6 +8,7 @@ use App\Services\Suporte\Atendimento;
 use App\Services\Suporte\CanalWhatsApp;
 use App\Services\Suporte\DiretorioGestor;
 use App\Services\Suporte\Pedro;
+use App\Services\Suporte\TutoriaisDoPedro;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -267,6 +268,32 @@ class SuportePedroRunnerController extends Controller
         $x->update($d['ok'] ? ['situacao' => 'feito', 'erro' => null] : ['situacao' => 'falhou', 'erro' => mb_substr((string) ($d['erro'] ?? 'o Gestor não gravou'), 0, 300)]);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** Até 3 vídeos de tutorial para esta máquina mandar (pedro-tutoriais-em-video, contrato runner-tutoriais §3). */
+    public function tutoriais(Request $request, TutoriaisDoPedro $tutoriais): JsonResponse
+    {
+        $maquina = $this->maquina($request);
+        $this->exigirConta($request);
+
+        return response()->json(['envios' => $tutoriais->reservar($maquina)->map(fn ($e) => ['id' => $e->id, 'sistema' => $e->sistema, 'codigo' => $e->codigo,
+            'titulo' => $e->titulo])->values()]);
+    }
+
+    /**
+     * O vídeo lido na pasta do OneDrive, ou por que a máquina não o mandou (contrato §4). O arquivo é
+     * repassado ao Gestor e não é gravado (FR-022).
+     */
+    public function tutorialFeito(Request $request, int $envio, TutoriaisDoPedro $tutoriais, CanalWhatsApp $canal): JsonResponse
+    {
+        $this->maquina($request);
+        $this->exigirConta($request);
+        $d = $request->validate(['arquivo' => ['required_without:nao_enviado', 'prohibits:nao_enviado', 'file', 'mimetypes:video/mp4', 'max:'.TutoriaisDoPedro::ARQUIVO_MAXIMO_KB],
+            'nao_enviado' => ['required_without:arquivo', 'nullable', 'string', 'max:255']]);
+        $e = $tutoriais->registrarResultado($envio, $request->file('arquivo'), $d['nao_enviado'] ?? null, $canal);
+        abort_unless($e, 404);
+
+        return response()->json(['ok' => $e->situacao === 'enviado', 'situacao' => $e->situacao]);
     }
 
     private function exigirConta(Request $request): void

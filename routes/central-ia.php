@@ -46,6 +46,9 @@ Route::prefix('api/central-ia/runner')
         // Os contatos identificados que a máquina grava no Gestor (T-478/T-479).
         Route::post('suporte/gestor/contatos', [\App\Http\Controllers\SuportePedroRunnerController::class, 'contatos'])->name('suporte.runner.contatos');
         Route::post('suporte/gestor/contatos/{contato}', [\App\Http\Controllers\SuportePedroRunnerController::class, 'contatoFeito'])->whereNumber('contato')->name('suporte.runner.contato-feito');
+        // pedro-tutoriais-em-video: os vídeos que a máquina lê no OneDrive e o Matriz repassa ao Gestor, sem guardar.
+        Route::post('suporte/tutoriais', [\App\Http\Controllers\SuportePedroRunnerController::class, 'tutoriais'])->name('suporte.runner.tutoriais');
+        Route::post('suporte/tutoriais/{envio}', [\App\Http\Controllers\SuportePedroRunnerController::class, 'tutorialFeito'])->whereNumber('envio')->name('suporte.runner.tutorial-feito');
         Route::post('suporte/{pedido}/resposta', [\App\Http\Controllers\SuportePedroRunnerController::class, 'resposta'])->whereNumber('pedido')->name('suporte.runner.resposta');
         Route::post('documentos/operacoes', [\App\Http\Controllers\DocumentosRunnerController::class, 'operacoes'])->name('documentos.runner.operacoes');
         Route::get('documentos/operacoes/{operacao}/arquivo', [\App\Http\Controllers\DocumentosRunnerController::class, 'arquivoDaOperacao'])->whereNumber('operacao')->name('documentos.runner.operacao-arquivo');

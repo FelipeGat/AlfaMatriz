@@ -1,10 +1,11 @@
 // O Pedro no runner (docs/specs/suporte-pedro-whatsapp): a IA roda SEM ferramentas,
 // numa pasta vazia, com o pedido pelo stdin; e o que volta (ou o erro) vai ao Matriz.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { atenderSuporte, gravarAberturas, gravarAgenda, gravarContatoNoGestor, gravarContatos, gravarNoGestor, gravarOrcamentoNoGestor, gravarOrcamentos, naPonte, PONTE_PRESA_MS, pontePresa, responderComIa } from '../../deploy/central-ia/suporte.mjs';
+import { atenderSuporte, enviarTutoriais, gravarAberturas, gravarAgenda, gravarContatoNoGestor, gravarContatos, gravarNoGestor, gravarOrcamentoNoGestor, gravarOrcamentos, naPonte, PONTE_PRESA_MS, pontePresa, responderComIa } from '../../deploy/central-ia/suporte.mjs';
+import { ARQUIVO_MAXIMO, SEM_TUTORIAIS } from '../../deploy/central-ia/tutoriais.mjs';
 
 const chamadas = [];
 const executar = async (bin, args, entrada, cwd) => {
@@ -210,3 +211,72 @@ console.log('PASSOU: suporte — contato identificado gravado no Gestor com --ap
     assert.deepEqual(pedidos, [], 'com a ponte presa, nem pede a lista (pedir é reservar)');
 }
 console.log('PASSOU: suporte — orçamento gravado no Gestor com --apply e sem repetir; número, total e links voltam ao Matriz; ponte presa não reserva.');
+
+// Os vídeos tutoriais (pedro-tutoriais-em-video): o marcador vira a seção, a lista oferecida volta ao
+// Matriz, e a máquina manda o vídeo da pasta, relendo o catálogo.
+{
+    const resposta = (json = {}) => async (caminho, corpo) => { enviados.push([caminho, corpo]);
+        return caminho === 'suporte/proxima' ? { status: 200, json } : { status: 200, json: { ok: true, tutorial: true } }; };
+    // Sem o campo no pedido: tudo como antes, byte a byte.
+    enviados.length = 0;
+    let prompt;
+    const semCampo = await atenderSuporte('wsl', { api: resposta({ id: 20, agente: 'claude', prompt: 'P ⟦AUDIO:1⟧ fim' }), agentes: { claude: '/bin/claude' }, tutoriais: '/pasta',
+        escolherTutoriais: async () => { throw new Error('não deveria escolher'); }, lerTutoriais: async () => { throw new Error('não deveria ler'); }, responder: async job => { prompt = job.prompt; return 'R'; } });
+    assert.equal(prompt, 'P [áudio não transcrito] fim');
+    assert.deepEqual(enviados[1], ['suporte/20/resposta', { maquina: 'wsl', texto: 'R', erro: null }], 'sem a lista no corpo');
+    assert.equal(semCampo.tutorial, true, 'o Matriz diz que nasceu envio: a volta dos vídeos vem logo');
+
+    // Com o campo: a consulta leva a transcrição do áudio de agora, e a seção entra no lugar do marcador.
+    enviados.length = 0;
+    let pedido;
+    const lista = [{ sistema: 'AlfaGym', codigo: 'GYM-004', titulo: 'Cadastrar um novo aluno', status: 'rascunho' }];
+    await atenderSuporte('wsl', { api: resposta({ id: 21, agente: 'claude', prompt: 'ANTES\n⟦TUTORIAIS⟧\nCLIENTE: ⟦AUDIO:5⟧', audios: [{ id: 5, extensao: 'ogg', base64: 'T0dH' }],
+        tutoriais: { sistemas: ['AlfaGym'], consulta: 'bom dia', contexto: 'cliente' } }), agentes: { claude: '/bin/claude' }, tutoriais: '/pasta', lerTutoriais: async () => [],
+        temWhisper: async () => true, transcrever: async () => 'como cadastro um aluno novo',
+        escolherTutoriais: async (raiz, p) => { pedido = [raiz, p]; return { secao: 'SECAO $& $1', lista }; }, responder: async job => { prompt = job.prompt; return 'R'; } });
+    assert.deepEqual(pedido, ['/pasta', { sistemas: ['AlfaGym'], consulta: 'como cadastro um aluno novo\nbom dia' }]);
+    assert.equal(prompt, 'ANTES\nSECAO $& $1\nCLIENTE: [áudio, transcrito] como cadastro um aluno novo', 'a seção entra literal, sem os padrões do replace');
+    assert.deepEqual(enviados[1][1].tutoriais, lista);
+
+    // Sem a pasta configurada: a seção diz que não há, e a lista vai vazia.
+    enviados.length = 0;
+    await atenderSuporte('wsl', { api: resposta({ id: 22, agente: 'claude', prompt: 'A ⟦TUTORIAIS⟧', tutoriais: { sistemas: null, consulta: 'x', contexto: 'casa' } }),
+        agentes: { claude: '/bin/claude' }, tutoriais: '', responder: async job => { prompt = job.prompt; return 'R'; } });
+    assert.equal(prompt, `A ${SEM_TUTORIAIS}`);
+    assert.deepEqual(enviados[1][1].tutoriais, []);
+
+    // O envio: relê o catálogo; fora de uso, sem arquivo e grande demais não leem o mp4.
+    const dir = mkdtempSync(join(tmpdir(), 'tutoriais-envio-'));
+    const catalogo = [
+        { sistema: 'AlfaGym', codigo: 'GYM-004', titulo: 'Cadastrar um novo aluno', status: 'rascunho', dir: join(dir, 'GYM-004') },
+        { sistema: 'AlfaGym', codigo: 'GYM-015', titulo: 'Registrar o pagamento', status: 'aprovado', dir: join(dir, 'GYM-015') },
+        { sistema: 'AlfaGym', codigo: 'GYM-100', titulo: 'Editar aluno', status: 'aprovado', dir: join(dir, 'GYM-100') },
+    ];
+    const pedidos = [];
+    const arquivos = [];
+    const lidos = [];
+    const envios = [{ id: 1, sistema: 'AlfaGym', codigo: 'GYM-004' }, { id: 2, sistema: 'AlfaGym', codigo: 'GYM-M13' }, { id: 3, sistema: 'AlfaGym', codigo: 'GYM-015' },
+        { id: 4, sistema: 'AlfaGym', codigo: 'GYM-100' }, { id: 5, sistema: 'AlfaJornada', codigo: 'GYM-004' }];
+    const api = async (caminho, corpo) => { pedidos.push([caminho, corpo]); return caminho === 'suporte/tutoriais' ? { status: 200, json: { envios } } : { status: 200 }; };
+    const r = await enviarTutoriais('/pasta', 'wsl', { api, ler: async () => catalogo,
+        tamanho: async f => { if (f.includes('GYM-015')) throw new Error('ENOENT'); return f.includes('GYM-100') ? ARQUIVO_MAXIMO + 1 : 900_000; },
+        lerArquivo: async f => { lidos.push(f); return Buffer.from('MP4'); },
+        apiArquivo: async (caminho, campos, conteudo, nome) => { arquivos.push([caminho, campos, conteudo.toString(), nome]); return 200; } });
+    assert.deepEqual(r, { status: 200, feitos: 5 });
+    assert.deepEqual(pedidos, [['suporte/tutoriais', { maquina: 'wsl' }],
+        ['suporte/tutoriais/2', { maquina: 'wsl', nao_enviado: 'fora de uso no catálogo' }],
+        ['suporte/tutoriais/3', { maquina: 'wsl', nao_enviado: 'arquivo ausente' }],
+        ['suporte/tutoriais/4', { maquina: 'wsl', nao_enviado: 'arquivo grande demais' }],
+        ['suporte/tutoriais/5', { maquina: 'wsl', nao_enviado: 'fora de uso no catálogo' }]], 'o sistema também tem de bater');
+    assert.deepEqual(arquivos, [['suporte/tutoriais/1', { maquina: 'wsl' }, 'MP4', 'tutorial-whatsapp.mp4']], 'o campo "arquivo" vai pelo apiArquivo');
+    assert.deepEqual(lidos, [join(dir, 'GYM-004', 'tutorial-whatsapp.mp4')], 'só o que vai sai do disco');
+
+    // A pasta sumiu entre a escolha e o envio.
+    pedidos.length = 0;
+    await enviarTutoriais('/pasta', 'wsl', { api, ler: async () => { throw new Error('ENOENT'); }, apiArquivo: async () => { throw new Error('não deveria enviar'); } });
+    assert.deepEqual(pedidos.slice(1).map(p => p[1].nao_enviado), Array(5).fill('pasta fora do alcance'));
+    // Matriz sem a rota (publicado antes dele) ou conta que não atende: nada a fazer.
+    assert.deepEqual(await enviarTutoriais('/pasta', 'wsl', { api: async () => ({ status: 404 }), apiArquivo: async () => 200 }), { status: 404, feitos: 0 });
+    rmSync(dir, { recursive: true, force: true });
+}
+console.log('PASSOU: suporte — tutoriais: marcador trocado, lista oferecida no corpo, sem o campo nada muda; o vídeo sai só se ainda está em uso, existe e cabe.');
