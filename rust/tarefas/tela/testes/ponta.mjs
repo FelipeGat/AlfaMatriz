@@ -91,6 +91,9 @@ const sistema = createServer(async (p, r) => {
     const dados = p.url.endsWith('/clientes') ? { id_externo: 'c-1', status: 'pendente' } : p.url.endsWith('/revendas') ? { id_externo: 'r-1' }
         : p.url.endsWith('/bloquear') ? { status: 'bloqueado' } : { id_externo: 'l-1', status: 'ativo', plano: corpo.tipo, inicio_em: '2026-01-01', fim_em: corpo.tipo === 'anual' ? '2099-12-31' : '2099-01-31' };
     if (p.headers['x-matriz-key'] !== 'chave' || corpo.nome === 'Academia Recusada') return r.writeHead(409).end('{"erro":{"mensagem":"Este CNPJ já tem cadastro."}}');
+    // Como o AlfaGym de verdade: sem estes três, ele não cria a academia.
+    const falta = p.url.endsWith('/clientes') && ['cidade', 'uf', 'telefone'].find((k) => !corpo[k]);
+    if (falta) return r.writeHead(422).end(JSON.stringify({ erro: { mensagem: `${falta}: ${falta} é obrigatório` } }));
     r.end(JSON.stringify({ contrato: '1.0', dados }));
 }).listen(8250 + parte);
 const DENTRO = `http://localhost:${8190 + parte}/quadro/`;
@@ -1378,6 +1381,8 @@ const testes = {
         const r = await p.evaluate(async (x) => { const q = await (await fetch('api/quadro')).json(); const v = await fetch(`api/funil/${x}/mover`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': q.token }, body: JSON.stringify({ de: 'perdido', para: 'lead' }) }); return (await v.json()).erro; }, id);
         igual(r, 'Alguém já moveu este lead: ele está em Contrato.', 'recusa');
         await p.unroute('**/api/funil');
+        // Sem religar, a página recarregada ainda acusaria a conexão cortada de propósito.
+        await p.unroute('**/ao-vivo*');
         await p.reload();
         erros.length = 0;
 
@@ -1490,6 +1495,13 @@ const testes = {
         await d.getByRole('button', { name: 'Contrato mensal' }).click();
         await d.getByLabel('Valor mensal, em reais').fill('199,9');
         await d.getByLabel(/^Dia do vencimento/).fill('10');
+        const antes = pedidosAoSistema.length;
+        await d.getByRole('button', { name: 'Cadastrar' }).click();
+        igual(await d.locator('input:invalid').evaluateAll((l) => l.map((e) => e.labels[0].textContent)), ['Telefone', 'Cidade', 'UF'], 'o AlfaGym exige');
+        await d.getByLabel('Telefone').fill('27900000000');
+        await d.getByLabel('Cidade').fill('Vitória');
+        await d.getByLabel('UF').fill('ES');
+        igual(pedidosAoSistema.length, antes, 'faltando dado, nada é enviado');
         await d.getByRole('button', { name: 'Cadastrar' }).click();
         await p.getByText('AlfaGym recusou: Este CNPJ já tem cadastro.').waitFor();
         igual([await um('SELECT COUNT(*) FROM clientes'), await um('SELECT COUNT(*) FROM cliente_sistema')], [0, 0], 'recusado não fica');
@@ -1521,6 +1533,7 @@ const testes = {
         const quantos = pedidosAoSistema.length;
         const recusa = await p.evaluate(async (c) => { const q = await (await fetch('api/quadro')).json(); const v = await fetch(`api/clientes/${c}/licencas/7`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': q.token }, body: JSON.stringify({ gesto: 'renovar', fim: '2030-01-01' }) }); return (await v.json()).erro; }, id);
         igual([recusa, pedidosAoSistema.length], ['Alguém já mexeu nesta licença. Confira como ela ficou antes de continuar.', quantos], 'renovação velha');
+        await p.unroute('**/ao-vivo*');
 
         // A ficha grava campo a campo.
         const campo = async (nome, valor) => { await d.getByLabel(nome, { exact: true }).fill(valor); await d.getByLabel(nome, { exact: true }).press('Enter'); };

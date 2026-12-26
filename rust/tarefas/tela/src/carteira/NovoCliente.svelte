@@ -34,8 +34,10 @@
     let dono = $derived(numeros.length > 10 ? carteira.dados!.clientes.find((c) => c.documento?.replace(/\W/g, '').toUpperCase() === numeros) : undefined);
     let disponiveis = $derived([...quadro.sistemas.values()].filter((s) => produtos.some((p) => p.id === s.id)));
     let revenda = $derived(carteira.dados!.revendas.find((r) => String(r.id) === d.revenda));
+    /** Quem cria o cliente do lado de lá recusa sem telefone, cidade e estado: aqui eles passam a ser obrigatórios, à vista. */
+    let nasceLa = $derived(sistemas.some((s) => carteira.produto(s)?.cria_cliente));
     /** O sistema cria o cliente lá pela revenda: sem o acesso dela, o cadastro inteiro é recusado. */
-    let travado = $derived(sistemas.some((s) => carteira.produto(s)?.cria_cliente) && !!revenda && !revenda.provisionada && !!carteira.dados!.provisionador);
+    let travado = $derived(nasceLa && !!revenda && !revenda.provisionada && !!carteira.dados!.provisionador);
 
     const fechar = () => (carteira.criando = null);
     function marcar(id: number) {
@@ -90,6 +92,10 @@
     <div><label for="{uid}-{chave}" class={rotulo}>{nome}</label><input id="{uid}-{chave}" type="text" bind:value={d[chave]} required={obrigatorio} maxlength={maximo} autocomplete="off" class={campo}></div>
 {/snippet}
 
+{#snippet local()}
+    <div class="grid grid-cols-[minmax(0,1fr)_72px] gap-3">{@render texto('cidade', 'Cidade', 100, nasceLa)}{@render texto('uf', 'UF', 2, nasceLa)}</div>
+{/snippet}
+
 <Janela titulo="Novo cliente" largura={640} {mexido} {indo} {erro} {fechar} {salvar}>
     <div class="flex flex-col gap-6">
         <section>
@@ -105,7 +111,7 @@
                 {#if pj}{@render texto('razao_social', 'Razão social', 255, true)}{@render texto('fantasia', 'Nome fantasia', 255)}
                 {:else}<div class="sm:col-span-2">{@render texto('nome', 'Nome completo', 255, true)}</div>{/if}
                 <div><label for="{uid}-email" class={rotulo}>E-mail</label><input id="{uid}-email" type="email" bind:value={d.email} maxlength="255" autocomplete="off" class={campo}></div>
-                <div><label for="{uid}-telefone" class={rotulo}>Telefone</label><input id="{uid}-telefone" type="tel" bind:value={d.telefone} onblur={() => (d.telefone = comoTelefone(d.telefone))} maxlength="30" autocomplete="off" class={campo}></div>
+                <div><label for="{uid}-telefone" class={rotulo}>Telefone</label><input id="{uid}-telefone" type="tel" required={nasceLa} bind:value={d.telefone} onblur={() => (d.telefone = comoTelefone(d.telefone))} maxlength="30" autocomplete="off" class={campo}></div>
             </div>
         </section>
         <section>
@@ -117,6 +123,7 @@
                 {/each}
             </div>
             {#if travado && revenda}<p role="alert" class="{nota} text-warn">{revenda.nome} ainda não tem acesso no {carteira.dados!.provisionador!.nome}. Dê o acesso a ela antes, na ficha da revenda.</p>{/if}
+            {#if nasceLa}<div transition:slide={{ duration: 140 }} class="mt-4">{@render local()}</div>{/if}
             {#each sistemas.filter((s) => carteira.produto(s)?.pede_admin) as s (s)}
                 <div transition:slide={{ duration: 140 }} class="mt-3 rounded-lg border border-line bg-canvas p-3">
                     <p class="mb-3 text-[12.5px] leading-[1.45] text-ink-mute">O cliente é criado agora no {quadro.sistema(s)?.nome}, com esta pessoa para entrar. A licença nasce aguardando liberação.</p>
@@ -142,7 +149,7 @@
                     <div><label for="{uid}-cep" class={rotulo}>CEP</label><input id="{uid}-cep" type="text" inputmode="numeric" bind:value={d.cep} oninput={() => (naoAchou = null)} onblur={buscarCep} maxlength="10" autocomplete="off" placeholder="Preenche a rua" class={campo}>
                         {#if procurando === 'cep'}<p role="status" class="{nota} text-ink-mute">Buscando o endereço…</p>{:else if naoAchou === 'cep'}<p role="status" class="{nota} text-ink-mute">Não achei este CEP. Preencha à mão.</p>{/if}</div>
                     {@render texto('logradouro', 'Logradouro', 255)}{@render texto('numero', 'Número', 20)}{@render texto('complemento', 'Complemento', 100)}{@render texto('bairro', 'Bairro', 100)}
-                    <div class="grid grid-cols-[minmax(0,1fr)_72px] gap-3">{@render texto('cidade', 'Cidade', 100)}{@render texto('uf', 'UF', 2)}</div>
+                    {#if !nasceLa}{@render local()}{/if}
                     {@render texto('inscricao_estadual', 'Inscrição estadual', 30)}{@render texto('inscricao_municipal', 'Inscrição municipal', 30)}
                     <div><label for="{uid}-recebe" class={rotulo}>Recebe por</label><select id="{uid}-recebe" bind:value={d.recebe} class={campo}><option value="faturado">Faturado</option><option value="boleto">Boleto</option></select></div>
                     <div><label for="{uid}-desde" class={rotulo}>Cliente desde</label><input id="{uid}-desde" type="date" bind:value={d.desde} class={campo}></div>

@@ -780,7 +780,7 @@ const testes = {
         await f.getByRole('button', { name: nomes[admin.id] }).click();
         await f.getByLabel('Nome de quem administra').waitFor();
         await f.getByRole('button', { name: 'Endereço, nota fiscal e observações' }).click();
-        igual(await f.getByLabel('Logradouro').inputValue(), 'RUA DAS FLORES', 'endereço veio junto');
+        igual([await f.getByLabel('Logradouro').inputValue(), await f.getByLabel('Cidade').inputValue()], ['RUA DAS FLORES', 'VILA VELHA'], 'endereço veio junto');
         await p.waitForTimeout(250);
         await p.setViewportSize({ width: 1440, height: 1700 });
         await p.foto('84-cliente-novo-cheio');
