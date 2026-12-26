@@ -44,7 +44,7 @@ class EventoGoogle
         $inicio = CarbonImmutable::parse($d['quando']);
         $fim = $d['fim'] ? CarbonImmutable::parse($d['fim']) : $inicio->addHour();
         $agenda = $d['agenda_nome'] ?? '(nenhuma agenda)';
-        $conflitos = $this->agenda->periodo($user, $inicio->startOfDay(), $inicio->endOfDay())
+        $conflitos = $this->agenda->periodo($user, $inicio->startOfDay(), $inicio->endOfDay()->max($fim))
             ->filter(fn ($i) => $i['ocupa'] && $i['inicio']->lessThan($fim) && $inicio->lessThan($i['fim']));
         $linha = "📅 Criar no Google, agenda {$agenda}, ".Datas::porExtenso($inicio).'–'.$fim->format('H:i').": {$d['titulo']}.\nSem convidados (ninguém recebe convite).";
         if ($conflitos->isNotEmpty()) {
@@ -55,6 +55,21 @@ class EventoGoogle
         }
 
         return $linha."\nConfirma?";
+    }
+
+    /**
+     * O evento de código nosso, relido do Google — só se título, início e fim são os pedidos.
+     * Mudado por lá no meio do caminho não serve: o lembrete sairia no horário antigo.
+     */
+    public function relido(SecretarioGoogleConta $conta, SecretarioGoogleAgenda $agenda, array $d): ?array
+    {
+        $r = $this->google->get($conta, '/calendars/'.rawurlencode($agenda->google_id).'/events/'.$d['google_id']);
+        $e = $r['dados'] ?? [];
+        $bate = fn (string $ponta, string $pedido) => is_string($e[$ponta]['dateTime'] ?? null)
+            && CarbonImmutable::parse($e[$ponta]['dateTime'])->equalTo(CarbonImmutable::parse($pedido));
+
+        return $r['ok'] && ($e['status'] ?? null) !== 'cancelled' && ($e['summary'] ?? null) === mb_substr($d['titulo'], 0, 200)
+            && $bate('start', $d['quando']) && $bate('end', $d['fim']) ? $e : null;
     }
 
     /**
@@ -76,11 +91,17 @@ class EventoGoogle
         $tz = config('app.timezone');
 
         $r = $this->google->post($conta, '/calendars/'.rawurlencode($agenda->google_id).'/events', [
+            // Código escolhido por nós (EventoPeloAgente): repetir o pedido não cria outro, o Google recusa.
+            ...(isset($d['google_id']) ? ['id' => $d['google_id']] : []),
             'summary' => mb_substr($d['titulo'], 0, 200),
             'start' => ['dateTime' => $inicio->toRfc3339String(), 'timeZone' => $tz],
             'end' => ['dateTime' => $fim->toRfc3339String(), 'timeZone' => $tz],
             // Sem `attendees` (FR-016): o evento é só da agenda da própria pessoa.
         ], ['sendUpdates' => 'none']);
+        if (! $r['ok'] && isset($d['google_id'])) {
+            // A resposta pode ter se perdido com o evento já criado: o código diz se ele está lá.
+            $r = ($la = $this->relido($conta, $agenda, $d)) ? ['ok' => true, 'dados' => $la] : $r;
+        }
 
         if (! $r['ok'] || ! is_string($r['dados']['id'] ?? null)) {
             $motivo = [
