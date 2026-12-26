@@ -595,7 +595,7 @@ class Pedro
             $desde = $marcadas->min('reservado_em')->setTimezone(config('app.timezone'))->format('H:i');
             try {
                 $this->canal->enviar($marcadas->first()->conversa, "A agenda do Gestor ainda não confirmou {$marcadas->count()} mudança(s) que comecei a gravar às {$desde}. "
-                    .'Elas podem já estar lá: confira a agenda no Gestor antes de lançar à mão. Quando a confirmação chegar, eu aviso aqui.', 'pedro');
+                    .'Elas podem já estar lá: confira a agenda no Gestor antes de lançar à mão. Quando a confirmação chegar, eu aviso aqui.', 'pedro', avisar: false);
             } catch (ValidationException) {
                 // Fora da janela: a situação fica registrada na conversa (O QUE FOI ENVIADO AO GESTOR).
             }

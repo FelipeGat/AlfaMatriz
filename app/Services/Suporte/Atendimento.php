@@ -6,7 +6,6 @@ use App\Models\Notificacao;
 use App\Models\SuporteConversa;
 use App\Models\SuporteGestorAbertura;
 use App\Models\User;
-use App\Services\AvisoNoTelegram;
 use Illuminate\Support\Str;
 
 /**
@@ -46,7 +45,7 @@ class Atendimento
         'desliga', 'desligou', 'parou', 'parado', 'parada', 'travou', 'travado', 'travada', 'quebrou', 'quebrado', 'quebrada', 'libera', 'liberar', 'liberam',
     ];
 
-    public function __construct(private AvisoNoTelegram $telegram) {}
+    public function __construct(private AvisoNoTelegramDoSuporte $telegram) {}
 
     /**
      * Sem chamado no Gestor (T-488): a conversa vai a um atendente, com o motivo e a nota do

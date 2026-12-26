@@ -6,7 +6,6 @@ use App\Models\Notificacao;
 use App\Models\SuporteAtendimento;
 use App\Models\Tarefa;
 use App\Models\User;
-use App\Services\AvisoNoTelegram;
 use Illuminate\Support\Str;
 
 /**
@@ -20,7 +19,7 @@ use Illuminate\Support\Str;
  */
 class Cobranca
 {
-    public function __construct(private Conhecimento $conhecimento, private DiretorioGestor $diretorio, private AvisoNoTelegram $telegram) {}
+    public function __construct(private Conhecimento $conhecimento, private DiretorioGestor $diretorio, private AvisoNoTelegramDoSuporte $telegram) {}
 
     public function rodar(): int
     {

@@ -59,7 +59,7 @@ class PedroCobraOResponsavelTest extends TestCase
         config(['services.whatsapp_suporte' => ['phone_number_id' => '1179318548601637', 'token' => null, 'app_secret' => 'segredo-app', 'verify_token' => 'v', 'graph_version' => 'v20.0'],
             'services.suporte_gestor' => ['url' => 'https://gestor.teste', 'token' => 'segredo-integracao'],
             'services.suporte_pedro.conta' => 'felipe@teste.local', 'services.suporte_pedro.responsavel_chamados' => 'alexandre@teste.local',
-            'services.telegram' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100']]);
+            'services.telegram_suporte' => ['bot_token' => 'bot-teste', 'chat_id_alertas' => '-100']]);
         Http::fake(function (Pedido $r) {
             if (str_contains($r->url(), 'api.telegram.org')) {
                 // O aviso de "cliente respondeu" tem teste próprio; aqui só conta o que a passagem manda.
@@ -237,7 +237,7 @@ class PedroCobraOResponsavelTest extends TestCase
         $this->assertSame(1, $this->lembrar());
         $this->assertSame([], $this->aoResponsavel(), 'ele não escreveu ao Pedro nas últimas 24 h');
         $this->assertSame(1, Notificacao::where('destinatario_id', $this->alexandre->id)->where('titulo', 'like', 'Ainda sem resposta%')->count());
-        $this->assertCount(2, $this->noTelegram);
+        $this->assertCount(3, $this->noTelegram, 'a mensagem do cliente, a resposta do Pedro e o lembrete');
 
         // Com o número dele ligado a outro usuário do Gestor, também não: quem decide é o e-mail, e não o número.
         $responsavel->update(['ultima_entrada_em' => now()->subMinutes(5)]);

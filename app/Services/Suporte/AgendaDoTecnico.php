@@ -174,7 +174,7 @@ class AgendaDoTecnico
         try {
             // Em partes, como as respostas da casa: o resumo de um lote de 40 passa dos 4.096 do WhatsApp.
             foreach (Contexto::partes($texto) as $parte) {
-                $canal->enviar($todas->first()->conversa, $parte, 'pedro');
+                $canal->enviar($todas->first()->conversa, $parte, 'pedro', avisar: false);
             }
         } catch (\Illuminate\Validation\ValidationException) {
             // Fora da janela: o resultado fica na fila, para a tela.

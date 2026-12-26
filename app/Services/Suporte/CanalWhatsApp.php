@@ -146,12 +146,17 @@ class CanalWhatsApp
         if ($setor === 'suporte' && $c->gestor_setor !== 'suporte') {
             $this->registrarEscolhaNoMenu($c);
         }
+        // Voltando do menu, a mensagem foi gravada com a conversa ainda "do Gestor" e não avisou.
+        $voltou = $comPedro && $c->situacao === 'gestor';
         $c->update(['gestor_conversa_id' => (int) $estado['conversa_id'], 'gestor_setor' => $setor]
             + ($comPedro ? ($c->situacao === 'gestor' ? ['situacao' => 'pedro'] : []) : ['situacao' => 'gestor']));
         // Com uma pessoa aqui e com o Pedro lá: alguém respondeu pela tela, ou o Gestor abriu conversa nova depois de
         // 6 h parada (a pessoa aqui vale por 24 h). É sempre a mensagem do cliente que dispara o menu, então aqui pega a tempo.
         if ($comPedro && $c->comHumano()) {
             $this->marcarSuporte($c);
+        }
+        if ($voltou) {
+            app(AvisoDeRespostaDoCliente::class)->avisar($c);
         }
 
         return $comPedro;
@@ -215,9 +220,10 @@ class CanalWhatsApp
 
     /**
      * Envia texto ao cliente e grava na conversa. Fora da janela de 24 h a Meta
-     * só aceita modelo aprovado — e o suporte nunca inicia conversa.
+     * só aceita modelo aprovado — e o suporte nunca inicia conversa. `$avisar` falso é para lembrete
+     * interno do Pedro à equipe, que não é resposta a cliente e não vai ao Telegram.
      */
-    public function enviar(SuporteConversa $c, string $texto, string $direcao, ?User $autor = null, ?string $emRespostaA = null): SuporteMensagem
+    public function enviar(SuporteConversa $c, string $texto, string $direcao, ?User $autor = null, ?string $emRespostaA = null, bool $avisar = true): SuporteMensagem
     {
         if (! $c->janelaAberta()) {
             throw ValidationException::withMessages(['texto' => 'Passaram 24 h da última mensagem do cliente: o WhatsApp só deixa responder quando ele escrever de novo.']);
@@ -226,7 +232,7 @@ class CanalWhatsApp
             throw ValidationException::withMessages(['texto' => 'O número de suporte ainda não está ligado à API do WhatsApp (falta a configuração no servidor).']);
         }
         if ($this->viaGestor()) {
-            return $this->enviarPeloGestor($c, $texto, $direcao, $autor, $emRespostaA);
+            return $this->enviarPeloGestor($c, $texto, $direcao, $autor, $emRespostaA, $avisar);
         }
         $cfg = config('services.whatsapp_suporte');
         $r = Http::withToken((string) $cfg['token'])->acceptJson()->timeout(20)
@@ -242,12 +248,15 @@ class CanalWhatsApp
         if (! $r->successful() || ! $wamid) {
             throw ValidationException::withMessages(['texto' => 'O WhatsApp recusou a mensagem: '.$m->erro]);
         }
+        if ($avisar) {
+            $this->avisarSeForDoPedro($c, $m);
+        }
 
         return $m;
     }
 
     /** O Gestor envia e registra na conversa de lá; aqui fica a cópia com o wamid. */
-    private function enviarPeloGestor(SuporteConversa $c, string $texto, string $direcao, ?User $autor, ?string $emRespostaA): SuporteMensagem
+    private function enviarPeloGestor(SuporteConversa $c, string $texto, string $direcao, ?User $autor, ?string $emRespostaA, bool $avisar): SuporteMensagem
     {
         $chave = 'mx-'.\Illuminate\Support\Str::uuid();
         $nome = $direcao === 'pedro' ? 'Pedro (assistente)' : ($autor?->name ?: 'Suporte');
@@ -271,6 +280,9 @@ class CanalWhatsApp
         $c->update(['ultima_mensagem_em' => now()] + ($erro ? [] : ['nao_lidas' => 0]));
         if ($erro) {
             throw ValidationException::withMessages(['texto' => $erro]);
+        }
+        if ($avisar) {
+            $this->avisarSeForDoPedro($c, $m);
         }
 
         return $m;
@@ -309,6 +321,13 @@ class CanalWhatsApp
         }
 
         return $wamid;
+    }
+
+    private function avisarSeForDoPedro(SuporteConversa $c, SuporteMensagem $m): void
+    {
+        if ($m->direcao === 'pedro') {
+            app(AvisoDeRespostaDoCliente::class)->avisarRespostaDoPedro($c, (string) $m->texto);
+        }
     }
 
     /** A chave para achar o cliente pelo número: DDD + os 8 últimos dígitos (o 9º dígito some em alguns números do WhatsApp). */
@@ -364,8 +383,9 @@ class CanalWhatsApp
             }
             $c = self::conversaDoTelefone($telefone);
             $quando = $this->quando($m['timestamp'] ?? null);
-            // A "primeira depois de uma resposta" se lê ANTES do update abaixo, que empata as duas datas.
-            $avisar = AvisoDeRespostaDoCliente::ehPrimeiraDepoisDeResposta($c);
+            // Com o Pedro, toda mensagem avisa; com uma pessoa, só a primeira depois de uma resposta, que se
+            // lê ANTES do update abaixo (ele empata as duas datas).
+            $avisar = $c->situacao !== 'humano' || AvisoDeRespostaDoCliente::ehPrimeiraDepoisDeResposta($c);
             $c->mensagens()->create(['wamid' => $m['id'], 'direcao' => 'entrada', 'tipo' => mb_substr((string) ($m['type'] ?? 'text'), 0, 20),
                 'texto' => $this->texto($m), 'enviada_em' => $quando]);
             $c->update(['nome_perfil' => $nome ? mb_substr($nome, 0, 120) : $c->nome_perfil, 'ultima_entrada_em' => $quando,
