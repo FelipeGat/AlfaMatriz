@@ -17,6 +17,8 @@ pub enum Valor {
     Hora(NaiveDateTime),
     Dia(NaiveDate),
     Bool(bool),
+    /// Vai para o banco e nunca para a auditoria.
+    Segredo(String),
 }
 
 impl From<Id> for Valor {
@@ -71,7 +73,7 @@ impl Valor {
         Some(match self {
             Valor::Nulo => return None,
             Valor::Int(n) => n.to_string(),
-            Valor::Texto(t) => t.clone(),
+            Valor::Texto(t) | Valor::Segredo(t) => t.clone(),
             Valor::Hora(h) => h.format("%Y-%m-%d %H:%M:%S").to_string(),
             Valor::Dia(d) => d.to_string(),
             Valor::Bool(b) => u8::from(*b).to_string(),
@@ -83,6 +85,7 @@ impl Valor {
             Valor::Int(n) => json!(n),
             Valor::Bool(b) => json!(b),
             Valor::Dia(d) => json!(format!("{d} 00:00:00")),
+            Valor::Segredo(_) => json!("(oculto)"),
             outro => json!(outro.no_banco()),
         }
     }
@@ -91,7 +94,7 @@ impl Valor {
         match self {
             Valor::Nulo => q.push("NULL"),
             Valor::Int(n) => q.push_bind(n),
-            Valor::Texto(t) => q.push_bind(t),
+            Valor::Texto(t) | Valor::Segredo(t) => q.push_bind(t),
             Valor::Hora(h) => q.push_bind(h),
             Valor::Dia(d) => q.push_bind(d),
             Valor::Bool(b) => q.push_bind(b),
@@ -168,8 +171,8 @@ pub const PESSOA: Modelo = Modelo {
     recurso: "usuarios",
     nome: "name",
     corta_o_nome: false,
-    inteiros: &["aviso_sonoro"],
-    textos: &["espera_silenciada_ate"],
+    inteiros: &["aviso_sonoro", "revenda_id", "ativo", "primeiro_acesso"],
+    textos: &["name", "email", "espera_silenciada_ate"],
 };
 
 /// Calar um erro é decisão de alguém: quando ele fizer falta, a pergunta é quem calou e quando.
@@ -217,15 +220,31 @@ pub const LEAD_ANEXO: Modelo = Modelo {
     textos: &["nome_original", "nome_arquivo", "mime", "caminho"],
 };
 
-/// Daqui ele só nasce, quando o lead fecha.
 pub const CLIENTE: Modelo = Modelo {
     tabela: "clientes",
     classe: "App\\Models\\Cliente",
     recurso: "clientes",
     nome: "nome",
     corta_o_nome: false,
-    inteiros: &["revenda_id"],
-    textos: &["nome", "razao_social", "cpf_cnpj", "tipo_pessoa"],
+    inteiros: &["revenda_id", "gestor_cliente_id", "nota_fiscal", "ativo", "dia_vencimento"],
+    textos: &[
+        "nome", "nome_fantasia", "razao_social", "cpf_cnpj", "tipo_pessoa", "cep", "logradouro", "numero", "bairro",
+        "cidade", "uf", "complemento", "latitude", "longitude", "inscricao_estadual", "inscricao_municipal",
+        "tipo_cliente", "valor_mensal", "forma_pagamento_recebimento", "data_cadastro", "observacoes",
+    ],
+};
+
+pub const REVENDA: Modelo = Modelo {
+    tabela: "revendas",
+    classe: "App\\Models\\Revenda",
+    recurso: "revendas",
+    nome: "nome",
+    corta_o_nome: false,
+    inteiros: &["ativo", "cobranca_por_cliente", "dia_vencimento", "conta_financeira_id"],
+    textos: &[
+        "nome", "cnpj", "contato_nome", "contato_email", "contato_telefone", "data_cadastro", "email_financeiro", "cep",
+        "logradouro", "numero", "bairro", "cidade", "uf",
+    ],
 };
 
 /// `ordem` é posição na tela, não conteúdo.
@@ -399,6 +418,20 @@ async fn auditar(
     let nome: Option<String> = q.build_query_scalar().fetch_one(&mut *c).await?;
     let nome = nome.unwrap_or_default();
     let nome = if m.corta_o_nome { encurtar(&nome, 60) } else { nome };
+    anotar(c, quem, m, id, acao, &nome, alteracoes).await
+}
+
+/// Uma linha na auditoria. Direto, só para o que não é mudança de uma linha: uma lista de contatos
+/// regravada, uma licença liberada do outro lado.
+pub async fn anotar(
+    c: &mut MySqlConnection,
+    quem: &Quem,
+    m: &Modelo,
+    id: Id,
+    acao: &'static str,
+    descricao: &str,
+    alteracoes: Option<Map<String, Value>>,
+) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO auditorias (user_id, usuario_nome, recurso, acao, auditavel_type, auditavel_id, descricao,
                                  alteracoes, ip, agente, created_at)
@@ -410,7 +443,7 @@ async fn auditar(
     .bind(acao)
     .bind(m.classe)
     .bind(id)
-    .bind(nome)
+    .bind(descricao)
     .bind(alteracoes.map(|a| Value::Object(a).to_string()))
     .bind(&quem.ip)
     .bind(quem.agente.chars().take(250).collect::<String>())

@@ -8,9 +8,10 @@ $db = new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT').';chars
 $db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
 const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
     'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes',
-    'vigia_erros', 'vigia_ignorados', 'leads', 'lead_comentarios', 'lead_anexos', 'clientes', 'cliente_emails', 'cliente_telefones', 'cliente_sistema'];
+    'vigia_erros', 'vigia_ignorados', 'leads', 'lead_comentarios', 'lead_anexos', 'clientes', 'cliente_emails', 'cliente_telefones', 'cliente_sistema',
+    'revendas', 'origens_externas'];
 const COPIA = [...COMPARA, 'users', 'sistemas', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
-    'suporte_atendimentos', 'revendas', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
+    'suporte_atendimentos', 'cobrancas', 'modulos', 'cliente_modulo', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
     'vigia_erros_horas', 'atualizacoes', 'atualizacao_tarefa'];
 
 function copiar(array $tabelas): void
@@ -49,6 +50,7 @@ function um(string $sql)
     return $db->query($sql)->fetchColumn();
 }
 
+$lerSessao = null;
 function normal($v, string $campo = '')
 {
     if (is_array($v)) {
@@ -181,6 +183,9 @@ $perfil('telao', ['tarefas'], ['nao_expira_por_ociosidade' => 1]);
 // Quem vende: mexe em tudo dos próprios leads, e não tem o painel financeiro.
 $perfil('vendas', ['tarefas', 'leads', 'dashboard_comercial']);
 $db->exec("UPDATE teste.perfil_permissao pp JOIN teste.perfis f ON f.id=pp.perfil_id JOIN teste.permissoes p ON p.id=pp.permissao_id SET incluir=1, editar=1, excluir=1 WHERE f.slug='vendas' AND p.recurso='leads'");
+// Quem cuida das licenças sem mexer no cadastro.
+$perfil('licencas', ['tarefas', 'clientes', 'revendas', 'licencas']);
+$db->exec("UPDATE teste.perfil_permissao pp JOIN teste.perfis f ON f.id=pp.perfil_id JOIN teste.permissoes p ON p.id=pp.permissao_id SET incluir=1, editar=1 WHERE f.slug='licencas' AND p.recurso='licencas'");
 $revenda = por('revendas', ['nome' => 'Revenda Sul', 'ativo' => 1]);
 por('revendas', ['nome' => 'Revenda parada', 'ativo' => 0]);
 $pasta = por('documento_pastas', ['user_id' => $ana, 'nome' => 'Contratos']);
@@ -191,7 +196,7 @@ $sis = (int) um('SELECT MIN(id) FROM teste.sistemas');
 $compromisso = por('compromissos', ['titulo' => 'Reunião', 'descricao' => 'combinar', 'data' => '2027-01-05', 'hora' => '10:00', 'data_fim' => '2027-01-05', 'hora_fim' => '11:00', 'criado_por_id' => $ana]);
 
 $login = ['ana' => entrar('ana@teste.local', getenv('ADMIN_PASSWORD')), 'bia' => entrar('bia@teste.local', $senha), 'caio' => entrar('caio@teste.local', $senha), 'edu' => entrar('edu@teste.local', $senha)];
-foreach (['tudo', 'gestor', 'telao', 'vendas'] as $n) {
+foreach (['tudo', 'gestor', 'telao', 'vendas', 'licencas'] as $n) {
     $login[$n] = entrar("$n@teste.local", $senha);
 }
 $db->exec('DELETE FROM teste.auditorias');
@@ -234,7 +239,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -255,7 +260,7 @@ foreach ($login as $n => $l) {
 // ---- os passos ------------------------------------------------------------------------------
 function passo(string $nome, string $quem, array $php, array $rust): void
 {
-    global $login, $falhas, $passos, $desalinhado;
+    global $login, $falhas, $passos, $desalinhado, $lerSessao;
     $passos++;
     alinhar();
     $cab = [$login[$quem]['cookie'], 'X-CSRF-TOKEN: '.$login[$quem]['token'], 'Accept: application/json', 'X-Requested-With: XMLHttpRequest'];
@@ -296,6 +301,11 @@ function passo(string $nome, string $quem, array $php, array $rust): void
     $erros = array_merge(...array_values($jp['errors'] ?? [[]]));
     $html = (string) ($jp['aviso'] ?? '');
     $recusaPhp = $sp >= 400 || str_contains($html, '--crit');
+    // O PHP que recusa voltando à página deixa o motivo na sessão.
+    if ($sp === 302 && $lerSessao) {
+        [$recusaPhp, $html] = $lerSessao($quem);
+        $jp['erro'] = $html;
+    }
     $html = preg_match('~flex-1">(.*?)</span>~s', $html, $m) ? html_entity_decode(trim($m[1]), ENT_QUOTES) : '';
     $frasePhp = $erros[0] ?? $jp['erro'] ?? ($html !== '' ? $html : ($jp['message'] ?? ''));
     $fraseRust = $jr['erro'] ?? $jr['aviso'] ?? '';
@@ -1030,6 +1040,302 @@ foreach ($login as $q => $l) {
     $n = pedir('GET', PHP_.'/leads', [$l['cookie']])[0];
     confere("funil: $q lê o funil ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/funil', [$l['cookie']])[0], pedir('GET', RUST.'/api/funil/porta', [$l['cookie']])[0] < 300]);
 }
+
+// ---- revendas e clientes ----------------------------------------------------------------------
+// A chave como o Laravel a guarda: o Rust tem de abrir o que ele fechou.
+$fechar = function (string $t) {
+    $k = base64_decode(substr(getenv('APP_KEY'), 7));
+    $iv = random_bytes(16);
+    $v = openssl_encrypt($t, 'aes-256-cbc', $k, 0, $iv);
+    $i = base64_encode($iv);
+
+    return base64_encode(json_encode(['iv' => $i, 'value' => $v, 'mac' => hash_hmac('sha256', $i.$v, $k), 'tag' => '']));
+};
+$idDe = fn (string $slug) => (int) um("SELECT id FROM teste.sistemas WHERE slug='$slug'");
+[$gym, $control, $home, $jornada] = array_map($idDe, ['alfagym', 'alfacontrol', 'alfahome', 'alfajornada']);
+$db->prepare("UPDATE teste.sistemas SET base_url='http://127.0.0.1:8004/', token=? WHERE id IN ($gym, $control)")->execute([$fechar('chave-de-teste')]);
+$db->prepare("UPDATE teste.sistemas SET base_url='http://127.0.0.1:8004', token=? WHERE id=$jornada")->execute([$fechar('chave-errada')]);
+$vinda = por('users', ['name' => 'Rui', 'email' => 'rui@teste.local', 'password' => 'x', 'ativo' => 1, 'primeiro_acesso' => 0, 'revenda_id' => $revenda]);
+// Sem chave estrangeira aqui: o que era dos clientes de antes cairia no colo do primeiro cliente novo.
+$doCliente = ['clientes', 'cliente_sistema', 'cliente_emails', 'cliente_telefones'];
+foreach ($doCliente as $t) {
+    $db->exec("DELETE FROM teste.$t");
+}
+copiar(['sistemas', 'users', ...$doCliente]);
+@unlink('/var/log/regras/contrato.txt');
+$lerSessao = function (string $quem) use ($db, $gente) {
+    $t = base64_decode($db->query("SELECT payload FROM teste.sessions WHERE user_id={$gente[$quem]} ORDER BY last_activity DESC LIMIT 1")->fetchColumn());
+    if (preg_match('/s:4:"erro";s:\d+:"(.*?)";/su', $t, $m) || preg_match('/s:\d+:"(?:integracao|licenca)";a:1:\{i:0;s:\d+:"(.*?)";\}/su', $t, $m)) {
+        return [true, $m[1]];
+    }
+
+    return [str_contains($t, 's:6:"errors"'), preg_match('/s:6:"status";s:\d+:"(.*?)";/su', $t, $m) ? $m[1] : ''];
+};
+
+$revendaPhp = function (array $d) {
+    foreach (['contato' => 'contato_nome', 'email' => 'contato_email', 'telefone' => 'contato_telefone', 'desde' => 'data_cadastro'] as $a => $b) {
+        if (array_key_exists($a, $d)) {
+            $d[$b] = $d[$a];
+            unset($d[$a]);
+        }
+    }
+
+    return $d + ['ativo' => false];
+};
+$abrirRevenda = function (string $nome, string $q, array $d) use ($simples, $revendaPhp, $ultimoEm) {
+    $simples("revenda: cadastrar $nome", $q, 'POST', '/revendas', $revendaPhp($d), '/api/revendas', $d);
+
+    return $ultimoEm('revendas');
+};
+$mudarRevenda = fn (string $nome, string $q, int $id, array $antes, array $muda) => $simples("revenda: corrigir $nome", $q, 'PUT', "/revendas/$id", $revendaPhp($muda + $antes), "/api/revendas/$id", $muda);
+$norte = ['nome' => 'Revenda Norte', 'cnpj' => '11.222.333/0001-81', 'contato' => 'Lia', 'email' => 'lia@norte.exemplo', 'telefone' => '(27) 3333-0000', 'desde' => '2025-03-01', 'ativo' => true];
+$r1 = $abrirRevenda('com tudo', 'ana', $norte);
+$r2 = $abrirRevenda('só com o nome', 'ana', ['nome' => '  Revenda Leste ', 'ativo' => true]);
+$abrirRevenda('sem nome', 'ana', ['nome' => ' ', 'ativo' => true]);
+$abrirRevenda('com nome de 256 letras', 'ana', ['nome' => str_repeat('a', 256), 'ativo' => true]);
+$abrirRevenda('com e-mail torto', 'ana', ['nome' => 'X', 'email' => 'x', 'ativo' => true]);
+$abrirRevenda('com CNPJ de outra', 'ana', ['nome' => 'X', 'cnpj' => $norte['cnpj'], 'ativo' => true]);
+$abrirRevenda('com CNPJ comprido', 'ana', ['nome' => 'X', 'cnpj' => str_repeat('1', 19), 'ativo' => true]);
+$abrirRevenda('com telefone comprido', 'ana', ['nome' => 'X', 'telefone' => str_repeat('1', 31), 'ativo' => true]);
+$abrirRevenda('sem poder incluir', 'tudo', ['nome' => 'X', 'ativo' => true]);
+$abrirRevenda('sem ver revendas', 'edu', ['nome' => 'X', 'ativo' => true]);
+$mudarRevenda('o contato', 'ana', $r1, $norte, ['contato' => 'Léo', 'email' => null]);
+$mudarRevenda('sem mudar nada', 'ana', $r1, ['contato' => 'Léo', 'email' => null] + $norte, ['nome' => 'Revenda Norte']);
+$mudarRevenda('para inativa', 'ana', $r2, ['nome' => 'Revenda Leste', 'ativo' => true], ['ativo' => false]);
+$mudarRevenda('sem nome', 'ana', $r1, $norte, ['nome' => '']);
+$mudarRevenda('sem poder', 'licencas', $r1, $norte, ['nome' => 'Y']);
+$mudarRevenda('a que não existe', 'ana', 99999, $norte, ['nome' => 'Y']);
+
+// O acesso da revenda: cria lá, cria a conta aqui e guarda o número que veio de lá.
+$contas = ['name', 'email', 'revenda_id', 'ativo', 'primeiro_acesso', 'deleted_at'];
+$acesso = function (string $nome, string $q, int $id, array $a) use ($simples, $db, $contas) {
+    foreach (['users', 'perfil_user'] as $t) {
+        foreach (['teste', 'rust'] as $b) {
+            $db->exec("ALTER TABLE $b.$t AUTO_INCREMENT = 1");
+        }
+    }
+    $simples("revenda: dar acesso $nome", $q, 'POST', "/revendas/$id/provisionar", ['nome_admin' => $a['nome'] ?? null, 'email_admin' => $a['email'] ?? null, 'senha_admin' => $a['senha'] ?? null], "/api/revendas/$id/provisionar", $a);
+    $ver = fn (string $b) => array_map(fn ($l) => [...array_map(fn ($v) => normal($v), $l), password_verify($a['senha'] ?? '', $l['password'])] , $db->query('SELECT u.id, '.implode(', ', array_map(fn ($c) => "u.$c", $contas)).", u.password, (SELECT GROUP_CONCAT(perfil_id ORDER BY perfil_id) FROM $b.perfil_user WHERE user_id=u.id) AS perfis FROM $b.users u ORDER BY u.id DESC LIMIT 1")->fetchAll(PDO::FETCH_ASSOC));
+    $sem = fn (array $l) => array_map(function ($x) { unset($x['password']); return $x; }, $l);
+    confere("revenda: a conta depois de dar acesso $nome", $sem($ver('teste')), $sem($ver('rust')));
+    copiar(['users', 'perfil_user']);
+};
+$dona = ['nome' => 'Lia Norte', 'email' => 'lia@norte.exemplo', 'senha' => bin2hex(random_bytes(6))];
+$acesso('sem senha', 'ana', $r1, ['senha' => 'curta'] + $dona);
+$acesso('sem nome', 'ana', $r1, ['nome' => ''] + $dona);
+$acesso('com e-mail torto', 'ana', $r1, ['email' => 'lia'] + $dona);
+$acesso('sem poder', 'tudo', $r1, $dona);
+$acesso('', 'ana', $r1, $dona);
+$acesso('de novo', 'ana', $r1, ['email' => 'outra@norte.exemplo'] + $dona);
+$r3 = $abrirRevenda('que o sistema recusa', 'ana', ['nome' => 'Recusado Ltda', 'ativo' => true]);
+$acesso('recusado do outro lado', 'ana', $r3, ['email' => 'zeca@exemplo.com'] + $dona);
+$acesso('a quem já tem conta dela', 'ana', $revenda, ['email' => 'rui@teste.local'] + $dona);
+
+$NOMES = ['revenda' => 'revenda_id', 'fantasia' => 'nome_fantasia', 'documento' => 'cpf_cnpj', 'vence_dia' => 'dia_vencimento', 'desde' => 'data_cadastro'];
+$clientePhp = function (array $d) use ($NOMES) {
+    $s = [];
+    foreach ($d as $k => $v) {
+        match ($k) {
+            'pessoa_fisica' => $s['tipo_pessoa'] = $v ? 'PF' : 'PJ',
+            'contrato' => $s['tipo_cliente'] = $v ? 'CONTRATO' : 'AVULSO',
+            'boleto' => $s['forma_pagamento_recebimento'] = $v ? 'boleto' : 'faturado',
+            'valor' => $s['valor_mensal'] = $v === null ? null : number_format($v / 100, 2, '.', ''),
+            default => $s[$NOMES[$k] ?? $k] = $v,
+        };
+    }
+
+    return $s;
+};
+$mail = fn (string $e, bool $p = false, bool $f = false) => ['email' => $e, 'principal' => $p, 'financeiro' => $f];
+$fone = fn (string $t, bool $p = false) => ['telefone' => $t, 'principal' => $p];
+$avulso = ['revenda' => $r1, 'pessoa_fisica' => false, 'razao_social' => 'Academia Exemplo Ltda', 'fantasia' => null, 'documento' => null, 'contrato' => false, 'valor' => null, 'vence_dia' => null, 'boleto' => false, 'nota_fiscal' => false, 'ativo' => true, 'desde' => null, 'emails' => [], 'telefones' => [], 'sistemas' => []];
+$novoCliente = function (string $nome, string $q, array $d) use ($simples, $clientePhp, $ultimoEm, $avulso) {
+    $d += $avulso;
+    $simples("cliente: cadastrar $nome", $q, 'POST', '/clientes', $clientePhp($d), '/api/clientes', $d);
+
+    return $ultimoEm('clientes');
+};
+// O PHP regrava os contatos em todo salvar; aqui eles vão junto para os números baterem.
+$mudarCliente = function (string $nome, string $q, int $id, array $antes, array $muda) use ($simples, $clientePhp, $avulso) {
+    $d = $muda + $antes + $avulso;
+    $simples("cliente: corrigir $nome", $q, 'PUT', "/clientes/$id", $clientePhp($d), "/api/clientes/$id", $muda + ['emails' => $d['emails'], 'telefones' => $d['telefones']]);
+};
+$completo = ['razao_social' => 'Mercado Exemplo SA', 'fantasia' => 'Mercado Exemplo', 'documento' => '12.345.678/0001-90', 'contrato' => true, 'valor' => 19990, 'vence_dia' => 10, 'boleto' => true, 'nota_fiscal' => true, 'desde' => '2025-06-01',
+    'cep' => '29100-000', 'logradouro' => 'Rua das Flores', 'numero' => '10', 'complemento' => 'Sala 2', 'bairro' => 'Centro', 'cidade' => 'Vila Velha', 'uf' => 'ES', 'inscricao_estadual' => '123', 'inscricao_municipal' => '456', 'observacoes' => "Ligar cedo.\nPrefere e-mail.",
+    'emails' => [$mail('compras@exemplo.com'), $mail('contas@exemplo.com', true, true)], 'telefones' => [$fone('(27) 99999-0000'), $fone('(27) 3333-0000')], 'sistemas' => [$control, $home]];
+$c1 = $novoCliente('com o mínimo', 'ana', []);
+$c2 = $novoCliente('com tudo', 'ana', $completo);
+$c3 = $novoCliente('pessoa física', 'ana', ['pessoa_fisica' => true, 'nome' => ' João de Teste ', 'razao_social' => null, 'documento' => '12345678909', 'desde' => '2026-01-02']);
+$quemEntra = ['nome' => 'Bruno', 'email' => 'bruno@exemplo.com', 'senha' => bin2hex(random_bytes(6))];
+$c4 = $novoCliente('que nasce no AlfaGym', 'ana', ['razao_social' => 'Academia Nova', 'cidade' => 'Serra', 'uf' => 'ES', 'telefones' => [$fone('(27) 98888-0000')], 'sistemas' => [$gym, $home], 'admins' => [$gym => $quemEntra]]);
+$novoCliente('sem quem entre no AlfaGym', 'ana', ['razao_social' => 'Sem Admin', 'sistemas' => [$gym]]);
+$novoCliente('com senha curta', 'ana', ['razao_social' => 'Senha Curta', 'sistemas' => [$gym], 'admins' => [$gym => ['senha' => '123'] + $quemEntra]]);
+$novoCliente('que o AlfaGym recusa', 'ana', ['razao_social' => 'Recusado', 'sistemas' => [$gym], 'admins' => [$gym => $quemEntra]]);
+$novoCliente('com o AlfaGym quebrado', 'ana', ['razao_social' => 'Quebrado', 'sistemas' => [$gym], 'admins' => [$gym => $quemEntra]]);
+$novoCliente('com resposta de outra versão', 'ana', ['razao_social' => 'Torto', 'sistemas' => [$gym], 'admins' => [$gym => $quemEntra]]);
+$novoCliente('de revenda sem acesso', 'ana', ['revenda' => $r2, 'razao_social' => 'Sem Âncora', 'sistemas' => [$gym], 'admins' => [$gym => $quemEntra]]);
+$novoCliente('sem revenda', 'ana', ['revenda' => null]);
+$novoCliente('sem razão social', 'ana', ['razao_social' => ' ']);
+$novoCliente('contrato sem valor', 'ana', ['contrato' => true, 'vence_dia' => 5]);
+$novoCliente('contrato sem dia', 'ana', ['contrato' => true, 'valor' => 100]);
+$novoCliente('contrato no dia 29', 'ana', ['contrato' => true, 'valor' => 100, 'vence_dia' => 29]);
+$novoCliente('com valor negativo', 'ana', ['contrato' => true, 'valor' => -100, 'vence_dia' => 5]);
+$novoCliente('com documento de outro', 'ana', ['documento' => '12345678000190']);
+$novoCliente('com e-mail torto', 'ana', ['emails' => [$mail('torto')]]);
+$novoCliente('com bairro comprido', 'ana', ['bairro' => str_repeat('a', 101)]);
+$novoCliente('com UF de três letras', 'ana', ['uf' => 'ESP']);
+$novoCliente('com telefone comprido', 'ana', ['telefones' => [$fone(str_repeat('1', 31))]]);
+$novoCliente('sem poder incluir', 'licencas', []);
+$novoCliente('sem ver clientes', 'edu', []);
+$mudarCliente('a cidade e o e-mail', 'ana', $c2, $completo, ['cidade' => 'Vitória', 'emails' => [$mail('compras@exemplo.com', false, true)]]);
+$c2de = ['cidade' => 'Vitória', 'emails' => [$mail('compras@exemplo.com', false, true)], 'documento' => '12345678000190'] + $completo;
+$mudarCliente('sem mudar nada', 'ana', $c2, $c2de, ['numero' => '10']);
+$mudarCliente('o nome fantasia', 'ana', $c2, $c2de, ['fantasia' => null]);
+$mudarCliente('para avulso', 'ana', $c2, ['fantasia' => null] + $c2de, ['contrato' => false, 'valor' => null, 'vence_dia' => null]);
+$mudarCliente('de volta a contrato', 'ana', $c2, ['fantasia' => null] + $c2de, ['contrato' => true, 'valor' => 25000, 'vence_dia' => 28]);
+$mudarCliente('para inativo', 'ana', $c1, [], ['ativo' => false]);
+$mudarCliente('a revenda', 'ana', $c1, ['ativo' => false], ['revenda' => $r2]);
+$mudarCliente('para pessoa física', 'ana', $c1, ['ativo' => false, 'revenda' => $r2], ['pessoa_fisica' => true, 'nome' => 'Maria de Teste']);
+$mudarCliente('para o documento de outro', 'ana', $c1, ['ativo' => false, 'revenda' => $r2, 'pessoa_fisica' => true, 'nome' => 'Maria de Teste'], ['documento' => '12345678909']);
+$mudarCliente('sem poder editar', 'licencas', $c2, $c2de, ['cidade' => 'Y']);
+$mudarCliente('o que não existe', 'ana', 99999, $c2de, ['cidade' => 'Y']);
+
+// Usar e deixar de usar um sistema: lá é a ficha inteira, aqui é um gesto.
+$usos = function (string $nome, string $q, int $id, array $como, array $ficam, int $s, bool $usa) use ($simples, $clientePhp, $avulso) {
+    $simples("cliente: $nome", $q, 'PUT', "/clientes/$id", $clientePhp(['sistemas' => $ficam] + $como + $avulso), "/api/clientes/$id/sistemas/$s", ['usa' => $usa]);
+};
+$maria = ['ativo' => false, 'revenda' => $r2, 'pessoa_fisica' => true, 'nome' => 'Maria de Teste'];
+$usos('passa a usar um sistema', 'ana', $c1, $maria, [$home], $home, true);
+$usos('passa a usar outro', 'ana', $c1, $maria, [$home, $control], $control, true);
+$usos('deixa de usar', 'ana', $c1, $maria, [$control], $home, false);
+$usos('deixa de usar o que já não usa', 'ana', $c1, $maria, [$control], $home, false);
+$usos('volta a usar', 'ana', $c1, $maria, [$control, $home], $home, true);
+$usos('troca sistema sem poder', 'licencas', $c1, $maria, [], $home, false);
+
+$licenca = function (string $nome, string $q, int $c, int $s, string $gesto, ?string $tipo = null, ?int $valor = null, ?string $obs = null) use ($simples) {
+    $simples("licença: $gesto $nome", $q, 'POST', "/clientes/$c/sistemas/$s/licenca/$gesto", $tipo ? ['tipo' => $tipo, 'valor' => $valor === null ? null : number_format($valor / 100, 2, '.', ''), 'obs' => $obs] : [],
+        "/api/clientes/$c/licencas/$s", ['gesto' => $gesto] + ($tipo ? ['anual' => $tipo === 'anual', 'valor' => $valor, 'obs' => $obs] : []));
+};
+$db->exec("UPDATE teste.clientes SET revenda_id=$revenda WHERE id=$c4");
+copiar(['clientes']);
+$licenca('de quem ainda espera', 'ana', $c4, $gym, 'renovar', 'mensal', 9900);
+$licenca('sem poder', 'tudo', $c4, $gym, 'liberar', 'mensal', 9900);
+$licenca('com valor negativo', 'ana', $c4, $gym, 'liberar', 'mensal', -1);
+$licenca('com observação comprida', 'ana', $c4, $gym, 'liberar', 'mensal', 1, str_repeat('a', 501));
+$licenca('por mês', 'licencas', $c4, $gym, 'liberar', 'mensal', 9990, 'Combinado por telefone');
+$licenca('de novo', 'ana', $c4, $gym, 'liberar', 'mensal', 9900);
+$licenca('por mês', 'ana', $c4, $gym, 'renovar', 'mensal');
+$licenca('por ano, que fica na fila', 'licencas', $c4, $gym, 'renovar', 'anual', 99900);
+$licenca('o acesso', 'licencas', $c4, $gym, 'bloquear');
+$licenca('o acesso', 'ana', $c4, $gym, 'desbloquear');
+$licenca('sem poder', 'tudo', $c4, $gym, 'bloquear');
+$licenca('de quem não tem licença', 'ana', $c2, $control, 'bloquear');
+$licenca('de sistema que a Matriz não gerencia', 'ana', $c2, $home, 'renovar', 'mensal');
+$licenca('de quem não usa o sistema', 'ana', $c3, $gym, 'renovar', 'mensal');
+$licenca('de cliente que não existe', 'ana', 99999, $gym, 'bloquear');
+$db->exec("INSERT INTO teste.cliente_sistema (cliente_id,sistema_id,ativo,status_saas,licenca_id_externo) VALUES ($c3,$jornada,1,'ativo','77')");
+copiar(['cliente_sistema']);
+$licenca('com a chave recusada', 'ana', $c3, $jornada, 'bloquear');
+$db->exec("UPDATE teste.sistemas SET token=NULL WHERE id=$jornada");
+copiar(['sistemas']);
+$licenca('de sistema sem chave', 'ana', $c3, $jornada, 'bloquear');
+
+$pedidos = ['php' => [], 'rust' => []];
+foreach (file('/var/log/regras/contrato.txt') as $l) {
+    [$de, $m, $onde, $chave, $corpo] = json_decode($l, true);
+    // O PHP manda o valor como o texto do formulário; o Rust, como número.
+    if (isset($corpo['valor'])) {
+        $corpo['valor'] = (float) $corpo['valor'];
+    }
+    ksort($corpo);
+    $pedidos[$de][] = [$m, rawurldecode($onde), $chave, $corpo];
+}
+confere('contrato: os '.count($pedidos['php']).' pedidos aos outros sistemas', $pedidos['php'], $pedidos['rust']);
+// O endereço errado não pode deixar nada gravado, nem a senha de ninguém pode ficar por aqui.
+$guardado = json_encode($db->query('SELECT alteracoes FROM rust.auditorias')->fetchAll(PDO::FETCH_COLUMN));
+confere('contrato: nenhuma senha na auditoria', false, str_contains($guardado, $dona['senha']) || str_contains($guardado, $quemEntra['senha']) || str_contains($guardado, '$2y$'));
+
+// O que cada um lê: licenças em todos os estados, cobranças em todos os estados, e quem não usa nada.
+$db->exec('DELETE FROM teste.cobrancas');
+$mes = date('Y-m');
+$passado = date('Y-m', strtotime('first day of last month'));
+$cobrar = fn (?int $r, ?int $c, string $tipo, string $valor, string $comp, string $status, string $vence) => por('cobrancas', ['revenda_id' => $r, 'cliente_id' => $c, 'tipo' => $tipo, 'valor' => $valor, 'competencia' => $comp, 'status' => $status, 'data_vencimento' => $vence, 'descricao' => 'x']);
+$ontem = date('Y-m-d', strtotime('-1 day'));
+$cobrar($r1, $c2, 'direta', '500.00', $mes, 'pendente', date('Y-m-d', strtotime('-12 days')));
+$cobrar($r1, $c2, 'direta', '450.00', $passado, 'pago', $ontem);
+$cobrar($r1, null, 'locacao_sistema', '1000.55', $mes, 'pago', $ontem);
+$cobrar($r1, null, 'avulsa', '77.00', $mes, 'pendente', $ontem);
+$cobrar($r1, null, 'direta', '88.00', $mes, 'cancelado', $ontem);
+$cobrar($revenda, $c4, 'direta', '120.00', $mes, 'pendente', date('Y-m-d'));
+$cobrar($revenda, null, 'direta', '240.00', $passado, 'pago', $ontem);
+$cobrar(null, $c3, 'direta', '60.00', $mes, 'pago', $ontem);
+$db->exec('DELETE FROM teste.cliente_sistema');
+$quando = fn (int $n) => date('Y-m-d', strtotime("$n days"));
+foreach ([[$c2, $gym, 'ativo', $quando(-1), 1, 100], [$c2, $control, 'ativo', $quando(0), 1, 50.5], [$c2, $home, null, null, 1, null], [$c2, $jornada, 'bloqueado', $quando(90), 1, 30],
+    [$c1, $gym, 'ativo', $quando(15), 1, 10], [$c1, $control, 'ativo', $quando(16), 1, 20], [$c3, $gym, 'pendente', null, 0, null], [$c3, $control, 'ativo', null, 0, 5], [$c4, $gym, 'ativo', null, 1, 70]] as [$c, $s, $st, $fim, $at, $v]) {
+    por('cliente_sistema', ['cliente_id' => $c, 'sistema_id' => $s, 'status_saas' => $st, 'licenca_fim_em' => $fim, 'ativo' => $at, 'licenca_valor' => $v, 'plano' => $st ? 'mensal' : null]);
+}
+copiar(['cobrancas', 'cliente_sistema']);
+$sistemaNome = $db->query('SELECT id, nome FROM teste.sistemas')->fetchAll(PDO::FETCH_KEY_PAIR);
+$real = fn (?int $c) => 'R$'.number_format(($c ?? 0) / 100, 2, ',', '.');
+$colunas = fn (DOMElement $tr) => array_map(fn ($td) => $junto($td->textContent), array_values(array_filter(iterator_to_array($tr->childNodes), fn ($n) => $n->nodeName === 'td')));
+foreach (['ana', 'licencas'] as $q) {
+    [$s, $corpo] = pedir('GET', RUST.'/api/carteira', [$login[$q]['cookie']]);
+    $r = json_decode($corpo, true);
+    $php = array_map(fn ($tr) => array_slice($colunas($tr), 0, 6), achar(pedir('GET', PHP_.'/revendas?ordem=nome', [$login[$q]['cookie']])[1], '//table//tbody/tr'));
+    $rust = [];
+    foreach ($r['revendas'] as $v) {
+        $antes = $v['mensal_antes'];
+        $delta = $antes > 0 ? ($v['mensal'] >= $antes ? '+' : '−').number_format(abs(($v['mensal'] - $antes) / $antes * 100), 1, ',', '.').'%vsmêsanterior' : '';
+        $nomes = array_map(fn ($s) => $sistemaNome[$s], $v['sistemas']);
+        $rust[$v['nome']] = [$junto($v['nome'].($v['cnpj'] ?? 'sem CNPJ')), $junto(($v['contato'] ?? '—').($v['email'] ?? $v['telefone'] ?? 'sem contato')), $v['clientes'].number_format($v['clientes'] / max($r['base'], 1) * 100).'%dabase',
+            $real($v['mensal']).$delta, $nomes, ($v['ativo'] ? 'Ativa' : 'Inativa').($v['em_atraso'] ? $v['em_atraso'].'ematraso' : '')];
+    }
+    ksort($rust);
+    // O PHP corta a lista de sistemas em três e não garante a ordem: basta cada nome estar lá.
+    foreach (array_values($rust) as $i => $l) {
+        $rust[$i] = $l;
+        $rust[$i][4] = $php[$i][4] ?? '';
+        foreach (array_slice($l[4], 0, count($l[4]) > 3 ? 0 : 3) as $n) {
+            str_contains($php[$i][4] ?? '', $n) || $rust[$i][4] .= " falta $n";
+        }
+    }
+    confere("carteira: as revendas que $q vê", $php, array_values(array_filter($rust, 'is_int', ARRAY_FILTER_USE_KEY)));
+
+    $php = array_map(fn ($tr) => array_slice($colunas($tr), 1, 6), achar(pedir('GET', PHP_.'/clientes', [$login[$q]['cookie']])[1], '//table//tbody/tr'));
+    $rotulos = ['suspensa' => 'suspensa', 'vencida' => 'vencida', 'vencendo' => 'vencendo', 'pendente' => 'pendente', 'ativa' => 'ativa'];
+    $rust = [];
+    foreach ($r['clientes'] as $c) {
+        $usa = array_values(array_filter($c['sistemas'], fn ($u) => $u['ativo'] || $u['licenca'] === 'pendente'));
+        $com = array_values(array_filter($usa, fn ($u) => $u['licenca'] !== 'sem_licenca'));
+        $sem = array_values(array_filter($usa, fn ($u) => $u['licenca'] === 'sem_licenca'));
+        $txt = $usa ? '' : 'nenhum';
+        foreach (array_slice($com, 0, 2) as $u) {
+            $txt .= $rotulos[$u['licenca']].$sistemaNome[$u['sistema']].$u['plano'].($u['fim'] ? 'até'.date('d/m/Y', strtotime($u['fim'])) : '');
+        }
+        $txt .= count($com) > 2 ? '+'.(count($com) - 2) : '';
+        $txt .= implode('', array_map(fn ($u) => $sistemaNome[$u['sistema']], array_slice($sem, 0, 2)));
+        $valores = array_filter(array_column($usa, 'valor'), fn ($v) => $v !== null);
+        $rust[] = [$junto(($c['revenda_nome'] ?? 'Sem revenda').($c['cidade'] ? "{$c['cidade']}/{$c['uf']}" : 'sem praça')), $txt, ($valores ? $real(array_sum($valores)) : '—').(count($valores) > 1 ? count($valores).'sistemas' : ''),
+            $real($c['valor']).($c['contrato'] ? "contratodia{$c['vence_dia']}" : 'avulso'), match ($c['pagamento']) { 'atrasado' => "Atrasado{$c['dias_de_atraso']}d", 'em_dia' => 'Emdia', default => 'Semcobrança' }, $c['ativo'] ? 'Ativo' : 'Inativo'];
+    }
+    confere("carteira: os clientes que $q vê", $php, $rust);
+}
+$tirar = fn (string $nome, string $q, string $qual, int $id) => $simples("$qual: remover $nome", $q, 'DELETE', "/{$qual}s/$id", [], "/api/{$qual}s/$id", []);
+$tirar('sem poder', 'licencas', 'cliente', $c1);
+$tirar('', 'ana', 'cliente', $c1);
+$tirar('já removido', 'ana', 'cliente', $c1);
+$tirar('sem poder', 'tudo', 'revenda', $r1);
+$tirar('com clientes', 'ana', 'revenda', $r1);
+$tirar('já removida', 'ana', 'revenda', $r1);
+$novoCliente('com o documento de um removido', 'ana', ['razao_social' => 'Outro', 'revenda' => $revenda, 'documento' => '98765432000198']);
+foreach ($login as $q => $l) {
+    foreach (['revendas', 'clientes'] as $t) {
+        $n = pedir('GET', PHP_."/$t", [$l['cookie']])[0];
+        confere("carteira: $q abre $t ($n)", $n === 200, pedir('GET', RUST."/api/$t/porta", [$l['cookie']])[0] < 300);
+    }
+}
+$lerSessao = null;
 
 // ---- o que a tela lê ------------------------------------------------------------------------
 $sem = pedir('POST', RUST."/api/tarefas/$b/bloquear", [$login['ana']['cookie'], 'Content-Type: application/json'], '{"motivo":"x"}');

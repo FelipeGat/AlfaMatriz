@@ -15,6 +15,30 @@ $a = match (true) { $c === 'acesso' => 'acesso-AlfaGym', $c === 'incidentes' => 
 $f = "/srv/app/tests/Fixtures/alfamonitor/$a.json"; header('Content-Type: application/json');
 is_file($f) ? readfile($f) : http_response_code(404);
 P
+# Os sistemas da Alfa de mentira, pelo contrato /api/matriz/v1. O nome do cliente e o plano escolhem a resposta,
+# e cada pedido fica anotado: o que o PHP mandou e o que o Rust mandou têm de ser iguais.
+cat > "$LOG/contrato.php" <<'P'
+<?php $c = substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen('/api/matriz/v1')); $d = json_decode(file_get_contents('php://input'), true) ?: [];
+header('Content-Type: application/json');
+$chave = $_SERVER['HTTP_X_MATRIZ_KEY'] ?? '';
+file_put_contents('/var/log/regras/contrato.txt', json_encode([str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'Guzzle') ? 'php' : 'rust', $_SERVER['REQUEST_METHOD'], $c, $chave, $d])."\n", FILE_APPEND | LOCK_EX);
+$fim = function (int $s, array $r) { http_response_code($s); exit(json_encode($r)); };
+$certo = fn (array $dados) => $fim(200, ['contrato' => '1.0', 'dados' => $dados]);
+if ($chave !== 'chave-de-teste') { $fim(401, ['erro' => ['mensagem' => 'Chave inválida.']]); }
+$nome = $d['nome'] ?? $d['nome_revenda'] ?? '';
+if (str_contains($nome, 'Recusado')) { $fim(409, ['erro' => ['mensagem' => 'Este CNPJ já tem cadastro.']]); }
+if (str_contains($nome, 'Quebrado')) { http_response_code(500); exit('<h1>erro</h1>'); }
+if (str_contains($nome, 'Torto')) { $fim(200, ['contrato' => '9.9', 'dados' => ['id_externo' => 'x']]); }
+if ($c === '/clientes') { $certo(['id_externo' => 'cli-'.md5($nome), 'status' => 'pendente']); }
+if ($c === '/revendas') { $certo(['id_externo' => crc32($nome), 'nome' => $nome]); }
+$anual = ($d['tipo'] ?? '') === 'anual';
+if ($c === '/licencas') { $certo(['id_externo' => 'lic 1/'.substr($d['cliente_id_externo'], 0, 8), 'status' => 'ativo', 'plano' => $d['tipo'], 'inicio_em' => '2026-01-10', 'fim_em' => $anual ? '2099-01-09' : '2099-02-09']); }
+// Renovar por ano espera a vez da que está em vigor; por mês vale já.
+if (str_ends_with($c, '/renovar')) { $certo(['id_externo' => 'nova', 'status' => 'ativo', 'plano' => $d['tipo'], 'inicio_em' => $anual ? '2099-03-01' : '2026-02-01', 'fim_em' => $anual ? '2100-02-28' : '2099-04-30']); }
+if (str_ends_with($c, '/desbloquear')) { $certo(['status' => 'ativo']); }
+if (str_ends_with($c, '/bloquear')) { $certo(['status' => 'bloqueado']); }
+$fim(404, []);
+P
 composer install -q --no-interaction --no-progress > "$LOG/composer" 2>&1 || falhou composer
 mkdir -p /srv/app /srv/anexos-rust
 tar -c --exclude=./node_modules --exclude=./.git --exclude=./rust . | tar -x -C /srv/app
@@ -45,8 +69,9 @@ php "$LOG/copia.php" > "$LOG/rust" 2>&1 || falhou rust
 echo "bancos prontos em ${SECONDS}s"
 ( cd public && PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php ) > "$LOG/servidor-php" 2>&1 &
 ( PHP_CLI_SERVER_WORKERS=2 php -S 127.0.0.1:8003 "$LOG/monitor.php" ) > "$LOG/servidor-monitor" 2>&1 &
+( PHP_CLI_SERVER_WORKERS=2 php -S 127.0.0.1:8004 "$LOG/contrato.php" ) > "$LOG/servidor-contrato" 2>&1 &
 APP_KEY=$(sed -n 's/^APP_KEY=//p' .env)
 ( cd /srv; env APP_KEY="$APP_KEY" APP_NAME=AlfaMatriz APP_URL=http://127.0.0.1:8001 SESSION_LIFETIME=40 DB_DATABASE=rust \
   FILESYSTEM_PUBLIC_ROOT=/srv/anexos-rust ALFAMONITOR_URL=https://monitor.exemplo ALFAMONITOR_API_URL=http://127.0.0.1:8003 ALFAMONITOR_API_TOKEN=segredo QUADRO_PORTA=8140 "$AQUI/target/debug/tarefas" ) > "$LOG/servidor-rust" 2>&1 &
 sleep 2
-php "$AQUI/comparativo/regras.php" || { echo "--- rust"; tail -20 "$LOG/servidor-rust"; exit 1; }
+APP_KEY="$APP_KEY" php "$AQUI/comparativo/regras.php" || { echo "--- rust"; tail -20 "$LOG/servidor-rust"; exit 1; }

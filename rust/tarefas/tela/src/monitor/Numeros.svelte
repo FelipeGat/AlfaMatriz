@@ -2,7 +2,9 @@
     import type { Pedido } from './estado.svelte';
     import type { Tom } from './formato';
 
-    export interface Numero { rotulo: string; valor: string | number; detalhe?: string | null; tom?: Tom; para?: Pedido; }
+    export interface Numero { rotulo: string; valor: string | number; detalhe?: string | null; tom?: Tom; para?: Pedido;
+        /** Em vez de levar a outra tela, liga um filtro desta. */
+        filtro?: { ligado: boolean; alternar: () => void } }
 </script>
 
 <script lang="ts">
@@ -22,6 +24,7 @@
     {#each lista as n (n.rotulo)}
         <li class="bg-canvas"><div class="h-full bg-subtle">
             {#if n.para}<Ir para={n.para} classe="block h-full px-4 py-3.5 transition hover:bg-chip">{@render miolo(n)}</Ir>
+            {:else if n.filtro}<button type="button" aria-pressed={n.filtro.ligado} onclick={n.filtro.alternar} class="block h-full w-full px-4 py-3.5 text-left transition hover:bg-chip {n.filtro.ligado ? 'bg-nav-active' : ''}">{@render miolo(n)}</button>
             {:else}<div class="px-4 py-3.5">{@render miolo(n)}</div>{/if}
         </div></li>
     {/each}

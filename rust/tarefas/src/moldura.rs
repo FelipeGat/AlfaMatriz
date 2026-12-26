@@ -21,7 +21,7 @@ pub struct Item {
     pub rotulo: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caminho: Option<&'static str>,
-    /// Qual das telas daqui: "tarefas", "agenda", "manutencao", "monitor" ou "funil".
+    /// Qual das telas daqui: "tarefas", "agenda", "manutencao", "monitor", "funil" ou "revendas".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tela: Option<&'static str>,
     pub icone: &'static str,
@@ -74,7 +74,7 @@ const GRUPOS: [(&str, &[Item]); 6] = [
         "Comercial",
         &[
             FUNIL,
-            item("Revendas e clientes", "/revendas", "revendas", "building"),
+            daqui("Revendas e clientes", "revendas", "building"),
             item("Produtos", "/produtos", "sistemas", "cube-outline"),
             item("Faturamento", "/faturamento", "faturamento", "repeat"),
             item("Projetos", "/vixcard/projetos", "tarefas", "tag"),

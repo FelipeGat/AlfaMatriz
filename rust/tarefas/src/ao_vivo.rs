@@ -26,6 +26,8 @@ pub struct Publicador {
     manutencao: watch::Sender<Option<String>>,
     /// A marca do Funil de Vendas.
     funil: watch::Sender<Option<String>>,
+    /// A marca de Revendas e clientes.
+    carteira: watch::Sender<Option<String>>,
     /// Muda a cada vez que o servidor sobe, para uma versão antiga nunca parecer atual.
     partida: i64,
     contador: AtomicU64,
@@ -42,6 +44,7 @@ impl Publicador {
             monitor: watch::channel(None).0,
             manutencao: watch::channel(None).0,
             funil: watch::channel(None).0,
+            carteira: watch::channel(None).0,
             partida: Utc::now().timestamp_millis(),
             contador: AtomicU64::new(0),
             fila: tokio::sync::Mutex::new(()),
@@ -159,6 +162,25 @@ impl Publicador {
         self.funil.subscribe()
     }
 
+    /// Sem ninguém olhando, nem pergunta ao banco.
+    pub async fn atualizar_carteira(&self, banco: &Banco) -> sqlx::Result<()> {
+        if self.carteira.receiver_count() == 0 {
+            return Ok(());
+        }
+        let nova = Some(banco.marca_da_carteira().await?);
+        // Como no Monitor, a primeira leitura também avisa.
+        self.carteira.send_if_modified(|atual| {
+            let mudou = *atual != nova;
+            atual.clone_from(&nova);
+            mudou
+        });
+        Ok(())
+    }
+
+    pub fn assinar_carteira(&self) -> watch::Receiver<Option<String>> {
+        self.carteira.subscribe()
+    }
+
     pub fn atual(&self) -> Arc<Quadro> {
         self.tx.borrow().clone()
     }
@@ -197,6 +219,9 @@ pub async fn vigiar(banco: Banco, publicador: Arc<Publicador>) {
         }
         if let Err(e) = publicador.atualizar_funil(&banco).await {
             eprintln!("quadro: não leu o funil ({e})");
+        }
+        if let Err(e) = publicador.atualizar_carteira(&banco).await {
+            eprintln!("quadro: não leu as revendas e os clientes ({e})");
         }
 
         let marca = match banco.assinatura().await {

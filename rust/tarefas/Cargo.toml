@@ -8,6 +8,8 @@ publish = false
 aes = "0.8"
 axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
+# A senha de quem administra a revenda, no formato em que o Laravel a confere.
+bcrypt = "0.17"
 cbc = { version = "0.1", features = ["alloc"] }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
@@ -17,8 +19,8 @@ futures-util = "0.3"
 hmac = "0.12"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 mime_guess = "2"
-# Sem TLS: só fala com o AlfaMonitor, na rede interna do servidor.
-reqwest = { version = "0.12", default-features = false }
+# Os outros sistemas da Alfa atendem em https.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 rust-embed = "8"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order"] }

@@ -31,6 +31,8 @@ use crate::agenda::{Faixa, Marcacao};
 use crate::anexos::{self, Dono, Recebido};
 use crate::ao_vivo::Publicador;
 use crate::banco::{Achado, Banco, FiltroDoHistorico, Recorte, marca_enviada};
+use crate::clientes::{self, Carteira};
+use crate::clientes_demo;
 use crate::demo::Demo;
 use crate::dominio::*;
 use crate::funil::{self, Funil, Historia};
@@ -38,6 +40,7 @@ use crate::funil_demo;
 use crate::registro::{self, PESSOA};
 use crate::manutencao::{self, Atualizacoes, Erros, Programada};
 use crate::manutencao_demo;
+use crate::matriz::Contrato;
 use crate::moldura::{self, Menu};
 use crate::monitor::{self, Api, Janela, Rota};
 use crate::monitor_demo;
@@ -52,7 +55,7 @@ struct Tela;
 #[derive(Clone)]
 pub enum Fonte {
     Demo(Arc<Demo>),
-    Banco { banco: Banco, chaveiro: Arc<Chaveiro>, casa: Arc<Casa>, monitor: Arc<Api> },
+    Banco { banco: Banco, chaveiro: Arc<Chaveiro>, casa: Arc<Casa>, monitor: Arc<Api>, contrato: Arc<Contrato> },
 }
 
 #[derive(Clone)]
@@ -196,13 +199,16 @@ struct Escrita {
     casa: Arc<Casa>,
     quem: Quem,
     publicador: Arc<Publicador>,
+    /// Para falar com os outros sistemas da Alfa, e abrir a chave de cada um.
+    contrato: Arc<Contrato>,
+    chaveiro: Arc<Chaveiro>,
 }
 
 impl FromRequestParts<Estado> for Escrita {
     type Rejection = Falha;
 
     async fn from_request_parts(partes: &mut Parts, e: &Estado) -> Result<Self, Falha> {
-        let Fonte::Banco { banco, casa, .. } = &e.fonte else { return Err(Falha::Demo) };
+        let Fonte::Banco { banco, casa, contrato, chaveiro, .. } = &e.fonte else { return Err(Falha::Demo) };
         let ligado = Ligado::from_request_parts(partes, e).await?;
         let token = partes.headers.get("x-csrf-token").and_then(|v| v.to_str().ok()).unwrap_or_default();
         if !iguais(token, &ligado.sessao.token) {
@@ -213,6 +219,8 @@ impl FromRequestParts<Estado> for Escrita {
             casa: casa.clone(),
             quem: ligado.sessao.quem,
             publicador: e.publicador.clone(),
+            contrato: contrato.clone(),
+            chaveiro: chaveiro.clone(),
         })
     }
 }
@@ -326,6 +334,16 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/funil/{id}/comentarios", post(comentar_lead))
         .route("/api/funil/{id}/anexos", post(anexar_ao_lead).layer(DefaultBodyLimit::max(40 << 20)))
         .route("/api/funil/anexos/{id}", get(ver_anexo_do_lead).delete(excluir_anexo_do_lead))
+        .route("/api/carteira", get(carteira))
+        .route("/api/revendas/porta", get(porta_das_revendas))
+        .route("/api/revendas", post(criar_revenda))
+        .route("/api/revendas/{id}", put(mudar_revenda).delete(excluir_revenda))
+        .route("/api/revendas/{id}/provisionar", post(provisionar_revenda))
+        .route("/api/clientes/porta", get(porta_dos_clientes))
+        .route("/api/clientes", post(criar_cliente))
+        .route("/api/clientes/{id}", get(ficha_do_cliente).put(mudar_cliente).delete(excluir_cliente))
+        .route("/api/clientes/{id}/sistemas/{sistema}", put(trocar_sistema))
+        .route("/api/clientes/{id}/licencas/{sistema}", post(operar_licenca))
         .route("/marcas/{slug}", get(marca));
     if matches!(estado.fonte, Fonte::Demo(_)) {
         rotas = rotas.route("/demo/simular", post(simular));
@@ -336,10 +354,11 @@ pub fn rotas(estado: Estado) -> Router {
             HeaderValue::from_static(valor),
         )
     };
-    // Só carrega e só envia para cá. A exceção é o "Sair", que é um formulário do AlfaMatriz.
+    // Só carrega e só envia para cá. As exceções: o "Sair", que é um formulário do AlfaMatriz, e as duas
+    // consultas públicas que preenchem o cadastro do cliente pelo CEP e pelo CNPJ.
     let casa = if let Fonte::Banco { casa, .. } = &estado.fonte { casa.url.as_str() } else { "" };
     let politica = format!(
-        "default-src 'self'; connect-src 'self'; form-action 'self' {casa}; base-uri 'self'; object-src 'none'; \
+        "default-src 'self'; connect-src 'self' https://viacep.com.br https://brasilapi.com.br; form-action 'self' {casa}; base-uri 'self'; object-src 'none'; \
          frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
          img-src 'self' data: blob:"
     );
@@ -488,6 +507,7 @@ async fn transmitir(
     let mut alertas = e.publicador.assinar_monitor();
     let mut manutencoes = e.publicador.assinar_manutencao();
     let mut funis = e.publicador.assinar_funil();
+    let mut carteiras = e.publicador.assinar_carteira();
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -538,6 +558,12 @@ async fn transmitir(
             _ = funis.changed() => {
                 let marca = funis.borrow_and_update().clone().unwrap_or_default();
                 if sessao.quem.funil.ler && tx.send(Ok(Event::default().event("funil").data(marca))).await.is_err() {
+                    return;
+                }
+            }
+            _ = carteiras.changed() => {
+                let marca = carteiras.borrow_and_update().clone().unwrap_or_default();
+                if sessao.quem.ve_a_carteira() && tx.send(Ok(Event::default().event("carteira").data(marca))).await.is_err() {
                     return;
                 }
             }
@@ -1335,6 +1361,128 @@ async fn excluir_anexo_do_lead(w: Escrita, Path(id): Path<Id>) -> Resposta {
     valer_no_funil(&w, a).await?;
     anexos::apagar(&w.casa.pasta, &caminhos).await;
     Ok(feito())
+}
+
+// ---- Revendas e clientes --------------------------------------------------------------------
+
+fn ve_a_carteira(l: &Ligado) -> Result<(), Falha> {
+    if l.quem().ve_a_carteira() { Ok(()) } else { Err(sem_permissao()) }
+}
+
+async fn porta_das_revendas(l: Ligado) -> Resposta<StatusCode> {
+    if l.quem().revendas.ler { Ok(StatusCode::NO_CONTENT) } else { Err(sem_permissao()) }
+}
+
+async fn porta_dos_clientes(l: Ligado) -> Resposta<StatusCode> {
+    if l.quem().clientes.ler { Ok(StatusCode::NO_CONTENT) } else { Err(sem_permissao()) }
+}
+
+async fn carteira(State(e): State<Estado>, l: Ligado) -> Resposta<Json<Carteira>> {
+    ve_a_carteira(&l)?;
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => clientes_demo::carteira(registro::agora().date(), demo.1),
+        Fonte::Banco { banco, .. } => banco.carteira(l.quem()).await?,
+    }))
+}
+
+async fn ficha_do_cliente(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta<Json<clientes::Ficha>> {
+    if !l.quem().clientes.ler {
+        return Err(sem_permissao());
+    }
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => clientes_demo::ficha(id, registro::agora().date(), demo.1)
+            .ok_or(Erro::NaoAchou("Este cliente não existe mais."))?,
+        Fonte::Banco { banco, .. } => banco.ficha_do_cliente(id).await?,
+    }))
+}
+
+/// Grava, e só responde depois de avisar quem mais está com a tela aberta.
+async fn valer_na_carteira(w: &Escrita, a: Acao) -> Result<(), Falha> {
+    a.valer().await?;
+    if let Err(e) = w.publicador.atualizar_carteira(&w.banco).await {
+        eprintln!("quadro: não leu as revendas e os clientes ({e})");
+    }
+    Ok(())
+}
+
+async fn criar_revenda(w: Escrita, Json(d): Json<clientes::DadosDaRevenda>) -> Resposta {
+    w.exige(|q| q.revendas.incluir)?;
+    let mut a = w.acao().await?;
+    let id = a.criar_revenda(d).await?;
+    valer_na_carteira(&w, a).await?;
+    Ok(Json(json!({ "aviso": "Revenda cadastrada com sucesso.", "id": id })))
+}
+
+async fn mudar_revenda(w: Escrita, Path(id): Path<Id>, Json(d): Json<clientes::DadosDaRevenda>) -> Resposta {
+    w.exige(|q| q.revendas.editar)?;
+    let mut a = w.acao().await?;
+    a.mudar_revenda(id, d).await?;
+    valer_na_carteira(&w, a).await?;
+    Ok(feito())
+}
+
+async fn excluir_revenda(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.revendas.excluir)?;
+    let mut a = w.acao().await?;
+    a.excluir_revenda(id).await?;
+    valer_na_carteira(&w, a).await?;
+    Ok(aviso("Revenda removida."))
+}
+
+async fn provisionar_revenda(w: Escrita, Path(id): Path<Id>, Json(d): Json<clientes::Administrador>) -> Resposta {
+    w.exige(|q| q.revendas.incluir)?;
+    let mut a = w.acao().await?;
+    let frase = a.provisionar_revenda(id, d, &w.contrato, &w.chaveiro).await?;
+    valer_na_carteira(&w, a).await?;
+    Ok(aviso(frase))
+}
+
+async fn criar_cliente(w: Escrita, Json(d): Json<clientes::Dados>) -> Resposta {
+    w.exige(|q| q.clientes.incluir)?;
+    let mut a = w.acao().await?;
+    let id = a.criar_cliente(d, &w.contrato, &w.chaveiro).await?;
+    valer_na_carteira(&w, a).await?;
+    // O pedido de licença avisa quem libera.
+    w.tocar_sinos().await;
+    Ok(Json(json!({ "aviso": "Cliente cadastrado com sucesso.", "id": id })))
+}
+
+async fn mudar_cliente(w: Escrita, Path(id): Path<Id>, Json(d): Json<clientes::Dados>) -> Resposta {
+    w.exige(|q| q.clientes.editar)?;
+    let mut a = w.acao().await?;
+    a.mudar_cliente(id, d).await?;
+    valer_na_carteira(&w, a).await?;
+    Ok(feito())
+}
+
+async fn excluir_cliente(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.clientes.excluir)?;
+    let mut a = w.acao().await?;
+    a.excluir_cliente(id).await?;
+    valer_na_carteira(&w, a).await?;
+    Ok(aviso("Cliente removido."))
+}
+
+#[derive(Deserialize)]
+struct SeUsa {
+    usa: bool,
+}
+
+async fn trocar_sistema(w: Escrita, Path((id, sistema)): Path<(Id, Id)>, Json(d): Json<SeUsa>) -> Resposta {
+    w.exige(|q| q.clientes.editar)?;
+    let mut a = w.acao().await?;
+    a.trocar_sistema(id, sistema, d.usa).await?;
+    valer_na_carteira(&w, a).await?;
+    Ok(feito())
+}
+
+async fn operar_licenca(w: Escrita, Path((id, sistema)): Path<(Id, Id)>, Json(o): Json<clientes::Operacao>) -> Resposta {
+    w.exige(|q| o.gesto.pode(q))?;
+    let mut a = w.acao().await?;
+    let frase = a.operar_licenca(id, sistema, o, &w.contrato, &w.chaveiro).await?;
+    valer_na_carteira(&w, a).await?;
+    w.tocar_sinos().await;
+    Ok(aviso(frase))
 }
 
 // ---- o Monitor ------------------------------------------------------------------------------

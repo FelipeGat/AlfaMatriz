@@ -47,16 +47,18 @@ const etapa = async (id) => (await linha(id)).status;
 const chave = randomBytes(32);
 const COOKIE = 'alfamatriz-session';
 const hmac = (algoritmo, texto) => createHmac(algoritmo, chave).update(texto).digest('hex');
+const fechar = (texto) => {
+    const iv = randomBytes(16);
+    const cifra = createCipheriv('aes-256-cbc', chave, iv);
+    const value = Buffer.concat([cifra.update(texto), cifra.final()]).toString('base64');
+    const ivb = iv.toString('base64');
+    return Buffer.from(JSON.stringify({ iv: ivb, value, mac: hmac('sha256', ivb + value), tag: '' })).toString('base64');
+};
 async function login(pessoa) {
     const id = randomBytes(20).toString('hex');
     const token = randomBytes(20).toString('hex');
     await sql('INSERT INTO sessions SET ?', [{ id, user_id: pessoa, payload: Buffer.from(`a:1:{s:6:"_token";s:40:"${token}";}`).toString('base64'), last_activity: Math.floor(Date.now() / 1000) }]);
-    const iv = randomBytes(16);
-    const cifra = createCipheriv('aes-256-cbc', chave, iv);
-    const value = Buffer.concat([cifra.update(`${hmac('sha1', `${COOKIE}v2`)}|${id}`), cifra.final()]).toString('base64');
-    const ivb = iv.toString('base64');
-    const envelope = JSON.stringify({ iv: ivb, value, mac: hmac('sha256', ivb + value), tag: '' });
-    return { id, cookie: encodeURIComponent(Buffer.from(envelope).toString('base64')) };
+    return { id, cookie: encodeURIComponent(fechar(`${hmac('sha1', `${COOKIE}v2`)}|${id}`)) };
 }
 
 // O AlfaMatriz de mentira: só para ver para onde a tela manda quem precisa entrar ou sair.
@@ -79,6 +81,18 @@ const alfamonitor = createServer((p, r) => {
     const nome = { acesso: 'acesso-AlfaGym', incidentes: `incidentes-${u.searchParams.get('estado')}`, relatorio: 'relatorio-7d' }[c] ?? c.replace('clientes/', 'cliente-').replace('servidores/', 'servidor-').replaceAll(':', '-');
     try { r.end(readFileSync(new URL(`../../alfamonitor/${nome}.json`, import.meta.url))); } catch { r.writeHead(404).end('{}'); }
 }).listen(8230 + parte);
+// Um sistema da Alfa de mentira, pelo contrato. Anota o que chegou.
+const pedidosAoSistema = [];
+const sistema = createServer(async (p, r) => {
+    let t = '';
+    for await (const b of p) t += b;
+    const corpo = JSON.parse(t || '{}');
+    pedidosAoSistema.push([p.url.replace('/api/matriz/v1', ''), corpo]);
+    const dados = p.url.endsWith('/clientes') ? { id_externo: 'c-1', status: 'pendente' } : p.url.endsWith('/revendas') ? { id_externo: 'r-1' }
+        : p.url.endsWith('/bloquear') ? { status: 'bloqueado' } : { id_externo: 'l-1', status: 'ativo', plano: corpo.tipo, inicio_em: '2026-01-01', fim_em: corpo.tipo === 'anual' ? '2099-12-31' : '2099-01-31' };
+    if (p.headers['x-matriz-key'] !== 'chave' || corpo.nome === 'Academia Recusada') return r.writeHead(409).end('{"erro":{"mensagem":"Este CNPJ já tem cadastro."}}');
+    r.end(JSON.stringify({ contrato: '1.0', dados }));
+}).listen(8250 + parte);
 const DENTRO = `http://localhost:${8190 + parte}/quadro/`;
 const URL_ = `http://127.0.0.1:${8150 + parte}/`;
 const servidor = spawn(programa, {
@@ -1433,6 +1447,152 @@ const testes = {
         igual((await p.request.get(`${DENTRO}api/funil/901`)).status(), 403, 'o lead do outro');
         await sql('DELETE FROM leads; DELETE FROM perfil_user WHERE user_id=3; INSERT INTO perfil_user (user_id,perfil_id) VALUES (3,2); DELETE FROM perfil_permissao WHERE perfil_id=9; DELETE FROM perfis WHERE id=9');
     },
+    async 'revendas e clientes: cadastrar, dar acesso, licença, ficha e remover'() {
+        await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'clientes','x'),(21,'licencas','x');
+            INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,20,1,1,1,1),(1,21,1,1,1,1);
+            UPDATE perfil_permissao SET incluir=1,editar=1,excluir=1 WHERE perfil_id=1 AND permissao_id=7;
+            DELETE FROM clientes; DELETE FROM revendas; INSERT INTO perfis (id,nome,slug) VALUES (30,'Revenda','revenda')`);
+        await sql(`UPDATE sistemas SET base_url='http://127.0.0.1:${8250 + parte}', token=?, unidade_cobranca='academia ativa', capacidades='["provisiona_revenda","provisiona_cliente","exige_admin_no_cliente","gerencia_licenca"]' WHERE id=7`, [fechar('chave')]);
+        const p = await como(1);
+        await p.getByRole('link', { name: 'Revendas e clientes' }).first().click();
+        await p.getByText('Nenhuma revenda cadastrada').waitFor();
+        igual(new URL(p.url()).pathname, '/revendas', 'endereço');
+        const d = p.getByRole('dialog');
+
+        await p.getByRole('button', { name: 'Nova revenda' }).first().click();
+        await d.getByLabel('Nome da revenda').fill('Revenda Sul');
+        await d.getByLabel('Quem atende').fill('Lia');
+        await d.getByLabel('Telefone').fill('00912345678');
+        await d.getByRole('button', { name: 'Cadastrar' }).click();
+        await p.getByRole('dialog', { name: 'Revenda Revenda Sul' }).waitFor();
+        const r = (await sql('SELECT * FROM revendas'))[0];
+        igual([r.nome, r.contato_nome, r.contato_telefone, r.ativo], ['Revenda Sul', 'Lia', '(00) 91234-5678', 1], 'revenda');
+        await d.getByRole('button', { name: 'Dar acesso' }).click();
+        await d.getByLabel('Nome de quem administra').fill('Lia Sul');
+        await d.getByLabel('E-mail para entrar').fill('bia@x.exemplo');
+        await d.getByLabel(/^Senha/).fill('senha-de-teste');
+        await d.getByRole('button', { name: 'Criar o acesso' }).click();
+        await d.getByText('Já tem conta no AlfaGym e entra neste painel.').waitFor();
+        const conta = (await sql("SELECT * FROM users WHERE email='bia@x.exemplo'"))[0];
+        igual([conta.revenda_id, conta.primeiro_acesso, conta.password.slice(0, 7)], [r.id, 0, '$2y$12$'], 'conta da revenda');
+        certo(!JSON.stringify(await sql('SELECT alteracoes FROM auditorias')).includes('senha-de-teste'), 'a senha não vai à auditoria');
+        await p.keyboard.press('Escape');
+
+        // O cliente nasce aqui e no AlfaGym, à espera da licença. Recusado lá, não nasce em lugar nenhum.
+        await p.getByRole('button', { name: /^Clientes/ }).click();
+        await p.getByRole('button', { name: 'Novo cliente' }).first().click();
+        igual(await d.getByLabel('Revenda').inputValue(), String(r.id), 'a única revenda já vem escolhida');
+        await d.getByLabel('Razão social').fill('Academia Recusada');
+        await d.getByRole('button', { name: 'AlfaGym' }).click();
+        await d.getByLabel('Nome de quem administra').fill('Rui');
+        await d.getByLabel('E-mail para entrar').fill('rui@x.exemplo');
+        await d.getByLabel(/^Senha/).fill('outra-senha-1');
+        await d.getByRole('button', { name: 'Contrato mensal' }).click();
+        await d.getByLabel('Valor mensal, em reais').fill('199,9');
+        await d.getByLabel(/^Dia do vencimento/).fill('10');
+        await d.getByRole('button', { name: 'Cadastrar' }).click();
+        await p.getByText('AlfaGym recusou: Este CNPJ já tem cadastro.').waitFor();
+        igual([await um('SELECT COUNT(*) FROM clientes'), await um('SELECT COUNT(*) FROM cliente_sistema')], [0, 0], 'recusado não fica');
+        await p.foto('47-cliente-recusado');
+        await d.getByLabel('Razão social').fill('Academia Nova Ltda');
+        await d.getByRole('button', { name: 'Cadastrar' }).click();
+        await p.getByRole('dialog', { name: 'Cliente Academia Nova Ltda' }).waitFor();
+        const cliente = async () => (await sql('SELECT * FROM clientes ORDER BY id DESC LIMIT 1'))[0];
+        const { id } = await cliente();
+        igual([(await cliente()).valor_mensal, (await cliente()).dia_vencimento, (await cliente()).tipo_cliente], ['199.90', 10, 'CONTRATO'], 'contrato');
+
+        const l = d.locator('[data-licenca="7"]');
+        const licenca = async () => (await sql('SELECT * FROM cliente_sistema WHERE cliente_id=? AND sistema_id=7', [id]))[0];
+        await l.getByText('Aguarda liberação').waitFor();
+        await l.getByRole('button', { name: 'Liberar licença' }).click();
+        await l.getByLabel('Valor, em reais').fill('150');
+        await l.getByRole('button', { name: 'Liberar a licença' }).click();
+        await l.getByText('Ativa', { exact: true }).waitFor();
+        igual([(await licenca()).licenca_fim_em, (await licenca()).licenca_id_externo], ['2099-01-31', 'l-1'], 'liberada');
+        igual(pedidosAoSistema.at(-1), ['/licencas', { tipo: 'mensal', valor: 150, obs: null, cliente_id_externo: 'c-1' }], 'pedido ao AlfaGym');
+        await l.getByRole('button', { name: 'Suspender' }).click();
+        igual((await licenca()).status_saas, 'ativo', 'o primeiro clique só pergunta');
+        await l.getByRole('button', { name: 'Suspender o acesso' }).click();
+        await l.getByText('Suspensa', { exact: true }).waitFor();
+        await p.foto('48-cliente-suspenso');
+        igual((await sql("SELECT titulo FROM notificacoes WHERE destinatario_id=? ORDER BY id", [conta.id])).map((n) => n.titulo), ['Licença de Academia Nova Ltda liberada', 'Acesso de Academia Nova Ltda bloqueado'], 'avisos à revenda');
+        // Quem renovou com a tela velha não passa por cima do que outra pessoa fez.
+        await p.route('**/ao-vivo*', (q) => q.abort());
+        const quantos = pedidosAoSistema.length;
+        const recusa = await p.evaluate(async (c) => { const q = await (await fetch('api/quadro')).json(); const v = await fetch(`api/clientes/${c}/licencas/7`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': q.token }, body: JSON.stringify({ gesto: 'renovar', fim: '2030-01-01' }) }); return (await v.json()).erro; }, id);
+        igual([recusa, pedidosAoSistema.length], ['Alguém já mexeu nesta licença. Confira como ela ficou antes de continuar.', quantos], 'renovação velha');
+
+        // A ficha grava campo a campo.
+        const campo = async (nome, valor) => { await d.getByLabel(nome, { exact: true }).fill(valor); await d.getByLabel(nome, { exact: true }).press('Enter'); };
+        await campo('CNPJ', '12345678000199');
+        await chega('CNPJ', async () => (await cliente()).cpf_cnpj, '12345678000199');
+        await campo('Nome fantasia', 'Academia Nova');
+        await chega('nome', async () => (await cliente()).nome, 'Academia Nova');
+        await d.getByLabel('Vencimento', { exact: true }).selectOption('15');
+        await chega('vencimento', async () => (await cliente()).dia_vencimento, 15);
+        await campo('Valor mensal', 'abc');
+        await p.getByText('Escreva o valor assim: 199 ou 199,90.').waitFor();
+        igual((await cliente()).valor_mensal, '199.90', 'valor torto não grava');
+        await d.getByLabel('Novo e-mail').fill('contas@nova.exemplo');
+        await d.getByLabel('Novo e-mail').press('Enter');
+        await d.getByLabel('E-mail 1').waitFor();
+        await d.getByRole('button', { name: 'Financeiro' }).click();
+        await chega('e-mail financeiro', async () => (await sql('SELECT email,principal,financeiro FROM cliente_emails')).map((e) => [e.email, e.principal, e.financeiro]), [['contas@nova.exemplo', 1, 1]]);
+        await d.getByLabel('Como paga', { exact: true }).selectOption('avulso');
+        await chega('avulso', async () => [(await cliente()).tipo_cliente, (await cliente()).valor_mensal], ['AVULSO', null]);
+        await d.getByLabel('Como paga', { exact: true }).selectOption('contrato');
+        await d.getByLabel('Valor mensal, em reais').fill('300');
+        await d.getByLabel(/^Dia do vencimento/).fill('5');
+        await d.getByRole('button', { name: 'Passar para contrato' }).click();
+        await chega('contrato', async () => [(await cliente()).tipo_cliente, (await cliente()).valor_mensal, (await cliente()).dia_vencimento], ['CONTRATO', '300.00', 5]);
+        await d.getByRole('button', { name: 'Mais ações' }).click();
+        await d.getByRole('button', { name: 'Marcar como inativo' }).click();
+        await chega('inativo', async () => (await cliente()).ativo, 0);
+        await p.foto('49-cliente-ficha');
+        const maisAcoes = d.getByRole('button', { name: 'Mais ações' });
+        if (await maisAcoes.getAttribute('aria-expanded') !== 'true') await maisAcoes.click();
+        await d.getByRole('button', { name: 'Remover cliente' }).click();
+        igual((await cliente()).deleted_at, null, 'o primeiro clique só pergunta');
+        await d.getByRole('button', { name: 'Confirmar', exact: true }).click();
+        await d.waitFor({ state: 'detached' });
+        certo((await cliente()).deleted_at, 'fica guardado no banco');
+        await p.unroute('**/ao-vivo*');
+        // Gravação por fora aparece sozinha.
+        await p.reload();
+        await p.getByText('Nenhum cliente cadastrado').waitFor();
+        await sql(`INSERT INTO clientes (nome,revenda_id,created_at,updated_at) VALUES ('Veio do PHP',?,${AGORA},${AGORA})`, [r.id]);
+        await p.getByRole('button', { name: 'Veio do PHP' }).waitFor();
+        await sql("DELETE FROM clientes; DELETE FROM users WHERE email='bia@x.exemplo'; DELETE FROM notificacoes; DELETE FROM origens_externas; DELETE FROM revendas; DELETE FROM perfil_permissao WHERE permissao_id IN (20,21); DELETE FROM permissoes WHERE id IN (20,21); DELETE FROM perfis WHERE id=30");
+    },
+    async 'revendas e clientes: quem só lê, quem só cuida de licença e quem não vê'() {
+        await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'clientes','x'),(21,'licencas','x'); DELETE FROM clientes; DELETE FROM revendas;
+            INSERT INTO revendas (id,nome,ativo) VALUES (5,'Revenda Sul',1); INSERT INTO clientes (id,nome,razao_social,revenda_id) VALUES (50,'Academia Um','Academia Um',5);
+            UPDATE sistemas SET capacidades='["gerencia_licenca"]' WHERE id=7;
+            INSERT INTO cliente_sistema (cliente_id,sistema_id,ativo,status_saas,licenca_id_externo,licenca_fim_em) VALUES (50,7,1,'ativo','9','2099-01-01')`);
+        const bia = await como(2);
+        igual(await bia.getByRole('link', { name: 'Revendas e clientes' }).count(), 0, 'item do menu');
+        igual([(await bia.request.get(`${URL_}api/carteira`)).status(), (await bia.request.get(`${URL_}api/clientes/50`)).status()], [403, 403], 'api');
+        await sql(`INSERT INTO perfis (id,nome,slug,nao_expira_por_ociosidade) VALUES (9,'Financeiro','financeiro',0); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar) VALUES (9,20,1,0,0),(9,21,1,0,1);
+            DELETE FROM perfil_user WHERE user_id=3; INSERT INTO perfil_user (user_id,perfil_id) VALUES (3,9)`);
+        const s = await login(3);
+        const contexto = await navegador.newContext({ viewport: COMPUTADOR });
+        abertos.push(contexto);
+        await contexto.addCookies([{ name: COOKIE, value: s.cookie, url: DENTRO }]);
+        const p = await contexto.newPage();
+        p.on('pageerror', (e) => erros.push(e.message));
+        await p.goto(`${DENTRO}revendas?cliente=50`);
+        const d = p.getByRole('dialog');
+        await d.getByText('Sistemas e licenças').waitFor();
+        await d.getByText('E-mails').waitFor();
+        igual([await p.getByRole('navigation', { name: 'Revendas e clientes' }).count(), await d.getByRole('button', { name: 'Suspender' }).count(), await d.getByRole('button', { name: /Renovar|Não usa mais|Mais ações/ }).count(), await d.locator('input, select, textarea').count()], [0, 1, 0, 0], 'só suspender');
+        await p.screenshot({ path: `${prints}/p-50-cliente-so-licenca.png` });
+        const q = await (await p.request.get(`${DENTRO}api/quadro`)).json();
+        const manda = async (metodo, onde, data) => (await p.request.fetch(`${DENTRO}api/${onde}`, { method: metodo, headers: { 'X-CSRF-TOKEN': q.token }, data })).status();
+        igual([await manda('PUT', 'clientes/50', { cidade: 'X' }), await manda('DELETE', 'clientes/50', {}), await manda('POST', 'clientes/50/licencas/7', { gesto: 'renovar' }), await manda('PUT', 'revendas/5', { nome: 'X' }), await manda('PUT', 'clientes/50/sistemas/7', { usa: false })], [403, 403, 403, 403, 403], 'recusas');
+        const c = await (await p.request.get(`${DENTRO}api/carteira`)).json();
+        igual([c.revendas.length, c.clientes.length], [0, 1], 'sem permissão de revendas, elas não vão na resposta');
+        await sql('DELETE FROM clientes; DELETE FROM revendas; DELETE FROM perfil_user WHERE user_id=3; INSERT INTO perfil_user (user_id,perfil_id) VALUES (3,2); DELETE FROM perfil_permissao WHERE perfil_id=9; DELETE FROM perfis WHERE id=9; DELETE FROM permissoes WHERE id IN (20,21)');
+    },
     async 'página fechada no meio do pedido não prende o banco'() {
         const ana = await login(1);
         const fim = Date.now() + 5000;
@@ -1452,7 +1612,7 @@ const testes = {
                 respostas[status] = (respostas[status] ?? 0) + 1;
             }
         };
-        await Promise.all([...['manutencao/erros', 'manutencao/atualizacoes', 'agenda?de=2027-01-01&ate=2027-01-31', 'quadro', 'busca?q=x', 'monitor/alertas'].map((o) => larga(`api/${o}`)), confere(), confere()]);
+        await Promise.all([...['manutencao/erros', 'manutencao/atualizacoes', 'agenda?de=2027-01-01&ate=2027-01-31', 'quadro', 'busca?q=x', 'monitor/alertas', 'carteira'].map((o) => larga(`api/${o}`)), confere(), confere()]);
         igual(Object.keys(respostas), ['200'], `respostas ${JSON.stringify(respostas)}`);
     },
 };
@@ -1478,4 +1638,5 @@ await navegador.close();
 servidor.kill('SIGKILL');
 matriz.close();
 alfamonitor.close();
+sistema.close();
 await db.end();

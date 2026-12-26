@@ -34,6 +34,9 @@ export interface Eu {
     agenda: { ler: boolean; incluir: boolean; editar: boolean };
     /** Sem o painel financeiro, a pessoa vê só a própria carteira. */
     funil: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean; so_os_meus: boolean };
+    revendas: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean };
+    /** Liberar e renovar licença, e suspender e reativar, são permissões à parte. */
+    clientes: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean; liberar: boolean; suspender: boolean };
     monitor: { ler: boolean; exportar: boolean; hostinger: boolean };
     /** Editar é mexer no que o vigia ignora. */
     manutencao: { ler: boolean; editar: boolean };
@@ -94,7 +97,7 @@ export interface Completo {
     hoje: number;
 }
 /** As telas que moram aqui; as outras ainda são páginas do AlfaMatriz. */
-export type Tela = 'tarefas' | 'agenda' | 'funil' | 'manutencao' | 'monitor';
+export type Tela = 'tarefas' | 'agenda' | 'funil' | 'manutencao' | 'monitor' | 'revendas';
 export interface ItemDoMenu { rotulo: string; caminho?: string; tela?: Tela; icone: string }
 export interface Menu {
     grupos: { nome: string; itens: ItemDoMenu[] }[];

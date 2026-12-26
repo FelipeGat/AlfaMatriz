@@ -76,5 +76,5 @@
         {#if edita}<select value={l.origem ?? ''} aria-label="Origem" class={LISTA} onchange={(e) => escolher(e.currentTarget, { origem: e.currentTarget.value || null }, l.origem ?? '')}><option value="">Não sei</option>{#each origens as o (o)}<option>{o}</option>{/each}</select>{/if}
     </Propriedade>
     <Propriedade rotulo="Vendedor" vazio={!l.vendedor} dica="Quem cadastrou o lead"><span class="truncate">{l.vendedor ?? 'Ninguém'}</span></Propriedade>
-    {#if l.cliente}<Propriedade rotulo="Cliente"><a href="{quadro.casa}/clientes?busca={encodeURIComponent(l.nome)}" class="inline-flex items-center gap-1.5 text-brand-text hover:underline underline-offset-2"><span class="h-3.5 w-3.5"><Icone nome="certo" /></span>Já tem cadastro</a></Propriedade>{/if}
+    {#if l.cliente}<Propriedade rotulo="Cliente"><a href={quadro.eu.clientes.ler ? `revendas?aba=clientes&cliente=${l.cliente}` : `${quadro.casa}/clientes?busca=${encodeURIComponent(l.nome)}`} class="inline-flex items-center gap-1.5 text-brand-text hover:underline underline-offset-2"><span class="h-3.5 w-3.5"><Icone nome="certo" /></span>Já tem cadastro</a></Propriedade>{/if}
 </div>

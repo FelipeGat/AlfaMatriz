@@ -205,6 +205,11 @@ impl Aviso {
         let aviso = Aviso::novo("lead_convertido", "marca", "trending-up", 0, titulo).meta(meta);
         Aviso { caminho: Some("/clientes"), tarefa: None, ..aviso }
     }
+    /// Um aviso sobre um cliente: leva à lista deles.
+    pub(crate) fn dos_clientes(tipo: &'static str, nivel: &'static str, icone: &'static str, titulo: String, meta: String) -> Self {
+        let aviso = Aviso::novo(tipo, nivel, icone, 0, titulo).meta(meta);
+        Aviso { caminho: Some("/clientes"), tarefa: None, ..aviso }
+    }
     pub(crate) fn meta(mut self, meta: impl Into<String>) -> Self {
         self.meta = Some(meta.into());
         self
@@ -649,7 +654,7 @@ impl Acao {
             match valor {
                 Valor::Nulo => q.push(" IS NULL"),
                 Valor::Int(n) => q.push(" = ").push_bind(*n),
-                Valor::Texto(t) => q.push(" = ").push_bind(t.clone()),
+                Valor::Texto(t) | Valor::Segredo(t) => q.push(" = ").push_bind(t.clone()),
                 Valor::Hora(h) => q.push(" = ").push_bind(*h),
                 Valor::Dia(d) => q.push(" = ").push_bind(*d),
                 Valor::Bool(b) => q.push(" = ").push_bind(*b),

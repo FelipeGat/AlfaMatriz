@@ -147,3 +147,32 @@ async fn o_funil_da_demonstracao() {
     let r = app.oneshot(Request::delete(format!("/api/funil/{}", com["id"])).body(Body::empty()).unwrap()).await.unwrap();
     assert!(r.status().is_client_error(), "{}", r.status());
 }
+
+#[tokio::test]
+async fn a_carteira_da_demonstracao() {
+    let app = app();
+    let d = json(&app, "/api/carteira").await;
+    let clientes = d["clientes"].as_array().unwrap();
+    assert!(clientes.len() > 30 && !d["revendas"].as_array().unwrap().is_empty());
+    let c = &clientes[0];
+    let ficha = json(&app, &format!("/api/clientes/{}", c["id"])).await;
+    assert!(ficha["emails"].is_array() && ficha["telefones"].is_array());
+    // A demonstração não grava, em nenhuma das portas.
+    let id = &c["id"];
+    let sistema = &d["produtos"][0]["id"];
+    for (metodo, uri, corpo) in [
+        ("POST", "/api/revendas".to_owned(), r#"{"nome":"X"}"#),
+        ("PUT", format!("/api/revendas/{}", d["revendas"][0]["id"]), r#"{"nome":"X"}"#),
+        ("DELETE", format!("/api/clientes/{id}"), "{}"),
+        ("PUT", format!("/api/clientes/{id}/sistemas/{sistema}"), r#"{"usa":false}"#),
+        ("POST", format!("/api/clientes/{id}/licencas/{sistema}"), r#"{"gesto":"bloquear"}"#),
+    ] {
+        let r = Request::builder().method(metodo).uri(&uri).header("content-type", "application/json").body(Body::from(corpo)).unwrap();
+        let r = app.clone().oneshot(r).await.unwrap();
+        assert!(r.status().is_client_error() && r.status() != 404 && r.status() != 405, "{metodo} {uri}: {}", r.status());
+    }
+    for (uri, status) in [("/revendas", 200), ("/api/revendas/porta", 204), ("/api/clientes/porta", 204), ("/api/clientes/999999", 404)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}

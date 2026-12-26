@@ -43,7 +43,7 @@ async function pagina(url, { viewport = COMPUTADOR, claro = false, ...resto } = 
     p.on('pageerror', (e) => p.erros.push(e.message));
     p.on('console', (m) => m.type() === 'error' && p.erros.push(m.text()));
     await p.goto(url);
-    await p.locator('article').first().waitFor({ state: 'attached' });
+    await p.locator('article, tr[data-revenda], tr[data-cliente]').first().waitFor({ state: 'attached' });
     p.foto = (nome) => p.screenshot({ path: `${prints}/${nome}.png` });
     p.semVazar = async (onde) => {
         const sobra = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -653,10 +653,206 @@ const testes = {
         await p.getByText('Nenhum lead cadastrado').waitFor();
         await p.foto('67-funil-vazio');
     },
+    async 'revendas e clientes: abas, números, filtros e ordem'() {
+        const p = await pagina(NORMAL + 'revendas');
+        const d = await (await fetch(NORMAL + 'api/carteira')).json();
+        const ids = (tipo) => p.locator(`tr[data-${tipo}]`).evaluateAll((l, t) => l.map((e) => Number(e.dataset[t])), tipo);
+        const usa = (c) => c.sistemas.filter((u) => u.ativo || u.licenca === 'pendente');
+        igual(await p.title(), 'Revendas e clientes', 'título da aba');
+        await p.getByText(`${d.revendas.length} revendas`, { exact: true }).first().waitFor();
+        igual((await ids('revenda')).length, d.revendas.length, 'revendas');
+        igual((await ids('revenda'))[0], [...d.revendas].sort((a, b) => b.mensal - a.mensal)[0].id, 'começa pela maior receita');
+        await p.semVazar('revendas');
+        await p.foto('68-revendas');
+        await p.getByRole('button', { name: 'Nome', exact: true }).click();
+        igual(await ids('revenda'), [...d.revendas].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((r) => r.id), 'por nome');
+        await p.getByRole('button', { name: 'Inativas' }).click();
+        igual((await ids('revenda')).sort(), d.revendas.filter((r) => !r.ativo).map((r) => r.id).sort(), 'inativas');
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
+        // O número de clientes leva à lista já filtrada.
+        const r = d.revendas.find((x) => x.clientes > 1);
+        await p.getByRole('button', { name: `Ver os clientes de ${r.nome}` }).click();
+        await p.waitForFunction((id) => new URLSearchParams(location.search).get('revenda') === String(id), r.id);
+        igual((await ids('cliente')).sort(), d.clientes.filter((c) => c.revenda === r.id).map((c) => c.id).sort(), 'clientes dela');
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
+        igual((await ids('cliente')).length, Math.min(50, d.clientes.length), 'todos os clientes');
+        await p.foto('69-clientes');
+        await p.locator('[data-corpo-da-carteira]').evaluate((e) => e.scrollTo(0, 99999));
+        await p.foto('70-clientes-fim');
+        await p.locator('[data-corpo-da-carteira]').evaluate((e) => e.scrollTo(0, 0));
+
+        const vencidas = d.clientes.filter((c) => usa(c).some((u) => u.licenca === 'vencida'));
+        await p.getByRole('group', { name: 'Situação da licença' }).getByRole('button', { name: /^Vencidas/ }).click();
+        igual((await ids('cliente')).sort(), vencidas.map((c) => c.id).sort(), 'vencidas');
+        await p.locator('[data-filtro=sistema]').click();
+        await p.foto('71-clientes-filtro-sistema');
+        await p.keyboard.press('Escape');
+        await p.locator('[data-filtro=mais]').click();
+        await p.foto('72-clientes-mais-filtros');
+        await p.locator('[data-secao=pagamento]').getByRole('button', { name: /^Atrasado/ }).click();
+        const estreito = vencidas.filter((c) => c.pagamento === 'atrasado').length;
+        await p.reload().catch(() => {});
+        await p.getByText(`${estreito} de ${d.clientes.length} clientes`, { exact: true }).first().waitFor();
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
+        // "Precisam de atenção" é um filtro também.
+        await p.getByRole('button', { name: /Precisam de atenção/ }).click();
+        await p.waitForFunction(() => /licenca=atencao/.test(location.search));
+        await p.foto('73-clientes-atencao');
+        await p.getByRole('button', { name: /Precisam de atenção/ }).click();
+
+        // CNPJ colado com pontos ou digitado sem eles acha o mesmo.
+        const doc = d.clientes.find((c) => c.documento?.replace(/\D/g, '').length === 14);
+        for (const t of [doc.documento.replace(/\D/g, ''), doc.documento.replace(/\D/g, '').replace(/(..)(...)(...)(....)(..)/, '$1.$2.$3/$4-$5')]) {
+            await p.keyboard.press('/');
+            await p.keyboard.type(t);
+            igual(await ids('cliente'), [doc.id], `busca por ${t}`);
+            await p.keyboard.press('Escape');
+        }
+        await p.keyboard.type('nao existe este nome');
+        await p.locator('[data-nada-achado]').waitFor();
+        await p.foto('74-clientes-nada-achado');
+        igual(p.erros, [], 'erros');
+    },
+    async 'revendas e clientes: painéis e janelas de cadastro'() {
+        const d = await (await fetch(NORMAL + 'api/carteira')).json();
+        const c = d.clientes.filter((x) => x.contrato && x.ativo).sort((a, b) => b.sistemas.length - a.sistemas.length)[0];
+        const p = await pagina(`${NORMAL}revendas?aba=clientes`);
+        await p.locator(`tr[data-cliente="${c.id}"]`).getByRole('button').first().click();
+        const painel = p.getByRole('dialog');
+        await painel.getByRole('heading', { name: 'E-mails' }).waitFor();
+        await p.waitForFunction((id) => new URLSearchParams(location.search).get('cliente') === String(id), c.id);
+        await p.waitForTimeout(150);
+        await p.foto('75-cliente-painel');
+        await p.locator('[data-corpo-do-cliente]').evaluate((e) => e.scrollTo(0, 700));
+        await p.foto('76-cliente-painel-meio');
+        await p.locator('[data-corpo-do-cliente]').evaluate((e) => e.scrollTo(0, 99999));
+        await p.foto('77-cliente-painel-fim');
+        await p.locator('[data-corpo-do-cliente]').evaluate((e) => e.scrollTo(0, 0));
+        await painel.getByRole('button', { name: 'Mais ações' }).click();
+        await painel.getByRole('button', { name: 'Remover cliente' }).click();
+        await painel.getByText(/^O cliente sai da lista/).waitFor();
+        await p.foto('78-cliente-remover');
+        await p.keyboard.press('Escape');
+        igual(await painel.count(), 1, 'o Esc fecha só o menu');
+        await p.keyboard.press('Escape');
+        await painel.waitFor({ state: 'detached' });
+
+        const comLicenca = d.clientes.find((x) => x.sistemas.some((u) => u.tem_licenca && u.licenca === 'vencendo' && d.produtos.find((q) => q.id === u.sistema)?.licencas));
+        const u = comLicenca.sistemas.find((x) => x.licenca === 'vencendo' && x.tem_licenca);
+        await p.goto(`${NORMAL}revendas?cliente=${comLicenca.id}`);
+        const l = painel.locator(`[data-licenca="${u.sistema}"]`);
+        await l.getByRole('button', { name: 'Renovar' }).click();
+        await l.getByLabel('Valor, em reais').fill('cem');
+        await l.getByText('Escreva assim: 199 ou 199,90.').waitFor();
+        await p.waitForTimeout(200);
+        await p.foto('79-cliente-renovar');
+        await l.getByRole('button', { name: 'Cancelar' }).click();
+        await l.getByRole('button', { name: 'Suspender' }).click();
+        await p.waitForTimeout(200);
+        await p.foto('80-cliente-suspender');
+        await p.keyboard.press('Escape');
+
+        // Da ficha da revenda para o cliente dela.
+        const r = d.revendas.find((x) => !x.provisionada && x.ativo && d.clientes.some((y) => y.revenda === x.id));
+        await p.goto(`${NORMAL}revendas?ver=${r.id}`);
+        await painel.getByText('Clientes desta revenda').waitFor();
+        await p.waitForTimeout(150);
+        await p.foto('81-revenda-painel');
+        await painel.getByRole('button', { name: 'Dar acesso' }).click();
+        await p.waitForTimeout(200);
+        await p.foto('82-revenda-acesso');
+        await painel.getByRole('button', { name: 'Cancelar' }).click();
+        const dela = d.clientes.find((x) => x.revenda === r.id);
+        await painel.getByRole('button', { name: dela.nome }).first().click();
+        await p.getByRole('dialog', { name: `Cliente ${dela.nome}` }).waitFor();
+        await p.keyboard.press('Escape');
+
+        await p.getByRole('button', { name: 'Novo cliente' }).click();
+        await p.foto('83-cliente-novo');
+        await p.route('https://brasilapi.com.br/**', (q) => q.fulfill({ json: { razao_social: 'EMPRESA DE TESTE LTDA', nome_fantasia: 'Empresa de Teste', cep: '29100000', municipio: 'VILA VELHA', uf: 'ES', logradouro: 'DAS FLORES', descricao_tipo_de_logradouro: 'RUA', numero: '10', bairro: 'CENTRO', ddd_telefone_1: '2733330000', email: null } }));
+        const f = p.getByRole('dialog');
+        await f.getByLabel('CNPJ').fill('11222333000181');
+        await f.getByLabel('Razão social').focus();
+        await p.waitForFunction(() => [...document.querySelectorAll('input')].some((e) => e.value === 'EMPRESA DE TESTE LTDA'));
+        await f.getByRole('button', { name: 'Contrato mensal' }).click();
+        const admin = d.produtos.find((q) => q.pede_admin);
+        const nomes = Object.fromEntries((await (await fetch(NORMAL + 'api/quadro')).json()).sistemas.map((s) => [s.id, s.nome]));
+        await f.getByRole('button', { name: nomes[admin.id] }).click();
+        await f.getByLabel('Nome de quem administra').waitFor();
+        await f.getByRole('button', { name: 'Endereço, nota fiscal e observações' }).click();
+        igual(await f.getByLabel('Logradouro').inputValue(), 'RUA DAS FLORES', 'endereço veio junto');
+        await p.waitForTimeout(250);
+        await p.setViewportSize({ width: 1440, height: 1700 });
+        await p.foto('84-cliente-novo-cheio');
+        await p.setViewportSize(COMPUTADOR);
+        await f.getByLabel('CNPJ').fill(d.clientes.find((x) => x.documento?.replace(/\D/g, '').length === 14).documento);
+        await f.getByText(/^Já é do cliente/).waitFor();
+        await p.keyboard.press('Escape');
+        await p.getByText('Fechar perde o que você escreveu.').waitFor();
+        await p.getByRole('button', { name: 'Descartar' }).click();
+        await p.getByRole('navigation', { name: 'Revendas e clientes' }).getByRole('button', { name: /^Revendas/ }).click();
+        await p.getByRole('button', { name: 'Nova revenda' }).click();
+        await p.getByRole('dialog').getByLabel('Nome da revenda').fill(d.revendas[0].nome.toUpperCase());
+        await p.getByText('Já existe uma revenda com este nome.').waitFor();
+        await p.foto('85-revenda-nova');
+        igual(p.erros, [], 'erros');
+    },
+    async 'revendas e clientes no claro, no celular, no pior caso, carregando e com erro'() {
+        await Promise.all([['claro', NORMAL, { claro: true }], ['celular', NORMAL, { viewport: CELULAR }], ['pior', PIOR, {}], ['pior-celular', PIOR, { viewport: CELULAR, claro: true }], ['meio', PIOR, { viewport: { width: 900, height: 1000 } }]].map(async ([modo, base, opcoes]) => {
+            const p = await pagina(base + 'revendas', opcoes);
+            const foto = (nome) => p.screenshot({ path: `${prints}/${nome.replace('*', modo)}.png` });
+            const cabe = async (onde, corpo) => {
+                await p.semVazar(`${onde} (${modo})`);
+                const largo = await p.locator(corpo).evaluate((e) => e.scrollWidth - e.clientWidth);
+                certo(largo <= 0, `${onde} passa ${largo}px (${modo})`);
+            };
+            await foto('86-revendas-*');
+            await cabe('revendas', '[data-corpo-da-carteira]');
+            await p.locator('tr[data-revenda]').first().getByRole('button').first().click();
+            await p.locator('[data-corpo-da-revenda]').waitFor();
+            await p.waitForTimeout(250);
+            await foto('87-revenda-*');
+            await cabe('painel da revenda', '[data-corpo-da-revenda]');
+            await p.keyboard.press('Escape');
+            await p.getByRole('navigation', { name: 'Revendas e clientes' }).getByRole('button', { name: /^Clientes/ }).click();
+            await p.waitForTimeout(100);
+            await foto('88-clientes-*');
+            await cabe('clientes', '[data-corpo-da-carteira]');
+            const d = await (await fetch(base + 'api/carteira')).json();
+            const cheio = [...d.clientes].sort((a, b) => b.sistemas.length - a.sistemas.length || b.nome.length - a.nome.length)[0];
+            await p.goto(`${base}revendas?aba=clientes&cliente=${cheio.id}`);
+            await p.getByRole('heading', { name: 'E-mails' }).waitFor();
+            await p.waitForTimeout(250);
+            await foto('89-cliente-*');
+            await cabe('painel do cliente', '[data-corpo-do-cliente]');
+            await p.locator('[data-corpo-do-cliente]').evaluate((e) => e.scrollTo(0, 800));
+            await foto('90-cliente-*-meio');
+            await p.keyboard.press('Escape');
+            await p.getByRole('button', { name: 'Novo cliente' }).click();
+            await p.waitForTimeout(100);
+            await foto('91-cliente-novo-*');
+            igual(p.erros, [], `erros (${modo})`);
+        }));
+        const p = await pagina(NORMAL + 'revendas');
+        let soltar;
+        await p.route('**/api/carteira', async (r) => { await new Promise((ok) => (soltar = ok)); await r.abort(); });
+        await p.reload();
+        await p.getByText('Carregando…').waitFor();
+        await p.foto('92-carteira-carregando');
+        while (!soltar) await p.waitForTimeout(20);
+        soltar();
+        await p.getByText('Não consegui abrir as revendas e os clientes.').waitFor();
+        await p.foto('93-carteira-erro');
+        await p.unroute('**/api/carteira');
+        await p.route('**/api/carteira', async (r) => { const v = await r.fetch(); r.fulfill({ json: { ...await v.json(), clientes: [], revendas: [], escolhiveis: [] } }); });
+        await p.getByRole('button', { name: 'Tentar de novo' }).click();
+        await p.getByText('Nenhuma revenda cadastrada').waitFor();
+        await p.foto('94-carteira-vazia');
+    },
 };
 
 // Seis por vez: todos juntos passam da memória que o container tem.
-const fila = Object.entries(testes);
+const fila = Object.entries(testes).filter(([nome]) => !process.env.SO || nome.includes(process.env.SO));
 const resultados = [];
 await Promise.all(Array.from({ length: 6 }, async () => {
     for (let t; (t = fila.shift());) resultados.push(await rodar(...t));

@@ -353,7 +353,7 @@ pub struct Mudanca {
     motivo: Option<String>,
 }
 
-fn parece_email(e: &str) -> bool {
+pub(crate) fn parece_email(e: &str) -> bool {
     e.split_once('@').is_some_and(|(antes, depois)| {
         !antes.is_empty()
             && !depois.contains('@')
@@ -364,7 +364,7 @@ fn parece_email(e: &str) -> bool {
 }
 
 /// Centavos viram o texto que a coluna decimal devolve.
-fn dinheiro(centavos: Option<i64>) -> Feito<Valor> {
+pub(crate) fn dinheiro(centavos: Option<i64>) -> Feito<Valor> {
     match centavos {
         None => Ok(Valor::Nulo),
         Some(v) if v < 0 => regra("O valor não pode ser negativo."),

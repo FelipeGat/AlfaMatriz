@@ -57,6 +57,16 @@ html[data-puxando='dias'] * { cursor: ew-resize !important; }
 [data-tabela] .nome { font-size: 13px; font-weight: 500; color: rgb(var(--ink)); }
 [data-tabela] .sub { font-size: 11.5px; color: rgb(var(--ink-mute)); }
 
+/* Quem saiu da ativa continua na lista, sem disputar a atenção. */
+[data-tabela] tr.apagada td > * { opacity: 0.62; }
+[data-tabela] tr.total td { background: rgb(var(--head)); font-size: 12.5px; font-weight: 600; color: rgb(var(--ink)); }
+[data-tabela] tr.total:hover td { background: rgb(var(--head)); }
+@media (min-width: 768px) {
+    [data-tabela] tr[data-acabou-de-mudar] { animation: none; }
+    [data-tabela] tr[data-acabou-de-mudar] td { animation: linha-mudou 1.8s ease-out; }
+}
+@keyframes linha-mudou { from { background: rgb(var(--brand) / 0.22); } to { background: transparent; } }
+
 /* Os fios entre os números são o fundo aparecendo pelo vão. */
 .numeros { display: grid; gap: 1px; grid-template-columns: repeat(var(--quantos), minmax(0, 1fr)); }
 @media (max-width: 1023px) {
@@ -68,7 +78,7 @@ html[data-puxando='dias'] * { cursor: ew-resize !important; }
 @page { size: A4 landscape; margin: 12mm; }
 @media print {
     aside, .abas-celular, main > header button { display: none !important; }
-    html, body, body > *, #app > :not(.print\:hidden), main[data-altura-da-janela], [data-corpo-do-monitor], [data-corpo-da-manutencao] { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+    html, body, body > *, #app > :not(.print\:hidden), main[data-altura-da-janela], [data-corpo-do-monitor], [data-corpo-da-manutencao], [data-corpo-da-carteira] { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
     main[data-altura-da-janela] { padding: 0 !important; }
     main > header { margin-bottom: 12px; }
     .numeros { grid-template-columns: repeat(var(--quantos), minmax(0, 1fr)) !important; }

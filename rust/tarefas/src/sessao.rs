@@ -61,6 +61,28 @@ pub struct NoFunil {
     pub so_os_meus: bool,
 }
 
+/// O que a pessoa pode em Revendas.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct EmRevendas {
+    pub ler: bool,
+    pub incluir: bool,
+    pub editar: bool,
+    pub excluir: bool,
+}
+
+/// O que a pessoa pode em Clientes. As licenças têm permissão própria.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct EmClientes {
+    pub ler: bool,
+    pub incluir: bool,
+    pub editar: bool,
+    pub excluir: bool,
+    /// Liberar e renovar a licença.
+    pub liberar: bool,
+    /// Suspender e reativar o acesso.
+    pub suspender: bool,
+}
+
 /// A pessoa ligada e o que ela pode, como `User::canPermissao`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Quem {
@@ -80,6 +102,8 @@ pub struct Quem {
     pub monitor: NoMonitor,
     pub manutencao: NaManutencao,
     pub funil: NoFunil,
+    pub revendas: EmRevendas,
+    pub clientes: EmClientes,
     /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
     #[serde(skip)]
     pub leituras: BTreeSet<String>,
@@ -99,7 +123,12 @@ impl Quem {
 
     /// Tem ao menos uma das telas daqui. A Agenda não conta sozinha: ela mostra prazos de tarefas.
     pub fn entra(&self) -> bool {
-        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler
+        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler || self.ve_a_carteira()
+    }
+
+    /// Revendas e Clientes são duas abas da mesma tela: uma delas basta para abrir.
+    pub fn ve_a_carteira(&self) -> bool {
+        self.revendas.ler || self.clientes.ler
     }
 
     /// Transformar um compromisso da Agenda em tarefa mexe nas duas telas.
@@ -162,20 +191,15 @@ impl Chaveiro {
         m
     }
 
-    /// O número da sessão dentro do cookie, se foi mesmo o AlfaMatriz que o escreveu.
-    pub fn abrir(&self, cabecalho: &str) -> Option<String> {
-        let valor = cabecalho
-            .split(';')
-            .filter_map(|p| p.trim().split_once('='))
-            .find(|(nome, _)| *nome == self.cookie)?
-            .1;
+    /// Abre o que o `Crypt::encryptString` do Laravel fechou: um cookie, ou a chave de um sistema.
+    pub fn decifrar(&self, fechado: impl AsRef<[u8]>) -> Option<String> {
         #[derive(Deserialize)]
         struct Envelope {
             iv: String,
             value: String,
             mac: String,
         }
-        let e: Envelope = serde_json::from_slice(&B64.decode(sem_porcento(valor)?).ok()?).ok()?;
+        let e: Envelope = serde_json::from_slice(&B64.decode(fechado).ok()?).ok()?;
         let mac = de_hex(&e.mac)?;
         self.assinatura(format!("{}{}", e.iv, e.value).as_bytes()).verify_slice(&mac).ok()?;
 
@@ -185,7 +209,17 @@ impl Chaveiro {
             .ok()?
             .decrypt_padded_vec_mut::<Pkcs7>(&cifrado)
             .ok()?;
-        let claro = String::from_utf8(claro).ok()?;
+        String::from_utf8(claro).ok()
+    }
+
+    /// O número da sessão dentro do cookie, se foi mesmo o AlfaMatriz que o escreveu.
+    pub fn abrir(&self, cabecalho: &str) -> Option<String> {
+        let valor = cabecalho
+            .split(';')
+            .filter_map(|p| p.trim().split_once('='))
+            .find(|(nome, _)| *nome == self.cookie)?
+            .1;
+        let claro = self.decifrar(sem_porcento(valor)?)?;
 
         // O começo amarra o valor ao nome do cookie: um não serve no lugar do outro.
         let (prefixo, id) = claro.split_once('|')?;
@@ -306,6 +340,22 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
                 quem.funil.editar |= pode("editar")?;
                 quem.funil.excluir |= pode("excluir")?;
             }
+            Some("revendas") => {
+                quem.revendas.ler |= pode("ler")?;
+                quem.revendas.incluir |= pode("incluir")?;
+                quem.revendas.editar |= pode("editar")?;
+                quem.revendas.excluir |= pode("excluir")?;
+            }
+            Some("clientes") => {
+                quem.clientes.ler |= pode("ler")?;
+                quem.clientes.incluir |= pode("incluir")?;
+                quem.clientes.editar |= pode("editar")?;
+                quem.clientes.excluir |= pode("excluir")?;
+            }
+            Some("licencas") => {
+                quem.clientes.liberar |= pode("incluir")?;
+                quem.clientes.suspender |= pode("editar")?;
+            }
             Some("monitor_hostinger") => quem.monitor.hostinger |= pode("ler")?,
             _ => {}
         }
@@ -406,6 +456,20 @@ mod testes {
         for lixo in ["", "alfamatriz-session=", "alfamatriz-session=%", "alfamatriz-session=%zz", "alfamatriz-session=e30="] {
             assert_eq!(c.abrir(lixo), None, "{lixo}");
         }
+    }
+
+    #[test]
+    fn abre_a_chave_de_um_sistema() {
+        let c = chaveiro();
+        let fechar = |claro: &str| {
+            let iv = [9u8; 16];
+            let v = cbc::Encryptor::<aes::Aes256>::new_from_slices(&c.chave, &iv).unwrap().encrypt_padded_vec_mut::<Pkcs7>(claro.as_bytes());
+            let (iv, v) = (B64.encode(iv), B64.encode(v));
+            let mac = hex(&c.assinatura(format!("{iv}{v}").as_bytes()).finalize().into_bytes());
+            B64.encode(serde_json::json!({"iv": iv, "value": v, "mac": mac, "tag": ""}).to_string())
+        };
+        assert_eq!(c.decifrar(fechar("chave de mentira")).as_deref(), Some("chave de mentira"));
+        assert_eq!(c.decifrar("texto solto"), None);
     }
 
     #[test]
