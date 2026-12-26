@@ -247,9 +247,15 @@ class Pedro
             app(ContatosDoGestor::class)->reconhecer($p->conversa);
         }
 
+        // Os tutoriais em vídeo (pedro-tutoriais-em-video): por ora só a equipe, que pede o vídeo (FR-023). O
+        // cliente ganha os dele junto das regras de cliente (FASE 4); o marcador do pedido segue a mesma regra
+        // (Contexto::prompt), e sem o campo a máquina não lê a pasta.
+        $tutoriais = app(TutoriaisDoPedro::class)->paraOPedido($p->conversa);
+
         return ['id' => $p->id, 'agente' => (string) config('services.suporte_pedro.agente'), 'modelo' => (string) config('services.suporte_pedro.modelo'),
             'prompt' => $this->contexto->prompt($p->conversa->fresh(), array_column($midias['imagens'], 'id'), array_column($midias['videos'], 'id')),
-            'imagens' => $midias['imagens'], 'audios' => $midias['audios'], 'videos' => $midias['videos']];
+            'imagens' => $midias['imagens'], 'audios' => $midias['audios'], 'videos' => $midias['videos']]
+            + (($tutoriais['contexto'] ?? null) === 'casa' ? ['tutoriais' => $tutoriais] : []);
     }
 
     /**
@@ -257,8 +263,9 @@ class Pedro
      * ficam registradas mesmo se a IA falhou.
      *
      * @param  list<array{id: int, texto: string}>  $transcricoes
+     * @param  list<array{sistema: string, codigo: string, titulo: string, status: string}>  $tutoriais  o que a máquina ofereceu à IA
      */
-    public function concluir(User $conta, int $pedidoId, ?string $texto, ?string $erro, array $transcricoes = []): void
+    public function concluir(User $conta, int $pedidoId, ?string $texto, ?string $erro, array $transcricoes = [], array $tutoriais = []): void
     {
         $p = SuportePedido::with('conversa')->whereKey($pedidoId)->where('situacao', 'reservado')->first();
         abort_unless($p && mb_strtolower($conta->email) === mb_strtolower((string) config('services.suporte_pedro.conta')), 404);
@@ -453,6 +460,10 @@ class Pedro
                     $erroDasPartes = mb_substr('parte recusada: '.collect($e->errors())->flatten()->first(), 0, 255);
                     break;
                 }
+            }
+            // O vídeo vem depois do texto inteiro (FR-005), e só o tutorial que a máquina ofereceu (FR-016).
+            if ($tutoriais && ! $erroDasPartes) {
+                app(TutoriaisDoPedro::class)->aceitar($c, $p, $bloco, $tutoriais, true);
             }
             // De onde veio a resposta (T-476): só as notas que existem na base.
             if ($fontes = app(BaseDoSuporte::class)->fontesValidas($bloco['fontes'] ?? [])) {

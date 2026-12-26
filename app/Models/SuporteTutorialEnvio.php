@@ -19,12 +19,12 @@ class SuporteTutorialEnvio extends Model
 
     protected $table = 'suporte_tutorial_envios';
 
-    protected $fillable = ['conversa_id', 'pedido_id', 'abertura_id', 'sistema', 'codigo', 'titulo', 'status_no_catalogo', 'a_pedido',
+    protected $fillable = ['conversa_id', 'pedido_id', 'abertura_id', 'sistema', 'codigo', 'titulo', 'status_no_catalogo', 'a_pedido', 'da_casa',
         'situacao', 'motivo', 'maquina', 'reservado_em', 'enviado_em', 'mensagem_id', 'desfecho', 'desfecho_em'];
 
     protected function casts(): array
     {
-        return ['a_pedido' => 'boolean', 'reservado_em' => 'datetime', 'enviado_em' => 'datetime', 'desfecho_em' => 'datetime'];
+        return ['a_pedido' => 'boolean', 'da_casa' => 'boolean', 'reservado_em' => 'datetime', 'enviado_em' => 'datetime', 'desfecho_em' => 'datetime'];
     }
 
     public function conversa(): BelongsTo

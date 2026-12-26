@@ -32,6 +32,26 @@ class Contexto
     /** O runner troca pelo que viu no vídeo (quadros anexados e fala). */
     public const VIDEO = '⟦VIDEO:%d⟧';
 
+    /**
+     * Onde a máquina põe os tutoriais em vídeo que servem a esta mensagem (pedro-tutoriais-em-video,
+     * contrato runner-tutoriais §1): o catálogo está na pasta do OneDrive dela, que o servidor não enxerga.
+     * Só vai no pedido que leva o campo `tutoriais` (Pedro::reservar): por ora, o da equipe (FR-023).
+     */
+    public const TUTORIAIS = '⟦TUTORIAIS⟧';
+
+    /**
+     * O vídeo pedido pela equipe (FR-023, Felipe em 26/12/2026): sem cliente nem chamado, também o rascunho e o
+     * que espera a versão do app, com o status dito, e o mesmo vídeo de novo quando ela pedir. Na dúvida, a
+     * pessoa escolhe: um vídeo errado para quem vai repassar ao cliente é pior que uma pergunta.
+     */
+    public const TUTORIAIS_DA_CASA = "VÍDEOS TUTORIAIS (quando ele pedir o vídeo, o tutorial ou o passo a passo de como fazer algo num sistema, pela descrição ou pelo código, como GYM-004): use SÓ os tutoriais de TUTORIAIS EM VÍDEO, com acao \"responder\"; não precisa de cliente nem de chamado. "
+        ."Um tutorial claro (o código que ele disse, ou o único que responde ao que ele pediu: \"aluno\" é do AlfaGym, \"colaborador\" do AlfaJornada; os parecidos de outro assunto ou de outro sistema não tornam o pedido ambíguo): mande o passo a passo curto e numerado, só com o que o tutorial traz, mais o Importante quando houver; diga que o vídeo vai em seguida (nunca que já foi) e devolva o código em \"tutorial\". "
+        ."Status que não é aprovado vai dito no texto: \"rascunho, ainda não aprovado\" ou \"aguardando a versão do app\". "
+        ."Mais de um responde ao mesmo pedido e ele não disse qual (\"o vídeo de cadastro\"): liste 2 ou 3, com código e título, pergunte qual e deixe \"tutorial\" null. "
+        ."Pedido de lista (\"quais vídeos temos de…\"): liste os códigos e títulos que vieram, com o status dos que não estão aprovados, diga que são os mais próximos do pedido e não mande vídeo. "
+        ."Nenhum serve, ou a seção diz que não há nenhum disponível agora: diga isso em uma frase, e que os vídeos estão na pasta VIDEOS TUTORIAIS do OneDrive; não prometa vídeo. "
+        ."Se ele pedir de novo um vídeo que já foi, mande de novo. No máximo um vídeo por resposta.\n";
+
     /** @var list<int> */
     private array $videos = [];
 
@@ -392,11 +412,13 @@ class Contexto
             ."6. Só depois do \"sim\" use acao \"abrir_atendimento\" com cliente (o código, ou \"novo_pre\" com novo_pre {nome, cidade}), modo, atendimento, empresa_id, assunto_id, titulo, resumo (o serviço, para o técnico), tecnico_id, agendar (true/false), data (AAAA-MM-DD), hora_inicio e hora_fim (HH:MM). Na resposta, diga que está enviando ao Gestor; o número chega em seguida. Se ele mudar algo depois da prévia, mande a prévia de novo.\n"
             .(AcessoInterno::criaOrcamento($acesso) ? self::CRIAR_ORCAMENTO
                 : 'CRIAR ORÇAMENTO NO GESTOR: se ele pedir, responda exatamente "'.OrcamentoDoGestor::semPermissao($acesso).'" e não monte prévia nem peça os dados.'."\n")
+            .self::TUTORIAIS_DA_CASA
             ."Responda SOMENTE com este bloco, sem nenhum texto fora dele:\n"
-            ."<<<PEDRO\n{\"resposta\": \"o texto que vai para ele\", \"acao\": \"responder|abrir_atendimento|previa_agenda|confirmar_agenda".(AcessoInterno::criaOrcamento($acesso) ? '|previa_orcamento|corrigir_orcamento|confirmar_orcamento|repetir_orcamento' : '')."\", \"resumo\": \"o que ele pediu; no registro, a descrição para o técnico\", \"cliente\": \"gestor:ID ou null\", \"modo\": \"novo|vincular|reabrir ou null\", \"atendimento\": \"nº ou null\", \"assunto_id\": \"nº ou null\", \"empresa_id\": \"nº ou null\", \"tecnico_id\": \"nº ou null\", \"responsavel\": \"nome do técnico ou null\", \"agendar\": \"true|false\", \"data\": \"AAAA-MM-DD ou null\", \"hora_inicio\": \"HH:MM ou null\", \"hora_fim\": \"HH:MM ou null\", \"titulo\": \"o título do atendimento ou null\", \"novo_pre\": {\"nome\": \"…\", \"cidade\": \"…\"} ou null, \"agenda\": [lista de paradas, só na previa_agenda] ou null".(AcessoInterno::criaOrcamento($acesso) ? ', "orcamento": {o orçamento, só na previa_orcamento} ou null, "correcao": {só o que mudou, só na corrigir_orcamento} ou null' : '')."}\nPEDRO>>>",
+            ."<<<PEDRO\n{\"resposta\": \"o texto que vai para ele\", \"acao\": \"responder|abrir_atendimento|previa_agenda|confirmar_agenda".(AcessoInterno::criaOrcamento($acesso) ? '|previa_orcamento|corrigir_orcamento|confirmar_orcamento|repetir_orcamento' : '')."\", \"resumo\": \"o que ele pediu; no registro, a descrição para o técnico\", \"cliente\": \"gestor:ID ou null\", \"modo\": \"novo|vincular|reabrir ou null\", \"atendimento\": \"nº ou null\", \"assunto_id\": \"nº ou null\", \"empresa_id\": \"nº ou null\", \"tecnico_id\": \"nº ou null\", \"responsavel\": \"nome do técnico ou null\", \"agendar\": \"true|false\", \"data\": \"AAAA-MM-DD ou null\", \"hora_inicio\": \"HH:MM ou null\", \"hora_fim\": \"HH:MM ou null\", \"titulo\": \"o título do atendimento ou null\", \"novo_pre\": {\"nome\": \"…\", \"cidade\": \"…\"} ou null, \"agenda\": [lista de paradas, só na previa_agenda] ou null".(AcessoInterno::criaOrcamento($acesso) ? ', "orcamento": {o orçamento, só na previa_orcamento} ou null, "correcao": {só o que mudou, só na corrigir_orcamento} ou null' : '').", \"tutorial\": \"o código do tutorial de TUTORIAIS EM VÍDEO cujo vídeo vai em seguida, ou null\"}\nPEDRO>>>",
             $this->gravadoNaConversa($c),
             AcessoInterno::oQueFaz($acesso),
             "## DADOS\n".implode("\n\n", app(AcessoInterno::class)->dados($acesso, $recentes)),
+            self::TUTORIAIS,
             app(AcessoInterno::class)->blocoParaRegistrar($this->textoParaRegistrar($c)),
             "## MENSAGENS (as mais recentes por último)\n".$this->mensagens($c),
             'Agora: '.now()->setTimezone(config('app.timezone'))->format('d/m/Y H:i').'.',
@@ -659,6 +681,9 @@ class Contexto
             'assunto_id' => is_numeric($b['assunto_id'] ?? null) ? (int) $b['assunto_id'] : null,
             // Risco de segurança dito pela IA (13/12/2026): o atendimento nasce com prioridade alta e a equipe é avisada na hora.
             'risco' => filter_var($b['risco'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            // O tutorial cujo vídeo vai depois do texto (pedro-tutoriais-em-video); TutoriaisDoPedro::aceitar confere que foi oferecido.
+            'tutorial' => is_string($b['tutorial'] ?? null) && preg_match(TutoriaisDoPedro::CODIGO, mb_strtoupper(trim($b['tutorial']))) ? mb_strtoupper(trim($b['tutorial'])) : null,
+            'reenviar_video' => filter_var($b['reenviar_video'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'roteiro' => is_numeric($b['roteiro'] ?? null) ? (int) $b['roteiro'] : null,
             'setor' => $b['acao'] === 'encaminhar_setor' ? $setor : null,
             'atendente' => $b['acao'] === 'transferir' && $texto($b['atendente'] ?? null) !== null ? mb_substr(trim((string) $b['atendente']), 0, 60) : null,

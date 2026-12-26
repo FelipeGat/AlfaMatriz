@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Suporte\AcessoInterno;
 use App\Services\Suporte\CanalWhatsApp;
 use App\Services\Suporte\Conhecimento;
+use App\Services\Suporte\Contexto;
 use App\Services\Suporte\TutoriaisDoPedro;
 use Database\Seeders\PerfilPermissaoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,6 +45,9 @@ class PedroTutoriaisTest extends TestCase
     /** A resposta do Gestor falso ao enviar-video: [status, corpo]. */
     private array $respostaDoVideo = [200, ['wamid' => 'wamid.VIDEO1', 'mensagem_id' => 9]];
 
+    /** A resposta do Gestor falso ao enviar (texto), quando o teste quer uma recusa: [status, corpo]. */
+    private ?array $respostaDoTexto = null;
+
     private const OFERECIDOS = [
         ['sistema' => 'AlfaGym', 'codigo' => 'GYM-004', 'titulo' => 'Cadastrar um novo aluno', 'status' => 'rascunho'],
         ['sistema' => 'AlfaGym', 'codigo' => 'GYM-M01', 'titulo' => 'Entrar no app', 'status' => 'aprovado'],
@@ -61,8 +65,11 @@ class PedroTutoriaisTest extends TestCase
             if (preg_match('#/conversas/\d+/([\w-]+)$#', $r->url(), $m)) {
                 $this->aoGestor[] = ['acao' => $m[1], 'dados' => $r->data(), 'multipart' => $r->isMultipart(), 'pedido' => $r];
 
-                return $m[1] === 'enviar-video' ? Http::response($this->respostaDoVideo[1], $this->respostaDoVideo[0])
-                    : Http::response(['wamid' => 'wamid.T'.count($this->aoGestor), 'mensagem_id' => 1]);
+                return match (true) {
+                    $m[1] === 'enviar-video' => Http::response($this->respostaDoVideo[1], $this->respostaDoVideo[0]),
+                    $m[1] === 'enviar' && $this->respostaDoTexto !== null => Http::response($this->respostaDoTexto[1], $this->respostaDoTexto[0]),
+                    default => Http::response(['wamid' => 'wamid.T'.count($this->aoGestor), 'mensagem_id' => 1]),
+                };
             }
 
             return Http::response([], 404);
@@ -277,7 +284,8 @@ class PedroTutoriaisTest extends TestCase
         $this->runner();
         $r = $this->postJson(route('suporte.runner.tutoriais'), ['maquina' => 'wsl'])->assertOk()->json('envios');
         $this->assertSame(['GYM-001', 'GYM-002', 'GYM-003'], array_column($r, 'codigo'));
-        $this->assertSame(['id', 'sistema', 'codigo', 'titulo'], array_keys($r[0]));
+        $this->assertSame(['id', 'sistema', 'codigo', 'titulo', 'casa'], array_keys($r[0]));
+        $this->assertFalse($r[0]['casa']);
         $this->assertSame(['reservado', 'wsl'], [SuporteTutorialEnvio::find($r[0]['id'])->situacao, SuporteTutorialEnvio::find($r[0]['id'])->maquina]);
         $this->assertSame('pendente', SuporteTutorialEnvio::where('codigo', 'GYM-004')->value('situacao'));
     }
@@ -472,5 +480,160 @@ class PedroTutoriaisTest extends TestCase
         $this->artisan('suporte:pedro')->assertSuccessful();
 
         $this->assertSame('nao_enviado', $e->fresh()->situacao);
+    }
+    // ── A equipe pede o vídeo (FR-023, Felipe em 26/12/2026) ──────────────────
+
+    /** A conversa da Joana, da lista de acesso interno, no 4042-4157 pelo Gestor. */
+    private function daCasa(array $outros = []): SuporteConversa
+    {
+        app(Conhecimento::class)->gravarAjuste(AcessoInterno::AJUSTE, '+55 27 99999-0009 | Joana | suporte');
+
+        return SuporteConversa::create($outros + ['telefone' => '5527999990009', 'gestor_conversa_id' => 77, 'gestor_setor' => 'aguardando_menu', 'ultima_entrada_em' => now()]);
+    }
+
+    public function test_migracao_da_marca_da_casa_sobe_e_desce(): void
+    {
+        $migracao = require database_path('migrations/2026_12_26_120000_envio_de_tutorial_da_casa.php');
+        $this->assertTrue(Schema::hasColumn('suporte_tutorial_envios', 'da_casa'));
+        $migracao->down();
+        $this->assertFalse(Schema::hasColumn('suporte_tutorial_envios', 'da_casa'));
+        $this->assertTrue(Schema::hasColumns('suporte_tutorial_envios', ['a_pedido', 'situacao']), 'o resto da tabela fica');
+        $migracao->up();
+        $this->assertFalse(SuporteTutorialEnvio::create(['conversa_id' => $this->conversa()->id, 'sistema' => 'AlfaGym', 'codigo' => 'GYM-004', 'titulo' => 'x',
+            'status_no_catalogo' => 'rascunho'])->fresh()->da_casa, 'o que já existe é do cliente');
+    }
+
+    public function test_a_equipe_recebe_tambem_o_que_espera_o_app_e_pode_pedir_de_novo(): void
+    {
+        $casa = $this->daCasa();
+        $bloco = ['tutorial' => 'GYM-M13', 'acao' => 'responder'];
+        $e = $this->servico()->aceitar($casa, null, $bloco, self::OFERECIDOS, true);
+        $this->assertSame(['aguardando_versao_do_app', true, true], [$e->status_no_catalogo, $e->da_casa, $e->a_pedido], 'todo envio da equipe é a pedido');
+
+        $this->assertNull($this->servico()->aceitar($casa, null, $bloco, self::OFERECIDOS, true), 'com o primeiro a caminho, não sai outro');
+        $e->update(['situacao' => 'enviado', 'enviado_em' => now()]);
+        $this->assertNotNull($this->servico()->aceitar($casa, null, $bloco, self::OFERECIDOS, true), 'pediu de novo, sai de novo');
+
+        // O cliente continua sem o que espera o app (FR-006), e o envio dele não é da casa.
+        $c = $this->conversa();
+        $this->assertNull($this->servico()->aceitar($c, null, $bloco, self::OFERECIDOS, true));
+        $doCliente = $this->servico()->aceitar($c, null, ['tutorial' => 'GYM-004', 'acao' => 'responder'], self::OFERECIDOS, true);
+        $this->assertSame([false, false], [$doCliente->da_casa, $doCliente->a_pedido]);
+    }
+
+    public function test_a_escolha_da_equipe_le_so_as_ultimas_mensagens(): void
+    {
+        $casa = $this->daCasa();
+        foreach (['abre um chamado de catraca', 'cadastro de aluno', 'mensalidade', 'treino', 'recibo', 'me manda o vídeo do recibo'] as $texto) {
+            $casa->mensagens()->create(['direcao' => 'entrada', 'tipo' => 'text', 'texto' => $texto, 'enviada_em' => now()]);
+        }
+
+        $this->assertSame("me manda o vídeo do recibo\nrecibo\ntreino\nmensalidade", $this->servico()->paraOPedido($casa)['consulta'],
+            'a conversa da equipe quase nunca se encerra: o pedido de antes puxaria outro tutorial');
+    }
+
+    public function test_a_equipe_pede_o_video_e_ele_sai_depois_do_texto(): void
+    {
+        $casa = $this->daCasa();
+        $m = $casa->mensagens()->create(['wamid' => 'wamid.E1', 'direcao' => 'entrada', 'tipo' => 'text', 'texto' => 'me manda o vídeo da tela nova de treinos, o GYM-M13', 'enviada_em' => now()]);
+        SuportePedido::create(['conversa_id' => $casa->id, 'ate_mensagem_id' => $m->id, 'situacao' => 'pendente']);
+
+        $this->runner();
+        $job = $this->postJson(route('suporte.runner.proxima'), ['maquina' => 'wsl'])->assertOk()->json();
+        $this->assertSame(['sistemas' => null, 'consulta' => 'me manda o vídeo da tela nova de treinos, o GYM-M13', 'contexto' => 'casa'], $job['tutoriais']);
+        $this->assertStringContainsString("\n\n".Contexto::TUTORIAIS."\n\n", $job['prompt'], 'a máquina põe a seção aqui');
+        $this->assertStringContainsString('VÍDEOS TUTORIAIS (quando ele pedir o vídeo', $job['prompt']);
+        $this->assertStringContainsString('"tutorial": "o código do tutorial de TUTORIAIS EM VÍDEO', $job['prompt']);
+        $this->assertStringContainsString('mandar o vídeo tutorial de um sistema', $job['prompt'], 'está no que ele faz pela equipe');
+
+        $bloco = '<<<PEDRO {"resposta": "Joana, o GYM-M13 ainda aguarda a versão do app. Passo a passo: 1. Abra o app. 2. Toque em Treinos. O vídeo vai em seguida.",'
+            .' "acao": "responder", "resumo": "pediu o vídeo do GYM-M13", "tutorial": "gym-m13"} PEDRO>>>';
+        $this->postJson(route('suporte.runner.resposta', $job['id']), ['maquina' => 'wsl', 'texto' => $bloco, 'tutoriais' => self::OFERECIDOS])
+            ->assertOk()->assertExactJson(['ok' => true, 'tutorial' => true]);
+
+        $e = SuporteTutorialEnvio::sole();
+        $this->assertSame(['GYM-M13', 'aguardando_versao_do_app', true, 'pendente', $job['id'], null], [$e->codigo, $e->status_no_catalogo, $e->da_casa, $e->situacao, $e->pedido_id, $e->abertura_id]);
+        $this->assertCount(1, $this->chamadas('enviar'), 'o texto já saiu, e o vídeo vem depois');
+        $this->assertSame(0, \App\Models\SuporteGestorAbertura::count(), 'sem chamado');
+        $this->postJson(route('suporte.runner.tutoriais'), ['maquina' => 'wsl'])->assertOk()->assertJsonPath('envios.0.casa', true)->assertJsonPath('envios.0.codigo', 'GYM-M13');
+    }
+
+    public function test_sem_a_lista_oferecida_ou_com_o_texto_recusado_nao_nasce_envio(): void
+    {
+        $casa = $this->daCasa();
+        $bloco = '<<<PEDRO {"resposta": "Segue o passo a passo. O vídeo vai em seguida.", "acao": "responder", "resumo": "vídeo", "tutorial": "GYM-004"} PEDRO>>>';
+        $pedido = function () use ($casa) {
+            $m = $casa->mensagens()->create(['wamid' => 'wamid.'.uniqid(), 'direcao' => 'entrada', 'tipo' => 'text', 'texto' => 'o vídeo do GYM-004', 'enviada_em' => now()]);
+
+            return SuportePedido::create(['conversa_id' => $casa->id, 'ate_mensagem_id' => $m->id, 'situacao' => 'reservado', 'maquina' => 'wsl', 'reservado_em' => now()]);
+        };
+
+        $this->runner();
+        // A máquina antiga (sem a pasta) não manda a lista: a IA não inventa tutorial (FR-016).
+        $this->postJson(route('suporte.runner.resposta', $pedido()->id), ['maquina' => 'wsl', 'texto' => $bloco])->assertOk()->assertExactJson(['ok' => true]);
+        $this->assertSame(0, SuporteTutorialEnvio::count());
+
+        // O texto não saiu (o Gestor recusou): o vídeo também não sai.
+        $this->respostaDoTexto = [409, ['motivo' => 'janela_fechada']];
+        $this->postJson(route('suporte.runner.resposta', $pedido()->id), ['maquina' => 'wsl', 'texto' => $bloco, 'tutoriais' => self::OFERECIDOS])->assertOk()->assertExactJson(['ok' => true]);
+        $this->assertSame(0, SuporteTutorialEnvio::count());
+    }
+
+    public function test_o_pedido_do_cliente_ainda_nao_leva_tutoriais(): void
+    {
+        $c = $this->conversa();
+        $m = $c->mensagens()->create(['wamid' => 'wamid.C1', 'direcao' => 'entrada', 'tipo' => 'text', 'texto' => 'como cadastro um aluno novo?', 'enviada_em' => now()]);
+        SuportePedido::create(['conversa_id' => $c->id, 'ate_mensagem_id' => $m->id, 'situacao' => 'pendente']);
+
+        $this->runner();
+        $job = $this->postJson(route('suporte.runner.proxima'), ['maquina' => 'wsl'])->assertOk()->json();
+        $this->assertArrayNotHasKey('tutoriais', $job, 'o cliente ganha os dele junto das regras de cliente (FASE 4)');
+        $this->assertStringNotContainsString(Contexto::TUTORIAIS, $job['prompt']);
+        $this->assertStringNotContainsString('VÍDEOS TUTORIAIS', $job['prompt']);
+    }
+
+    public function test_a_lista_oferecida_passa_pelo_contrato(): void
+    {
+        $this->runner();
+        $resposta = fn (array $tutoriais) => $this->postJson(route('suporte.runner.resposta', 999), ['maquina' => 'wsl', 'texto' => 'x', 'tutoriais' => $tutoriais]);
+
+        $resposta(array_fill(0, 6, self::OFERECIDOS[0]))->assertUnprocessable()->assertJsonValidationErrors('tutoriais');
+        $resposta([['codigo' => 'gym 4'] + self::OFERECIDOS[0]])->assertUnprocessable()->assertJsonValidationErrors('tutoriais.0.codigo');
+        $resposta([['status' => 'arquivado'] + self::OFERECIDOS[0]])->assertUnprocessable()->assertJsonValidationErrors('tutoriais.0.status');
+        $resposta([['titulo' => str_repeat('t', 161)] + self::OFERECIDOS[0]])->assertUnprocessable()->assertJsonValidationErrors('tutoriais.0.titulo');
+    }
+
+    public function test_a_equipe_ouve_o_codigo_e_o_motivo_quando_o_video_nao_sai(): void
+    {
+        $casa = $this->daCasa();
+        $e = $this->envio($casa, ['da_casa' => true, 'a_pedido' => true, 'codigo' => 'GYM-M13', 'titulo' => 'Recurso novo do app', 'status_no_catalogo' => 'aguardando_versao_do_app']);
+
+        $this->runner();
+        $this->postJson(route('suporte.runner.tutorial-feito', $e->id), ['maquina' => 'wsl', 'nao_enviado' => 'arquivo ausente'])->assertOk()->assertExactJson(['ok' => false, 'situacao' => 'nao_enviado']);
+
+        $this->assertSame(['Não consegui enviar o vídeo do GYM-M13 agora (arquivo ausente). Ele está na pasta VIDEOS TUTORIAIS do OneDrive, em AlfaGym.'],
+            array_column(array_column($this->chamadas('enviar'), 'dados'), 'texto'));
+
+        // Pendente que nenhuma máquina pegou: o motivo vem do prazo.
+        $outro = $this->envio($casa, ['da_casa' => true, 'situacao' => 'pendente', 'maquina' => null, 'reservado_em' => null]);
+        $outro->forceFill(['created_at' => now()->subHour()])->save();
+        $this->servico()->vencidos(app(CanalWhatsApp::class));
+        $this->assertStringContainsString('do GYM-004 agora ('.TutoriaisDoPedro::SEM_MAQUINA.')', (string) array_column(array_column($this->chamadas('enviar'), 'dados'), 'texto')[1]);
+    }
+
+    public function test_o_codigo_do_tutorial_e_lido_do_bloco_e_o_video_aparece_no_historico(): void
+    {
+        $ler = fn (string $json) => Contexto::ler('<<<PEDRO '.$json.' PEDRO>>>');
+        $this->assertSame(['GYM-M13', false], array_values(array_intersect_key($ler('{"resposta": "ok", "acao": "responder", "tutorial": " gym-m13 "}'), array_flip(['tutorial', 'reenviar_video']))));
+        $this->assertNull($ler('{"resposta": "ok", "acao": "responder", "tutorial": "GYM 4"}')['tutorial']);
+        $this->assertNull($ler('{"resposta": "ok", "acao": "responder", "tutorial": null}')['tutorial']);
+        $this->assertNull($ler('{"resposta": "ok", "acao": "responder"}')['tutorial']);
+        $this->assertTrue($ler('{"resposta": "ok", "acao": "responder", "tutorial": "GYM-004", "reenviar_video": true}')['reenviar_video']);
+
+        // O Pedro sabe que o vídeo já foi: a conversa o mostra com o código e o título (FR-013).
+        $casa = $this->daCasa();
+        $casa->mensagens()->create(['direcao' => 'entrada', 'tipo' => 'text', 'texto' => 'manda o GYM-004', 'enviada_em' => now()]);
+        $casa->mensagens()->create(['direcao' => 'pedro', 'tipo' => 'tutorial', 'texto' => '[vídeo do tutorial GYM-004] Cadastrar um novo aluno', 'status' => 'enviada', 'enviada_em' => now()]);
+        $this->assertStringContainsString("CLIENTE: manda o GYM-004\nPEDRO: [vídeo do tutorial GYM-004] Cadastrar um novo aluno", app(Contexto::class)->prompt($casa->fresh()));
     }
 }

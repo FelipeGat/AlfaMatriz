@@ -5,8 +5,9 @@
 As rotas existentes foram conferidas em `routes/central-ia.php` e `SuportePedroRunnerController` em 26/12/2026.
 §3 e §4 e o lado do runner de §1 e §2 estão implementados (FASES 1 e 2, 26/12/2026, sem commit nem publicação) e
 testados em `tests/Feature/Suporte/PedroTutoriaisTest.php`, `tools/central-ia/test-tutoriais.mjs` e
-`tools/central-ia/test-suporte.mjs`. O lado do Matriz de §1 e §2 (`Pedro::reservar`, `resposta`) é da FASE 4 e
-continua `[PROPOSTA]`.
+`tools/central-ia/test-suporte.mjs`. O lado do Matriz de §1 e §2 (`Pedro::reservar`, `resposta`) está implementado
+para a equipe (FR-023, 26/12/2026, sem commit): só o pedido com `contexto = casa` leva o campo por ora. O do
+cliente continua `[PROPOSTA]`, da FASE 4.
 
 Correções da implementação: o código aceita `GYM-M01` (os 17 do app do aluno no catálogo de 26/12/2026 têm letra);
 o vídeo vai até 12 MB, o `upload_max_filesize = 12M` do Matriz em produção (`deploy/php-alfamatriz.ini`), e não 16.
@@ -24,7 +25,8 @@ A resposta 200 de hoje (`Pedro::reservar`: `id`, `agente`, `modelo`, `prompt`, `
 | tutoriais | object ou ausente | Conversa identificada (`PELO_NOME`, `CADASTRO`) ou da casa (`INTERNO`); ausente com `DESCONHECIDO` | O que o runner precisa para escolher |
 | tutoriais.sistemas | list<string> ou null | Lista só com `CADASTRO` (sistemas ativos do cliente); `null` nos outros | Filtro de sistema (FR-003, FR-016) |
 | tutoriais.consulta | string (até 2.000) | Sempre que `tutoriais` vai | As mensagens de entrada do atendimento de agora, as mais recentes primeiro, com transcrição no lugar do áudio |
-| tutoriais.contexto | `cliente` ou `casa` | Sempre que `tutoriais` vai | Casa só recebe quando pede (FR-019) |
+| tutoriais.contexto | `cliente` ou `casa` | Sempre que `tutoriais` vai | Casa só recebe quando pede (FR-019, FR-023). O runner repassa à escolha; valor desconhecido vale como `cliente`, o mais restrito |
+| tutoriais.consulta (casa) | string | `contexto = casa` | Só as 4 últimas mensagens de entrada (`TutoriaisDoPedro::CONSULTA_DA_CASA`): a conversa da equipe quase nunca se encerra |
 
 O `prompt` traz o marcador `⟦TUTORIAIS⟧` na posição da seção. Sem o campo `tutoriais`, o prompt não traz o marcador.
 
@@ -35,6 +37,9 @@ O `prompt` traz o marcador `⟦TUTORIAIS⟧` na posição da seção. Sem o camp
 - Com candidatos: troca por `## TUTORIAIS EM VÍDEO` com até 5 itens, cada um com código, sistema, módulo, título e
   as seções "Importante", "Passo a passo", "Erros comuns" e "Quando passar para uma pessoa" do `conhecimento.md`.
 - Sem candidato com nota: `## TUTORIAIS EM VÍDEO\n- (nenhum serve a esta mensagem)`.
+- `contexto = casa` (FR-023): lê também `aguardando_versao_do_app` (`DA_CASA`), não restringe o "App do aluno", e
+  cada item ganha ` · Status: <status>` na linha do sistema. Para os dois contextos, o código citado na consulta
+  ("GYM-004", "gym 004", "GYM004") passa à frente (`CITADO`).
 
 ## 2. Resposta — `POST suporte/{pedido}/resposta` (existente; campo novo no corpo)
 
@@ -46,7 +51,7 @@ Corpo de hoje: `texto`, `erro`, `transcricoes`. Ganha:
 | tutoriais.*.sistema | string | yes | até 40 |
 | tutoriais.*.codigo | string | yes | `^[A-Z]{2,5}-[A-Z0-9]{3}$` (`TutoriaisDoPedro::CODIGO`) |
 | tutoriais.*.titulo | string | yes | até 160 |
-| tutoriais.*.status | string | yes | `aprovado` ou `rascunho` |
+| tutoriais.*.status | string | yes | `aprovado`, `rascunho` ou `aguardando_versao_do_app` (`TutoriaisDoPedro::STATUS_DA_CASA`); quem decide se o status vale para a conversa é o `aceitar` |
 
 O `Pedro::concluir` recebe a lista e só aceita o `tutorial` do bloco que estiver nela (FR-016). A lista não é gravada:
 o que fica é o envio.
@@ -73,6 +78,7 @@ Reserva até 3 envios `pendente` (ordem de `id`, com `lockForUpdate`, como `aber
 | envios.*.sistema | string | "AlfaGym" |
 | envios.*.codigo | string | "GYM-004" |
 | envios.*.titulo | string | Título gravado na escolha |
+| envios.*.casa | bool | Pedido da equipe (`da_casa`, FR-023): o runner aceita também `aguardando_versao_do_app` ao reler o catálogo. Sem o campo, vale a regra do cliente |
 
 ### Error Responses
 

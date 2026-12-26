@@ -2,7 +2,7 @@
 
 **Feature**: `pedro-tutoriais-em-video`
 **Created**: 26/12/2026
-**Status**: Em implementação (FASES 1 e 2 em 26/12/2026, sem commit), clarificada em 26/12/2026 (quatro respostas do Felipe). Pedido do Felipe em 24/12/2026 pela
+**Status**: Em implementação (FASES 1 e 2 no ar na v2026.12.26; o pedido da equipe, FR-023, com commit em 26/12/2026 e fora do ar até o runner da máquina ser reinstalado), clarificada em 26/12/2026 (cinco respostas do Felipe). Pedido do Felipe em 24/12/2026 pela
 Central (chat Pedro(IA)), com o roteiro anexo "fazer o Pedro responder dúvidas com instrução por escrito + vídeo
 tutorial". Plano em `plan.md` (26/12/2026); código das FASES 1 e 2 sem commit.
 
@@ -75,6 +75,12 @@ responder por escrito como e enviar o video demonstrativo."
 - Q: Enquanto o número 4042-4157 e o token da Meta estão no Gestor, por onde o vídeo chega ao WhatsApp? → A: O
   Gestor só como passagem: uma rota nova que envia o vídeo sem guardar e sem atender (opção recomendada, escolhida
   pelo Felipe em 26/12/2026). Tirar o número do Gestor fica para uma frente própria.
+- Q: Como a equipe pega um vídeo? → A: Pedindo ao Pedro. (Felipe, 26/12/2026: "preciso que tanto o Rossini quanto o
+  Alexandre, quanto o Wallas, sempre que precisar de um vídeo eles possam pedir ao Pedro e ele entender o que eles
+  querem e enviar". Ele aprovou a proposta da mesma data: sem identificação de cliente nem chamado; rascunho e
+  "aguardando versão do app" também saem, com o status avisado; pedido de lista dá códigos e títulos; o mesmo vídeo
+  pode sair de novo; na dúvida, o Pedro lista os códigos e pergunta.) Os três números foram passados pelo Felipe na
+  mesma resposta; quem reconhece a pessoa é a lista de acesso interno (`AcessoInterno`), e não o código.
 
 ## User Scenarios & Testing
 
@@ -170,7 +176,8 @@ vídeo de um tutorial para conferir ou repassar.
 servidor. O pedido pela casa é como se testa sem cliente real.
 
 **Independent Test**: mudar o status de um tutorial no catálogo e conferir que a pergunta seguinte já respeita a
-mudança; do número interno, pedir "me manda o vídeo de como entregar o recibo".
+mudança; do número interno, pedir "me manda o vídeo de como entregar o recibo", "manda o GYM-M13" e "quais vídeos
+temos de mensalidade?".
 
 **Acceptance Scenarios**:
 
@@ -178,10 +185,18 @@ mudança; do número interno, pedir "me manda o vídeo de como entregar o recibo
    enviá-lo.
 2. **Given** um tutorial passou a `aguardando_versao_do_app` ou saiu do catálogo, **When** chega a pergunta
    seguinte, **Then** o Pedro já não o envia.
-3. **Given** alguém da casa pede o vídeo de um tutorial que pode ser usado, **When** o Pedro responde, **Then**
-   manda o passo a passo e o vídeo na conversa dessa pessoa, sem abrir chamado.
+3. **Given** alguém da casa pede o vídeo de um tutorial, **When** o Pedro responde, **Then** manda o passo a passo
+   e o vídeo na conversa dessa pessoa, sem abrir chamado.
 4. **Given** a pasta do OneDrive não está ao alcance, **When** o cliente pergunta, **Then** o Pedro segue o
    atendimento normal, com chamado, e não promete vídeo.
+5. **Given** o Rossini pede "manda o GYM-M13", em `aguardando_versao_do_app`, **When** o Pedro responde, **Then** o
+   texto diz que ele aguarda a versão do app e o vídeo sai.
+6. **Given** o Wallas pergunta "quais vídeos temos de mensalidade?", **When** o Pedro responde, **Then** lista os
+   códigos e títulos que vieram e não manda vídeo.
+7. **Given** o Alexandre pede "o vídeo de cadastro" e há mais de um candidato, **When** o Pedro responde, **Then**
+   lista de 2 a 3 códigos com o título e pergunta qual, sem mandar vídeo.
+8. **Given** o vídeo do GYM-004 já saiu para o Alexandre hoje, **When** ele pede de novo, **Then** o vídeo sai de
+   novo.
 
 ---
 
@@ -206,7 +221,10 @@ mudança; do número interno, pedir "me manda o vídeo de como entregar o recibo
   botão, o Pedro usa os "Erros comuns" e, se não bastar, passa à equipe.
 - **Cliente que só disse o nome:** se o cadastro não disser o sistema, vale o que ele disser; na dúvida, o Pedro
   pergunta (FR-003).
-- **Número da casa:** recebe tutorial só quando pede (User Story 4), nunca no meio de um pedido operacional.
+- **Número da casa:** recebe tutorial só quando pede (User Story 4, FR-023), nunca no meio de um pedido
+  operacional.
+- **A pessoa da equipe não está na lista de acesso interno:** para o Pedro ela é cliente, e valem as regras de
+  cliente (identificação e chamado). Quem acerta a lista é quem administra o Pedro, na tela do Pedro.
 - **Leitura do catálogo e envio sem custo novo:** usam a pasta do OneDrive já sincronizada nesta máquina e o canal
   atual do WhatsApp; nenhum serviço pago novo nem credencial nova no Git (FR-020).
 
@@ -228,8 +246,9 @@ mudança; do número interno, pedir "me manda o vídeo de como entregar o recibo
   o texto o traz.
 - **FR-005**: Depois do texto, o Pedro MUST enviar o vídeo do tutorial escolhido na mesma conversa, com o
   tutorial em `aprovado` ou `rascunho` (decisão de 26/12/2026: rascunho também sai com texto e vídeo).
-- **FR-006**: Tutorial em `aguardando_versao_do_app` MUST NOT dar texto nem vídeo: mostra uma versão do app que o
-  cliente ainda não tem. (Não perguntado em 26/12/2026; mantido da versão anterior.)
+- **FR-006**: Tutorial em `aguardando_versao_do_app` MUST NOT dar texto nem vídeo ao cliente: mostra uma versão do
+  app que ele ainda não tem. (Não perguntado em 26/12/2026; mantido da versão anterior.) A equipe é a exceção
+  (FR-023).
 - **FR-007**: Na dúvida entre tutoriais, ou quando a pergunta não bate claramente com nenhum, o Pedro MUST fazer
   uma pergunta curta antes e MUST NOT enviar vídeo nessa resposta.
 - **FR-008**: Sem tutorial que responda, o Pedro MUST seguir o atendimento normal, sem vídeo.
@@ -253,8 +272,8 @@ mudança; do número interno, pedir "me manda o vídeo de como entregar o recibo
   MUST NOT prometer vídeo.
 - **FR-018**: Tutorial novo ou com status mudado no catálogo MUST valer na pergunta seguinte, sem atualização
   programada.
-- **FR-019**: Alguém da casa MUST poder pedir ao Pedro o vídeo de um tutorial que pode ser usado, e recebê-lo na
-  própria conversa, sem chamado.
+- **FR-019**: Alguém da casa MUST poder pedir ao Pedro o vídeo de um tutorial, e recebê-lo na própria conversa, sem
+  chamado. O detalhe está no FR-023.
 - **FR-020**: A leitura do catálogo e o envio MUST NOT exigir serviço pago novo nem credencial nova no Git.
 - **FR-021**: Toda dúvida de uso de cliente identificado MUST ter chamado no Gestor. O Pedro MUST conferir se já
   há chamado aberto do mesmo assunto: havendo, informa o número ao cliente e continua nele; não havendo, abre e
@@ -263,6 +282,23 @@ mudança; do número interno, pedir "me manda o vídeo de como entregar o recibo
 - **FR-022**: O vídeo MUST chegar à Meta pelo Gestor, usado só como passagem: uma rota nova da integração com o
   Matriz que recebe o vídeo, envia à Meta pelo número 4042-4157 e não guarda o arquivo nem atende a conversa. Nem o
   Matriz nem o Gestor guardam cópia do vídeo (decisão de 26/12/2026).
+
+- **FR-023**: Quem está na lista de acesso interno (o Alexandre, o Rossini e o Wallas, pedido de 26/12/2026, e
+  quem mais estiver nela) MUST poder pedir um vídeo ao Pedro a qualquer momento, pela descrição ("me manda o vídeo
+  de cadastrar aluno") ou pelo código ("manda o GYM-004"), sem identificar cliente e sem abrir chamado. Para a
+  equipe:
+  - saem também os tutoriais em `rascunho` e em `aguardando_versao_do_app`, e o texto MUST dizer o status de quem
+    não está `aprovado` ("rascunho, ainda não aprovado"; "aguardando a versão do app");
+  - o "App do aluno" vale para qualquer pergunta, sem precisar falar do app;
+  - o mesmo vídeo MAY sair de novo no mesmo atendimento, mas nunca com outro do mesmo código a caminho;
+  - pedido de lista ("quais vídeos temos de mensalidade?") MUST dar códigos e títulos, sem mandar vídeo;
+  - com mais de um candidato e sem pedido claro, o Pedro MUST listar de 2 a 3 códigos com o título e perguntar
+    qual, sem escolher sozinho;
+  - quando o vídeo não sai, a frase MUST dizer o código e o motivo, e que o arquivo está na pasta do OneDrive;
+  - o envio MUST ficar marcado como da equipe no registro, para não entrar na conta do que resolve para o cliente
+    (SC-006).
+  A escolha considera só as últimas mensagens da pessoa: a conversa da equipe quase nunca se encerra, e o que foi
+  pedido dias antes puxaria outro tutorial.
 
 > Decisões de infraestrutura: leitura na hora, sem cópia no Matriz (FR-017, FR-018); idempotência do envio
 > (FR-015); o Gestor como passagem do vídeo até a Meta (FR-022). Como o vídeo sai desta máquina está em `plan.md`.

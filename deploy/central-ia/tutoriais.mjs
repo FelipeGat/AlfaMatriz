@@ -16,6 +16,13 @@ import { join } from 'node:path';
 export const CODIGO = /^[A-Z]{2,5}-[A-Z0-9]{3}$/;
 /** O que pode sair (FR-005); "aguardando_versao_do_app" nunca (FR-006). */
 export const EM_USO = new Set(['aprovado', 'rascunho']);
+/**
+ * O que a equipe pode pedir (FR-023): também o que espera a versão do app, que ela precisa conferir antes
+ * de o cliente ver. O Matriz confere de novo (TutoriaisDoPedro::STATUS_DA_CASA).
+ */
+export const DA_CASA = new Set([...EM_USO, 'aguardando_versao_do_app']);
+/** Quem cita o código ("manda o GYM-004") quer aquele: passa à frente de qualquer palavra em comum. */
+export const CITADO = 100;
 export const MAX_CANDIDATOS = 5;
 /** Quantos passam à segunda peneira, que lê o conhecimento.md: ler os 116 a frio custaria segundos. */
 export const PRIMEIRA_PENEIRA = 10;
@@ -53,9 +60,10 @@ const fala = (texto, termo) => new RegExp(`(^|[^a-z0-9])${termo.replace(/[.*+?^$
 /**
  * Os tutoriais que podem sair, de todos os catálogos da pasta. Entrada sem código, título, status ou
  * pasta fica de fora, e o código só na forma que o Matriz aceita: um código estranho faria o Matriz
- * recusar a resposta inteira do Pedro. Sem a pasta, falha — e o pedido sai sem tutoriais.
+ * recusar a resposta inteira do Pedro. Sem a pasta, falha — e o pedido sai sem tutoriais. O cliente
+ * fica com os em uso; a equipe passa `DA_CASA`.
  */
-export async function lerCatalogos(raiz) {
+export async function lerCatalogos(raiz, status = EM_USO) {
     const lista = [];
     for (const d of await readdir(raiz, { withFileTypes: true })) {
         if (!d.isDirectory()) continue;
@@ -64,7 +72,7 @@ export async function lerCatalogos(raiz) {
         try { catalogo = JSON.parse(await readFile(join(base, 'catalogo.json'), 'utf8')); } catch { continue; }
         const sistema = String(catalogo?.sistema || d.name).slice(0, 40);
         for (const t of Array.isArray(catalogo?.tutoriais) ? catalogo.tutoriais : []) {
-            if (!t || !CODIGO.test(String(t.id || '')) || typeof t.titulo !== 'string' || !t.titulo.trim() || !EM_USO.has(t.status) || !PASTA.test(String(t.pasta || ''))) continue;
+            if (!t || !CODIGO.test(String(t.id || '')) || typeof t.titulo !== 'string' || !t.titulo.trim() || !status.has(t.status) || !PASTA.test(String(t.pasta || ''))) continue;
             lista.push({ sistema, codigo: t.id, modulo: String(t.modulo || ''), titulo: t.titulo.trim().slice(0, 160), status: t.status,
                 pergunta: String(t.pergunta_do_cliente || ''), palavras: Array.isArray(t.palavras_chave) ? t.palavras_chave.map(String) : [], dir: join(base, t.pasta) });
         }
@@ -92,11 +100,12 @@ export function secoes(md) {
 /**
  * A nota de um tutorial contra as mensagens: palavra-chave inteira vale mais, depois as palavras do
  * título e das palavras-chave, depois as da pergunta do catálogo e do módulo. O "App do aluno" só para
- * quem fala do app (FR-002): a equipe da academia não recebe tutorial do aplicativo do aluno.
+ * quem fala do app (FR-002): a equipe da academia não recebe tutorial do aplicativo do aluno. A equipe
+ * da Alfa (`casa`, FR-023) pede o vídeo de qualquer módulo.
  */
-export function pontuar(t, texto, termos = raizes(texto)) {
+export function pontuar(t, texto, termos = raizes(texto), casa = false) {
     const n = normalizar(texto);
-    if (normalizar(t.modulo).startsWith('app do aluno') && !/(^|[^a-z])(app|aplicativo)([^a-z]|$)/.test(n)) return 0;
+    if (!casa && normalizar(t.modulo).startsWith('app do aluno') && !/(^|[^a-z])(app|aplicativo)([^a-z]|$)/.test(n)) return 0;
     let nota = 0;
     for (const p of t.palavras) if (normalizar(p).trim() && fala(n, normalizar(p).trim())) nota += 4;
     const fortes = new Set([...raizes(t.titulo), ...raizes(t.palavras.join(' '))]);
@@ -116,22 +125,28 @@ function pontuarParecidas(parecidas, termos) {
     return melhor * 2;
 }
 
-/** A seção do pedido à IA, no lugar do marcador ⟦TUTORIAIS⟧ (contrato runner-tutoriais §1). */
-export function secao(candidatos) {
+/**
+ * A seção do pedido à IA, no lugar do marcador ⟦TUTORIAIS⟧ (contrato runner-tutoriais §1). O status só
+ * para a equipe, que precisa dizê-lo (FR-023); para o cliente, rascunho e aprovado saem iguais (FR-005).
+ */
+export function secao(candidatos, casa = false) {
     if (!candidatos.length) return NENHUM_SERVE;
-    const itens = candidatos.map(c => [`### ${c.codigo} — ${c.titulo}`, `Sistema: ${c.sistema} · Módulo: ${c.modulo || '-'}`,
+    const itens = candidatos.map(c => [`### ${c.codigo} — ${c.titulo}`, `Sistema: ${c.sistema} · Módulo: ${c.modulo || '-'}${casa ? ` · Status: ${c.status}` : ''}`,
         c.importante && `Importante: ${c.importante}`, c.passo && `Passo a passo:\n${c.passo}`, c.erros && `Erros comuns:\n${c.erros}`,
         c.passar && `Quando passar para uma pessoa:\n${c.passar}`].filter(Boolean).join('\n'));
     return ['## TUTORIAIS EM VÍDEO', ...itens].join('\n\n');
 }
 
-async function escolher(raiz, { sistemas, consulta }, ler) {
-    const catalogo = await ler(raiz);
+async function escolher(raiz, { sistemas, consulta, contexto }, ler) {
+    const casa = contexto === 'casa';
+    const catalogo = await ler(raiz, casa ? DA_CASA : EM_USO);
     if (!catalogo.length) return { secao: SEM_TUTORIAIS, lista: [] };
     const doCliente = Array.isArray(sistemas) && sistemas.length ? new Set(sistemas.map(normalizar)) : null;
     const termos = raizes(consulta);
+    // "GYM-004", "gym 004" e "GYM004"; a leitura sobreposta acha o código mesmo colado a uma palavra ("aluno GYM 004").
+    const citados = new Set([...String(consulta || '').toUpperCase().matchAll(/(?=\b([A-Z]{2,5})[\s-]?([A-Z0-9]{3})\b)/g)].map(m => `${m[1]}-${m[2]}`));
     const primeiros = catalogo.filter(t => !doCliente || doCliente.has(normalizar(t.sistema)))
-        .map(t => ({ ...t, nota: pontuar(t, consulta, termos) })).filter(t => t.nota > 0)
+        .map(t => ({ ...t, nota: pontuar(t, consulta, termos, casa) + (citados.has(t.codigo) ? CITADO : 0) })).filter(t => t.nota > 0)
         .sort((a, b) => b.nota - a.nota).slice(0, PRIMEIRA_PENEIRA);
     const lidos = await Promise.all(primeiros.map(async t => {
         let s = secoes('');
@@ -140,7 +155,7 @@ async function escolher(raiz, { sistemas, consulta }, ler) {
     }));
     // A ordem do catálogo desempata: o sort do Node é estável.
     const candidatos = lidos.sort((a, b) => b.nota - a.nota).slice(0, MAX_CANDIDATOS);
-    return { secao: secao(candidatos), lista: candidatos.map(c => ({ sistema: c.sistema, codigo: c.codigo, titulo: c.titulo, status: c.status })) };
+    return { secao: secao(candidatos, casa), lista: candidatos.map(c => ({ sistema: c.sistema, codigo: c.codigo, titulo: c.titulo, status: c.status })) };
 }
 
 /**

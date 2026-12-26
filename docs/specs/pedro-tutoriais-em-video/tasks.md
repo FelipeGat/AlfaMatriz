@@ -7,6 +7,8 @@ Fonte: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data
 
 **Duas travas de ordem (Constitution Check do plano):**
 - FASE 4 só começa com a #763 commitada: `Pedro.php` e `Contexto.php` têm as alterações dela sem commit.
+  Exceção: o pedido da equipe (4.4) foi feito por cima da #763 ainda sem commit, com o "pode implementar" do Felipe
+  em 26/12/2026. Por isso o commit da #763 vem ANTES do desta frente, e o desta leva só o que mudou depois dela.
 - FASE 3 só começa com `routes/api.php` do Gestor commitado pela frente `central-notificacoes-cliente`.
 
 **Legenda de status:**
@@ -157,21 +159,35 @@ Ref: spec FR-001 a FR-008, FR-010, FR-019; contracts/runner-tutoriais.md §1; re
 
 - [ ] 4.2.1 `Contexto`: constante `TUTORIAIS = '⟦TUTORIAIS⟧'` no prompt do cliente, só quando o pedido leva `tutoriais`
 - [ ] 4.2.2 Regras: dúvida de uso e não defeito; só código da lista; passo a passo sem inventar e com o Importante; o vídeo vai em seguida, sem dizer que já foi; dois sistemas ou dúvida vaga: perguntar antes; App do aluno; não reenviar; escrever no jeito do Pedro sem copiar os "Textos para o Pedro"
-- [ ] 4.2.3 `promptInterno`: a seção e a regra para a casa pedir o vídeo de um tutorial (FR-019), sem chamado
-- [ ] 4.2.4 Bloco: `tutorial`, `reenviar_video` e `desfecho_tutorial` no exemplo do JSON e no `Contexto::ler` (código só `TutoriaisDoPedro::CODIGO`, `^[A-Z]{2,5}-[A-Z0-9]{3}$`: aceita o `GYM-M01` do app do aluno)
-- [ ] 4.2.5 `Contexto::mensagens`: a mensagem `tipo = tutorial` aparece no histórico como "[vídeo do tutorial X] título"
+- [x] 4.2.3 `promptInterno`: a seção e a regra para a casa pedir o vídeo de um tutorial (FR-019), sem chamado — `Contexto::TUTORIAIS_DA_CASA` e o marcador depois dos DADOS (26/12/2026)
+- [~] 4.2.4 Bloco: `tutorial`, `reenviar_video` e `desfecho_tutorial` no exemplo do JSON e no `Contexto::ler` (código só `TutoriaisDoPedro::CODIGO`, `^[A-Z]{2,5}-[A-Z0-9]{3}$`: aceita o `GYM-M01` do app do aluno)
+- [x] 4.2.5 `Contexto::mensagens`: a mensagem `tipo = tutorial` aparece no histórico como "[vídeo do tutorial X] título"
 - [ ] 4.2.6 Testes: marcador e regras só com conversa identificada ou da casa; `ler` com código válido, inválido e ausente; histórico com o vídeo enviado
 
 ### 4.3 Decisão no Pedro `[A]`
 
 Ref: spec FR-005, FR-009, FR-010, FR-012, FR-016, FR-021; quickstart cenários 1 a 4 e 9
 
-- [ ] 4.3.1 `Pedro::reservar`: acrescenta `tutoriais` com `TutoriaisDoPedro::paraOPedido`
-- [ ] 4.3.2 `SuportePedroRunnerController::resposta`: valida `tutoriais` (até 5, campos do contrato) e repassa ao `concluir`; devolve `tutorial: true` quando nasceu envio
-- [ ] 4.3.3 `Pedro::concluir`: depois de o texto sair, chama `aceitar` e `desfecho`; a abertura pedida na mesma resposta leva a linha do tutorial na descrição e o `abertura_id` no envio
-- [ ] 4.3.4 Casa: o envio nasce sem chamado; cliente não identificado: nunca nasce envio, mesmo com `tutorial` no bloco
+- [~] 4.3.1 `Pedro::reservar`: acrescenta `tutoriais` com `TutoriaisDoPedro::paraOPedido` — por ora só com `contexto = casa`
+- [x] 4.3.2 `SuportePedroRunnerController::resposta`: valida `tutoriais` (até 5, campos do contrato) e repassa ao `concluir`; devolve `tutorial: true` quando nasceu envio
+- [~] 4.3.3 `Pedro::concluir`: depois de o texto sair, chama `aceitar` e `desfecho`; a abertura pedida na mesma resposta leva a linha do tutorial na descrição e o `abertura_id` no envio
+- [x] 4.3.4 Casa: o envio nasce sem chamado; cliente não identificado: nunca nasce envio, mesmo com `tutorial` no bloco
 - [ ] 4.3.5 Testes de ponta com o Gestor falso: cenários 1, 2, 3, 4 e 9 do quickstart, com nomes fictícios
 - [ ] 4.3.6 Provar que os testes novos falham no código anterior (arquivo antigo por cima, rodar, restaurar conferindo o md5) e plantar um defeito por regra
+
+### 4.4 Pedido da equipe `[A]`
+
+Ref: spec FR-023, User Story 4 cenários 3 e 5 a 8; pedido do Felipe em 26/12/2026 (Alexandre, Rossini e Wallas)
+
+- [x] 4.4.1 Migração `2026_12_26_120000_envio_de_tutorial_da_casa` (`da_casa`, só a coluna no `down()`) e o campo no modelo
+- [x] 4.4.2 `aceitar`: a equipe recebe também `aguardando_versao_do_app`, todo envio dela é a pedido e pode repetir, nunca com outro do mesmo código a caminho
+- [x] 4.4.3 `paraOPedido`: a consulta da equipe só com as 4 últimas mensagens (`CONSULTA_DA_CASA`)
+- [x] 4.4.4 Falha para a equipe: a frase diz o código, o motivo e a pasta (`NAO_ENVIADO_A_CASA`), também no prazo vencido
+- [x] 4.4.5 Runner: `DA_CASA`, "App do aluno" sem restrição, código citado à frente (`CITADO`), status na seção; o envio da casa aceita o que espera a versão do app (`envios.*.casa`)
+- [x] 4.4.6 `AcessoInterno::oQueFaz`: o vídeo tutorial entra no que o Pedro faz pela equipe, para todo perfil
+- [x] 4.4.7 Testes: 9 em `PedroTutoriaisTest` e os casos da equipe em `test-tutoriais.mjs` e `test-suporte.mjs`; os novos falham no código anterior e cada regra tem um defeito plantado que eles pegam
+- [x] 4.4.8 Ensaio com o modelo real nos pedidos da equipe (pelo código, pela descrição, lista, ambíguo, sem tutorial), conferindo `tutorial` e `acao` — 26/12/2026, Sonnet, catálogo real do OneDrive (só leitura), dados fictícios: 13 de 14 respostas no 1º ensaio (7 pedidos, 2 rodadas); o "cadastrar um aluno novo" perguntou entre o GYM-004 e o JOR-001 uma vez, a regra passou a dizer que parecido de outro sistema não torna o pedido ambíguo, e no 2º ensaio (3 pedidos, 3 rodadas) os 9 de cadastro saíram certos (3 aluno → GYM-004, 3 colaborador → JOR-001, 3 "o vídeo de cadastro" perguntaram). Nenhuma resposta disse que o vídeo já tinha ido
+- [~] 4.4.9 Conferir na tela do Pedro que Alexandre, Rossini e Wallas estão na lista de acesso interno, com os números passados pelo Felipe em 26/12/2026 (quem administra o Pedro; o número não vai ao Git) — 26/12/2026, só na cópia local de 21/10/2026, porque a produção não é legível pela Central: o Wallas está com o número passado; o Alexandre está com outro número, o fixo, e o celular passado não está; o Rossini não está. Falta acertar na tela do Pedro em produção
 
 ---
 
@@ -181,7 +197,7 @@ Ref: spec FR-005, FR-009, FR-010, FR-012, FR-016, FR-021; quickstart cenários 1
 
 Ref: spec User Story 3, FR-011, FR-013, SC-006
 
-- [ ] 5.1.1 Consulta agregada por tutorial: enviados, resolveu, não resolveu, sem retorno, aguardando e falhas, com o motivo mais recente
+- [ ] 5.1.1 Consulta agregada por tutorial: enviados, resolveu, não resolveu, sem retorno, aguardando e falhas, com o motivo mais recente; os envios `da_casa` ficam fora (FR-023, SC-006)
 - [ ] 5.1.2 Bloco "Tutoriais em vídeo" em `resources/views/suporte/pedro.blade.php` com `x-tabela` e os tokens do redesign
 - [ ] 5.1.3 Conferir que a mensagem `tipo = tutorial` aparece como texto em Conversas, sem player
 - [ ] 5.1.4 Testes de feature: contagens com envios fictícios e acesso só de quem já vê a aba do Suporte
@@ -291,11 +307,11 @@ Matriz testa contra o Gestor falso.
 | 1 - Base no Matriz | 5 | 25 | A |
 | 2 - Runner | 3 | 15 | A |
 | 3 - Gestor: passagem do vídeo | 3 | 12 | A |
-| 4 - Pedido à IA e decisão | 3 | 15 | A |
+| 4 - Pedido à IA e decisão | 4 | 24 | A |
 | 5 - Registro na tela | 1 | 5 | M |
 | 6 - Prova | 3 | 11 | A, M |
 | 7 - Publicação | 4 | 12 | A |
-| **Total** | **22** | **95** | - |
+| **Total** | **23** | **104** | - |
 
 ## Escopo Coberto
 
@@ -308,7 +324,7 @@ Matriz testa contra o Gestor falso.
 | FR-011, FR-012, FR-013 | Registro do envio, desfecho e a mensagem na conversa | 1, 4, 5 |
 | FR-014, FR-015 | Frase curta na falha; resultado repetido não manda dois | 1, 2, 3 |
 | FR-016, FR-017, FR-018 | No máximo 5 candidatos; leitura na hora do OneDrive; mudança vale na pergunta seguinte | 2 |
-| FR-019 | A casa pede o vídeo, sem chamado | 4, 7 |
+| FR-019, FR-023 | A equipe pede o vídeo, sem chamado, também o que espera a versão do app | 4, 7 |
 | FR-020 | Sem serviço pago nem credencial nova no Git | 2, 7 |
 | FR-021 | Chamado em toda dúvida de uso, com o tutorial indicado | 4 |
 | FR-022 | Gestor só como passagem, sem guardar o vídeo | 1, 3 |

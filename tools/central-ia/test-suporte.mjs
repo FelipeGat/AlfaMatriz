@@ -234,9 +234,17 @@ console.log('PASSOU: suporte — orçamento gravado no Gestor com --apply e sem 
         tutoriais: { sistemas: ['AlfaGym'], consulta: 'bom dia', contexto: 'cliente' } }), agentes: { claude: '/bin/claude' }, tutoriais: '/pasta', lerTutoriais: async () => [],
         temWhisper: async () => true, transcrever: async () => 'como cadastro um aluno novo',
         escolherTutoriais: async (raiz, p) => { pedido = [raiz, p]; return { secao: 'SECAO $& $1', lista }; }, responder: async job => { prompt = job.prompt; return 'R'; } });
-    assert.deepEqual(pedido, ['/pasta', { sistemas: ['AlfaGym'], consulta: 'como cadastro um aluno novo\nbom dia' }]);
+    assert.deepEqual(pedido, ['/pasta', { sistemas: ['AlfaGym'], consulta: 'como cadastro um aluno novo\nbom dia', contexto: 'cliente' }]);
     assert.equal(prompt, 'ANTES\nSECAO $& $1\nCLIENTE: [áudio, transcrito] como cadastro um aluno novo', 'a seção entra literal, sem os padrões do replace');
     assert.deepEqual(enviados[1][1].tutoriais, lista);
+
+    // O pedido da equipe (FR-023) leva o contexto à escolha; valor estranho vale como cliente, o mais restrito.
+    for (const [contexto, esperado] of [['casa', 'casa'], ['outro', 'cliente']]) {
+        await atenderSuporte('wsl', { api: resposta({ id: 23, agente: 'claude', prompt: 'A ⟦TUTORIAIS⟧', tutoriais: { sistemas: null, consulta: 'manda o GYM-004', contexto } }),
+            agentes: { claude: '/bin/claude' }, tutoriais: '/pasta', lerTutoriais: async () => [],
+            escolherTutoriais: async (raiz, p) => { pedido = p; return { secao: 'S', lista: [] }; }, responder: async () => 'R' });
+        assert.equal(pedido.contexto, esperado);
+    }
 
     // Sem a pasta configurada: a seção diz que não há, e a lista vai vazia.
     enviados.length = 0;
@@ -258,7 +266,8 @@ console.log('PASSOU: suporte — orçamento gravado no Gestor com --apply e sem 
     const envios = [{ id: 1, sistema: 'AlfaGym', codigo: 'GYM-004' }, { id: 2, sistema: 'AlfaGym', codigo: 'GYM-M13' }, { id: 3, sistema: 'AlfaGym', codigo: 'GYM-015' },
         { id: 4, sistema: 'AlfaGym', codigo: 'GYM-100' }, { id: 5, sistema: 'AlfaJornada', codigo: 'GYM-004' }];
     const api = async (caminho, corpo) => { pedidos.push([caminho, corpo]); return caminho === 'suporte/tutoriais' ? { status: 200, json: { envios } } : { status: 200 }; };
-    const r = await enviarTutoriais('/pasta', 'wsl', { api, ler: async () => catalogo,
+    let lidoCom;
+    const r = await enviarTutoriais('/pasta', 'wsl', { api, ler: async (raiz, status) => { lidoCom = status; return catalogo; },
         tamanho: async f => { if (f.includes('GYM-015')) throw new Error('ENOENT'); return f.includes('GYM-100') ? ARQUIVO_MAXIMO + 1 : 900_000; },
         lerArquivo: async f => { lidos.push(f); return Buffer.from('MP4'); },
         apiArquivo: async (caminho, campos, conteudo, nome) => { arquivos.push([caminho, campos, conteudo.toString(), nome]); return 200; } });
@@ -270,6 +279,20 @@ console.log('PASSOU: suporte — orçamento gravado no Gestor com --apply e sem 
         ['suporte/tutoriais/5', { maquina: 'wsl', nao_enviado: 'fora de uso no catálogo' }]], 'o sistema também tem de bater');
     assert.deepEqual(arquivos, [['suporte/tutoriais/1', { maquina: 'wsl' }, 'MP4', 'tutorial-whatsapp.mp4']], 'o campo "arquivo" vai pelo apiArquivo');
     assert.deepEqual(lidos, [join(dir, 'GYM-004', 'tutorial-whatsapp.mp4')], 'só o que vai sai do disco');
+    assert.ok(lidoCom.has('aguardando_versao_do_app') && lidoCom.has('rascunho'), 'o catálogo é lido inteiro; quem filtra é o envio');
+
+    // O que espera a versão do app: sai para a equipe (FR-023), nunca para o cliente (FR-006).
+    const aguardando = [...catalogo, { sistema: 'AlfaGym', codigo: 'GYM-M13', titulo: 'Nova tela de treinos', status: 'aguardando_versao_do_app', dir: join(dir, 'GYM-M13') }];
+    const deCadaUm = [{ id: 7, sistema: 'AlfaGym', codigo: 'GYM-M13', casa: true }, { id: 8, sistema: 'AlfaGym', codigo: 'GYM-M13', casa: false },
+        { id: 9, sistema: 'AlfaGym', codigo: 'GYM-M13' }];
+    pedidos.length = 0;
+    arquivos.length = 0;
+    await enviarTutoriais('/pasta', 'wsl', { api: async (caminho, corpo) => { pedidos.push([caminho, corpo]); return caminho === 'suporte/tutoriais' ? { status: 200, json: { envios: deCadaUm } } : { status: 200 }; },
+        ler: async () => aguardando, tamanho: async () => 900_000, lerArquivo: async () => Buffer.from('MP4'),
+        apiArquivo: async (caminho, campos, conteudo, nome) => { arquivos.push(caminho); return 200; } });
+    assert.deepEqual(arquivos, ['suporte/tutoriais/7']);
+    assert.deepEqual(pedidos.slice(1), [['suporte/tutoriais/8', { maquina: 'wsl', nao_enviado: 'fora de uso no catálogo' }],
+        ['suporte/tutoriais/9', { maquina: 'wsl', nao_enviado: 'fora de uso no catálogo' }]], 'sem a marca, vale a regra do cliente');
 
     // A pasta sumiu entre a escolha e o envio.
     pedidos.length = 0;
