@@ -7,9 +7,9 @@
 
         <title>{{ config('app.name', 'AlfaMatriz') }}</title>
 
-        <link rel="icon" href="/icon-matriz-solid.svg" type="image/svg+xml">
-        <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <link rel="icon" href="/icon-matriz-solid.svg?v=2" type="image/svg+xml">
+        <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
         @include('layouts._cabeca-celular')
 
 
@@ -59,8 +59,7 @@
                          lado, encostada à esquerda ela ficava desamarrada do
                          resto do conteúdo. --}}
                     <a href="/" class="flex items-center justify-center gap-2.5">
-                        <img src="/icon-matriz-solid.svg" alt="" class="h-9 w-9 shrink-0">
-                        <img src="/alfamatriz.png?v=2" alt="AlfaMatriz" class="h-[17px] w-auto shrink-0">
+                        <x-application-logo icone="h-[30px] w-[30px]" wordmark="h-[22px]" class="!gap-2.5" />
                     </a>
 
                     {{ $slot }}

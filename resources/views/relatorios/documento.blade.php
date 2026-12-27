@@ -23,8 +23,9 @@
     // A marca embutida como data URI: o dompdf não busca URL por padrão, e
     // assim prévia, PDF e impressão carregam as mesmas imagens sem depender
     // de rede. O par é o padrão da identidade (sidebar, login): ícone +
-    // wordmark. O ícone é o PNG rasterizado do `icon-matriz-solid.svg` —
-    // o SVG original usa <mask>, que o dompdf não desenha.
+    // wordmark. O ícone é PNG porque o SVG da marca escolhe a cor do ponto por
+    // `prefers-color-scheme`, que o dompdf não entende; e os dois são os de
+    // fundo claro, porque a folha é sempre branca.
     $icone = 'data:image/png;base64,'.base64_encode(file_get_contents(public_path('icon-matriz-solid.png')));
     $logo = 'data:image/png;base64,'.base64_encode(file_get_contents(public_path('alfamatriz.png')));
 
@@ -85,10 +86,12 @@
 
         /* ---- Cabeçalho do documento ---- */
         .cabecalho { width: 100%; border-collapse: collapse; }
-        .cabecalho td { vertical-align: bottom; }
-        {{-- As mesmas proporções da sidebar: o ícone quase dobra a altura do
-             wordmark (28px × 15px lá; 2.8em × 1.5em aqui). --}}
-        .icone { height: 2.8em; width: auto; vertical-align: middle; }
+        {{-- O respiro no alto é do ícone: centrado na linha do texto, ele passa
+             do topo da célula, e no PDF a folha cortava essa ponta. --}}
+        .cabecalho td { vertical-align: bottom; padding-top: 0.5em; }
+        {{-- As mesmas proporções da sidebar: o ícone é um terço maior que o
+             wordmark (20px × 15px lá; 2em × 1.5em aqui). --}}
+        .icone { height: 2em; width: auto; vertical-align: middle; }
         .logo { height: 1.5em; width: auto; vertical-align: middle; margin-left: 0.55em; }
         .titulo { font-size: 2em; font-weight: bold; margin-top: 0.35em; }
         .meta { text-align: right; font-size: 0.82em; color: #5d6e75; line-height: 1.7; }
