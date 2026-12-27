@@ -1,6 +1,6 @@
 @php
     $campo = 'w-full rounded-control border border-btn-line bg-canvas px-2.5 py-1.5 text-[13px] text-ink focus:border-brand focus:outline-none';
-    $rotulo = 'mb-1 block font-mono text-[10.5px] uppercase tracking-caps text-ink-faint';
+    $rotulo = 'mb-1 block font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint';
     $botao = 'inline-flex h-[30px] items-center rounded-control bg-brand px-3.5 text-[12.5px] font-semibold text-on-brand hover:bg-brand-bright';
 @endphp
 <x-app-layout>
@@ -15,7 +15,7 @@
         <p class="text-[12.5px] text-ink-dim">Apelido curto e comum (como "Centro") pode casar com uma frase que não é sobre o cliente. Use o que só ele é chamado.</p>
 
         <x-tabela min="640px">
-                <thead><tr class="text-left font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                <thead><tr class="text-left font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                     <th class="px-3 py-2">Apelido</th><th class="px-3 py-2">Complemento</th><th class="px-3 py-2">Cliente no Gestor</th><th class="px-3 py-2"></th>
                 </tr></thead>
                 <tbody>
