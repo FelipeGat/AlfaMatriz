@@ -182,7 +182,9 @@ class AcessoInterno
     {
         $faz = ['consultar os atendimentos abertos do Gestor e qualquer um citado pelo número, com a etapa, quem está com ele e a próxima visita',
             'consultar a agenda dos técnicos (de 7 dias atrás a 14 à frente)',
-            'registrar atendimento no Gestor (novo, vincular a um aberto ou reabrir um concluído, com técnico e horário), sempre depois da prévia e do "sim"'];
+            'registrar atendimento no Gestor (novo, vincular a um aberto ou reabrir um concluído, com técnico e horário), sempre depois da prévia e do "sim"',
+            // pedro-tutoriais-em-video, FR-023: qualquer perfil, porque o vídeo usa dados fictícios.
+            'mandar o vídeo tutorial de um sistema, pela descrição ou pelo código, com o passo a passo, e listar os vídeos de um assunto'];
         if (self::alteraAgenda($acesso)) {
             $faz[] = 'lançar, corrigir ou cancelar visitas da agenda, depois da prévia e do "sim"';
         }

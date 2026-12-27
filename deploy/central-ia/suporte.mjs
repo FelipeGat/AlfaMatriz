@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { modeloArgs, permissoes } from './politica.mjs';
 import { analisarVideoCurto, transcreverAudioCurto, whisperInstalado } from './transcricao.mjs';
-import { ARQUIVO_MAXIMO, lerCatalogos, tutoriaisParaOPedido, VIDEO } from './tutoriais.mjs';
+import { ARQUIVO_MAXIMO, DA_CASA, EM_USO, lerCatalogos, tutoriaisParaOPedido, VIDEO } from './tutoriais.mjs';
 
 /**
  * O Pedro, atendente do suporte no WhatsApp (docs/specs/suporte-pedro-whatsapp).
@@ -135,7 +135,7 @@ export async function atenderSuporte(maquina, { api, agentes, responder = respon
     let oferecidos = null;
     if (pedeTutoriais) {
         const consulta = [...transcricoes.map(t => t.texto), String(r.json.tutoriais.consulta || '')].filter(Boolean).join('\n');
-        const t = await escolherTutoriais(tutoriais, { sistemas: r.json.tutoriais.sistemas ?? null, consulta });
+        const t = await escolherTutoriais(tutoriais, { sistemas: r.json.tutoriais.sistemas ?? null, consulta, contexto: r.json.tutoriais.contexto === 'casa' ? 'casa' : 'cliente' });
         job.prompt = job.prompt.replace('⟦TUTORIAIS⟧', () => t.secao);
         oferecidos = t.lista;
     }
@@ -148,12 +148,13 @@ export async function atenderSuporte(maquina, { api, agentes, responder = respon
 
 /**
  * Onde está o vídeo de um envio, ou por que ele não sai (contrato runner-tutoriais §4). O catálogo é
- * relido: o tutorial pode ter saído de uso entre a escolha e o envio (edge case da spec).
+ * relido: o tutorial pode ter saído de uso entre a escolha e o envio (edge case da spec). O pedido da
+ * equipe (`casa`, FR-023) também leva o que espera a versão do app; o do cliente, nunca (FR-006).
  */
 async function videoDoEnvio(catalogo, envio, tamanho) {
     if (!catalogo) return { motivo: 'pasta fora do alcance' };
     const t = catalogo.find(x => x.sistema === envio.sistema && x.codigo === envio.codigo);
-    if (!t) return { motivo: 'fora de uso no catálogo' };
+    if (!t || !(envio.casa === true ? DA_CASA : EM_USO).has(t.status)) return { motivo: 'fora de uso no catálogo' };
     const arquivo = join(t.dir, VIDEO);
     let bytes;
     try { bytes = await tamanho(arquivo); } catch { return { motivo: 'arquivo ausente' }; }
@@ -171,7 +172,7 @@ export async function enviarTutoriais(raiz, maquina, { api, apiArquivo, log = ()
     const envios = r.json?.envios || [];
     if (!envios.length) return { status: 200, feitos: 0 };
     let catalogo = null;
-    try { catalogo = await ler(raiz); } catch {}
+    try { catalogo = await ler(raiz, DA_CASA); } catch {}
     let feitos = 0;
     for (const e of envios) {
         const v = await videoDoEnvio(catalogo, e, tamanho);

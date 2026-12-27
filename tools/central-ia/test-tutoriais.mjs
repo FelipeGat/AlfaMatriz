@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lerCatalogos, NENHUM_SERVE, SEM_TUTORIAIS, secoes, tutoriaisParaOPedido } from '../../deploy/central-ia/tutoriais.mjs';
+import { DA_CASA, lerCatalogos, NENHUM_SERVE, SEM_TUTORIAIS, secoes, tutoriaisParaOPedido } from '../../deploy/central-ia/tutoriais.mjs';
 
 /** Uma pasta como a do OneDrive: catálogo por sistema, uma pasta por tutorial. */
 function pastaDeTutoriais() {
@@ -97,6 +97,23 @@ try {
     assert.deepEqual(lenta, { secao: SEM_TUTORIAIS, lista: [] });
     assert.ok(Date.now() - inicio < 1000, 'o prazo corta a espera');
 
+    // A equipe (FR-023): o que espera a versão do app também vem, com o status na seção; o app do aluno sem falar
+    // do app; e o código citado passa à frente.
+    assert.ok((await lerCatalogos(raiz, DA_CASA)).some(c => c.codigo === 'GYM-M13'));
+    const daCasa = (consulta) => tutoriaisParaOPedido(raiz, { sistemas: null, consulta, contexto: 'casa' });
+    r = await daCasa('me manda o vídeo do treino');
+    assert.deepEqual(r.lista.map(c => c.codigo).sort(), ['GYM-M01', 'GYM-M13'], 'a equipe recebe o do app sem dizer "app"');
+    assert.ok(r.secao.includes('Módulo: App do aluno · Status: aguardando_versao_do_app'), 'o status, para ela dizer');
+    r = await daCasa('manda o gym 015 pro cliente, e aquele de aluno');
+    assert.equal(r.lista[0].codigo, 'GYM-015', 'o código citado vem primeiro, mesmo com outras palavras na mensagem');
+    r = await daCasa('manda o GYM-M13');
+    assert.deepEqual(r.lista[0], { sistema: 'AlfaGym', codigo: 'GYM-M13', titulo: 'Nova tela de treinos do app', status: 'aguardando_versao_do_app' });
+    // O cliente continua sem: nem citando o código (FR-006), e sem o status na seção.
+    r = await escolher('manda o GYM-M13 no aplicativo', ['AlfaGym']);
+    assert.ok(!r.lista.some(c => c.codigo === 'GYM-M13'));
+    r = await escolher('como cadastro um aluno novo?', ['AlfaGym']);
+    assert.ok(r.lista.length && !r.secao.includes('Status:'), 'com candidatos, e sem o status');
+
     // Mudança no catálogo vale na pergunta seguinte (FR-018): não há cópia guardada.
     const base = join(raiz, 'AlfaGym', 'Treinamento');
     const cat = JSON.parse((await import('node:fs')).readFileSync(join(base, 'catalogo.json'), 'utf8'));
@@ -109,4 +126,4 @@ try {
 } finally {
     rmSync(raiz, { recursive: true, force: true });
 }
-console.log('PASSOU: tutoriais — catálogo lido na hora, só aprovado e rascunho, até 5 do sistema do cliente, app só para o app, sem pasta ou lento sai sem tutoriais.');
+console.log('PASSOU: tutoriais — catálogo lido na hora, só aprovado e rascunho, até 5 do sistema do cliente, app só para o app, sem pasta ou lento sai sem tutoriais; a equipe vê tudo, com o status, e acha pelo código.');

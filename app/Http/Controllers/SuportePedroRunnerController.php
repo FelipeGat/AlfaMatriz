@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CentralIaRunner;
 use App\Models\SuporteGestorAbertura;
+use App\Models\SuporteTutorialEnvio;
 use App\Services\Suporte\Atendimento;
 use App\Services\Suporte\CanalWhatsApp;
 use App\Services\Suporte\DiretorioGestor;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 
 /**
  * A porta do runner para o Pedro (docs/specs/suporte-pedro-whatsapp): a máquina
@@ -32,10 +34,15 @@ class SuportePedroRunnerController extends Controller
     {
         $this->maquina($request);
         $d = $request->validate(['texto' => ['nullable', 'string', 'max:40000'], 'erro' => ['nullable', 'string', 'max:500'],
-            'transcricoes' => ['nullable', 'array', 'max:5'], 'transcricoes.*.id' => ['required', 'integer'], 'transcricoes.*.texto' => ['required', 'string', 'max:8000']]);
-        $pedro->concluir($request->user(), $pedido, $d['texto'] ?? null, $d['erro'] ?? null, $d['transcricoes'] ?? []);
+            'transcricoes' => ['nullable', 'array', 'max:5'], 'transcricoes.*.id' => ['required', 'integer'], 'transcricoes.*.texto' => ['required', 'string', 'max:8000'],
+            // O que a máquina ofereceu à IA (contrato runner-tutoriais §2): o Pedro só aceita o tutorial que estiver aqui (FR-016).
+            'tutoriais' => ['nullable', 'array', 'max:5'], 'tutoriais.*.sistema' => ['required', 'string', 'max:40'],
+            'tutoriais.*.codigo' => ['required', 'string', 'regex:'.TutoriaisDoPedro::CODIGO], 'tutoriais.*.titulo' => ['required', 'string', 'max:160'],
+            'tutoriais.*.status' => ['required', Rule::in(TutoriaisDoPedro::STATUS_DA_CASA)]]);
+        $pedro->concluir($request->user(), $pedido, $d['texto'] ?? null, $d['erro'] ?? null, $d['transcricoes'] ?? [], $d['tutoriais'] ?? []);
 
-        return response()->json(['ok' => true]);
+        // A máquina busca o vídeo já na volta seguinte, e não daqui a 10 s (SC-004).
+        return response()->json(['ok' => true] + (SuporteTutorialEnvio::where('pedido_id', $pedido)->where('situacao', 'pendente')->exists() ? ['tutorial' => true] : []));
     }
 
     /** O retrato do Gestor (só leitura, a cada 10 min): clientes ativos com telefones e atendimentos recentes. */
@@ -276,8 +283,9 @@ class SuportePedroRunnerController extends Controller
         $maquina = $this->maquina($request);
         $this->exigirConta($request);
 
+        // "casa": o pedido é da equipe, e o tutorial que espera a versão do app também sai (FR-023).
         return response()->json(['envios' => $tutoriais->reservar($maquina)->map(fn ($e) => ['id' => $e->id, 'sistema' => $e->sistema, 'codigo' => $e->codigo,
-            'titulo' => $e->titulo])->values()]);
+            'titulo' => $e->titulo, 'casa' => (bool) $e->da_casa])->values()]);
     }
 
     /**

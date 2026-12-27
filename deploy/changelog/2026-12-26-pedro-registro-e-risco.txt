@@ -1,0 +1,14 @@
+<b>📋 AlfaMatriz — Changelog 26/12/2026</b>
+<i>Suporte: o Pedro só promete o que registrou e avisa na hora quando há risco</i>
+
+<b>✨ Novidades</b>
+• <b>Chamado antes da promessa.</b> O Pedro não diz mais "registrei" ou "abri o chamado" por conta própria. O número do chamado só chega ao cliente depois que o Gestor grava.
+• <b>Resumo pronto para quem assume.</b> Ao passar a conversa, o Pedro entrega quem é o cliente, o problema, o risco e o que as fotos, o vídeo ou o áudio mostram. Quem assume não precisa perguntar de novo.
+• <b>Risco de segurança com prioridade.</b> Portão que se solta, local aberto, fechadura quebrada ou alarme parado abrem o chamado com prioridade alta. Quando a conversa passa a uma pessoa, o sino mostra "RISCO" e o grupo do suporte no Telegram é avisado na hora, sem esperar a abertura do dia seguinte.
+• <b>Retorno com dia.</b> Fora do horário, o cliente ouve quando a equipe volta, por exemplo "amanhã a partir das 08:00" ou "na segunda-feira a partir das 08:00", e não mais "no próximo horário de atendimento".
+
+<b>ℹ️ Continua igual</b>
+• Cliente do cadastro que escreve à noite segue recebendo o aviso fixo com o plantão.
+
+<i>Versão v2026.12.26.2</i>
+<i>AlfaMatriz • Alfa Solucoes Tecnologicas</i>

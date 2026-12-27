@@ -42,8 +42,9 @@ Um vídeo que o Pedro decidiu mandar numa conversa (FR-011).
 | sistema | string(40) | not null | "AlfaGym" |
 | codigo | string(20) | not null | "GYM-004" |
 | titulo | string(160) | not null | Título do catálogo na hora da escolha |
-| status_no_catalogo | string(30) | not null | `aprovado` ou `rascunho`, na hora da escolha |
-| a_pedido | boolean | default false | O cliente pediu o vídeo de novo (FR-009, edge case) |
+| status_no_catalogo | string(30) | not null | `aprovado` ou `rascunho`, na hora da escolha; para a equipe, também `aguardando_versao_do_app` (FR-023) |
+| a_pedido | boolean | default false | O cliente pediu o vídeo de novo (FR-009, edge case); todo envio da equipe é a pedido |
+| da_casa | boolean | default false | Pedido de alguém da lista de acesso interno (FR-023). Fica fora da conta do que resolve para o cliente (SC-006) e diz à máquina que o "aguardando versão do app" também sai. Migração `2026_12_26_120000_envio_de_tutorial_da_casa`, 26/12/2026 |
 | situacao | string(20) | not null, default `pendente` | Ver transições |
 | motivo | string(255) | nullable | Por que falhou ou não foi enviado |
 | maquina | string(64) | nullable | Runner que reservou |
@@ -57,7 +58,7 @@ Um vídeo que o Pedro decidiu mandar numa conversa (FR-011).
 **Índices**: (`situacao`, `id`) para a fila da máquina; (`conversa_id`, `codigo`) para o "já enviado neste
 atendimento" (FR-009); (`codigo`, `situacao`) para o relatório por tutorial (SC-006).
 
-**Migração**: aditiva, com `down()` que só apaga a tabela; roda em MariaDB e em SQLite (Constituição V). Nenhum dado
+**Migração**: aditiva, com `down()` que só apaga a tabela (a da `da_casa`, que só apaga a coluna); roda em MariaDB e em SQLite (Constituição V). Nenhum dado
 de produção é alterado.
 
 ### State transitions
@@ -107,7 +108,7 @@ histórico do prompt (`Contexto::mensagens`).
 
 | Campo | Valores | Lido por |
 |-------|---------|----------|
-| tutorial | código de um item de `## TUTORIAIS EM VÍDEO`, ou `null` | `Contexto::ler` (só `TutoriaisDoPedro::CODIGO`, `^[A-Z]{2,5}-[A-Z0-9]{3}$`); `Pedro::concluir` confere contra a lista oferecida |
+| tutorial | código de um item de `## TUTORIAIS EM VÍDEO`, ou `null` | `Contexto::ler` (só `TutoriaisDoPedro::CODIGO`, `^[A-Z]{2,5}-[A-Z0-9]{3}$`, em maiúsculas: "gym-004" vale como "GYM-004"); `Pedro::concluir` confere contra a lista oferecida. No pedido da equipe desde 26/12/2026 (FR-023) |
 | reenviar_video | `true` só quando o cliente pediu o vídeo de novo | `Pedro::concluir` (FR-009) |
 | desfecho_tutorial | `resolveu`, `nao_resolveu` ou `null` | `Pedro::concluir`: grava no último envio `enviado` sem desfecho da conversa |
 

@@ -32,6 +32,19 @@ class TutoriaisDoPedro
     public const STATUS_EM_USO = ['aprovado', 'rascunho'];
 
     /**
+     * O que a equipe pode pedir (FR-023): também o que espera a versão do app, porque ela precisa conferir
+     * esses vídeos antes de o cliente vê-los. O texto diz o status (regra do Contexto::TUTORIAIS_DA_CASA).
+     */
+    public const STATUS_DA_CASA = ['aprovado', 'rascunho', 'aguardando_versao_do_app'];
+
+    /**
+     * Quantas mensagens da equipe entram na escolha: as mesmas 4 que o pedido interno já lê
+     * (Contexto::promptInterno). A conversa da casa quase nunca se encerra, e o pedido de dias atrás
+     * puxaria o tutorial de outro assunto.
+     */
+    public const CONSULTA_DA_CASA = 4;
+
+    /**
      * O maior vídeo que passa (KB): o `upload_max_filesize = 12M` do Matriz em produção
      * (deploy/php-alfamatriz.ini), abaixo dos 16 MB do Gestor. O maior tutorial-whatsapp.mp4 tinha
      * 964.471 bytes em 26/12/2026. A máquina confere antes de mandar (tutoriais.mjs, ARQUIVO_MAXIMO).
@@ -46,6 +59,12 @@ class TutoriaisDoPedro
      * ficar esperando um vídeo que não vem. No jeito do Pedro (Contexto::HUMANO): curto e formal.
      */
     public const NAO_ENVIADO = 'Não consegui enviar o vídeo agora, mas o passo a passo acima mostra o mesmo caminho.';
+
+    /**
+     * A mesma falha, para a equipe (FR-023): o código e o motivo, que dizem o que acertar no catálogo, e
+     * onde o arquivo está, para ela não ficar sem o vídeo.
+     */
+    public const NAO_ENVIADO_A_CASA = 'Não consegui enviar o vídeo do %s agora (%s). Ele está na pasta VIDEOS TUTORIAIS do OneDrive, em %s.';
 
     /** Pendente que nenhuma máquina pegou: o cliente fica sabendo (Decision 5). */
     public const SEM_MAQUINA = 'nenhuma máquina pegou o envio';
@@ -74,14 +93,16 @@ class TutoriaisDoPedro
             $sistemas = $c->cliente->sistemas->filter(fn ($s) => (bool) $s->pivot->ativo)->pluck('nome')->map(fn ($n) => (string) $n)->values()->all() ?: null;
         }
 
-        return ['sistemas' => $sistemas, 'consulta' => $this->consulta($c), 'contexto' => $nivel === Identificacao::INTERNO ? 'casa' : 'cliente'];
+        $casa = $nivel === Identificacao::INTERNO;
+
+        return ['sistemas' => $sistemas, 'consulta' => $this->consulta($c, $casa), 'contexto' => $casa ? 'casa' : 'cliente'];
     }
 
     /** As mensagens do cliente no atendimento de agora, as mais recentes primeiro, com o áudio transcrito no lugar. */
-    private function consulta(SuporteConversa $c): string
+    private function consulta(SuporteConversa $c, bool $casa = false): string
     {
         $texto = '';
-        foreach ($c->mensagensDoAtendimento()->reorder()->where('direcao', 'entrada')->orderByDesc('id')->limit(30)->get() as $m) {
+        foreach ($c->mensagensDoAtendimento()->reorder()->where('direcao', 'entrada')->orderByDesc('id')->limit($casa ? self::CONSULTA_DA_CASA : 30)->get() as $m) {
             $linha = trim((string) ($m->transcricao ?: $m->texto));
             if ($linha === '') {
                 continue;
@@ -105,6 +126,9 @@ class TutoriaisDoPedro
      * tenta de novo sozinho (edge case "falha no envio") — a não ser que o cliente peça, e aí o registro
      * diz que foi a pedido. Envio ainda a caminho nunca ganha um segundo.
      *
+     * A equipe (FR-023) só recebe quando pede, então todo envio dela é a pedido e pode repetir; também sai o
+     * que espera a versão do app. O envio fica marcado como da casa, fora da conta do cliente (SC-006).
+     *
      * @param  array{tutorial?: ?string, reenviar_video?: bool, acao?: string}  $bloco
      * @param  list<array{sistema: string, codigo: string, titulo: string, status: string}>  $oferecidos
      */
@@ -115,23 +139,24 @@ class TutoriaisDoPedro
             return null;
         }
         $nivel = app(Identificacao::class)->nivel($c);
-        $acoes = $nivel === Identificacao::INTERNO ? ['responder'] : ['responder', 'abrir_atendimento'];
+        $casa = $nivel === Identificacao::INTERNO;
+        $acoes = $casa ? ['responder'] : ['responder', 'abrir_atendimento'];
         if ($nivel === Identificacao::DESCONHECIDO || ! in_array($bloco['acao'] ?? null, $acoes, true)) {
             return null;
         }
         $t = collect($oferecidos)->first(fn ($o) => ($o['codigo'] ?? null) === $codigo);
-        if (! $t || ! in_array($t['status'] ?? null, self::STATUS_EM_USO, true)) {
+        if (! $t || ! in_array($t['status'] ?? null, $casa ? self::STATUS_DA_CASA : self::STATUS_EM_USO, true)) {
             return null;
         }
         $doAtendimento = $this->doAtendimento($c)->where('codigo', $codigo);
-        $aPedido = ! empty($bloco['reenviar_video']);
+        $aPedido = $casa || ! empty($bloco['reenviar_video']);
         if ((clone $doAtendimento)->whereIn('situacao', ['pendente', 'reservado'])->exists() || (! $aPedido && $doAtendimento->exists())) {
             return null;
         }
 
         return SuporteTutorialEnvio::create(['conversa_id' => $c->id, 'pedido_id' => $pedido?->id, 'abertura_id' => $aberturaId,
             'sistema' => mb_substr((string) $t['sistema'], 0, 40), 'codigo' => $codigo, 'titulo' => mb_substr((string) $t['titulo'], 0, 160),
-            'status_no_catalogo' => (string) $t['status'], 'a_pedido' => $aPedido, 'situacao' => 'pendente']);
+            'status_no_catalogo' => (string) $t['status'], 'a_pedido' => $aPedido, 'da_casa' => $casa, 'situacao' => 'pendente']);
     }
 
     /** Os envios do atendimento em curso: desde o último encerramento, a marca de SuporteConversa::fimDoAtendimentoAnterior. */
@@ -241,21 +266,21 @@ class TutoriaisDoPedro
     {
         $e->update(['situacao' => $situacao, 'motivo' => mb_substr($motivo !== '' ? $motivo : 'sem motivo', 0, 255)]);
         if ($avisar) {
-            $this->avisar($e->conversa, $canal);
+            $this->avisar($e, $canal);
         }
 
         return $e;
     }
 
-    private function avisar(SuporteConversa $c, CanalWhatsApp $canal): void
+    private function avisar(SuporteTutorialEnvio $e, CanalWhatsApp $canal): void
     {
-        $c = $c->fresh();
+        $c = $e->conversa->fresh();
         // A recusa do Gestor ainda grava a mensagem como falha na conversa: se ela já não é do Pedro, nem tenta.
         if ($c->situacao === 'gestor' || $c->comHumano()) {
             return;
         }
         try {
-            $canal->enviar($c, self::NAO_ENVIADO, 'pedro');
+            $canal->enviar($c, $e->da_casa ? sprintf(self::NAO_ENVIADO_A_CASA, $e->codigo, $e->fresh()->motivo ?: 'sem motivo', $e->sistema) : self::NAO_ENVIADO, 'pedro');
         } catch (ValidationException) {
             // Fora da janela, canal desligado, ou a conversa já não é do Pedro no Gestor: fica o registro.
         }
@@ -273,7 +298,7 @@ class TutoriaisDoPedro
         $semMaquina = now()->subSeconds((int) config('services.suporte_pedro.reserva_segundos', 120));
         foreach (SuporteTutorialEnvio::with('conversa')->where('situacao', 'pendente')->where('created_at', '<', $semMaquina)->get() as $e) {
             if (SuporteTutorialEnvio::whereKey($e->id)->where('situacao', 'pendente')->update(['situacao' => 'nao_enviado', 'motivo' => self::SEM_MAQUINA, 'updated_at' => now()])) {
-                $this->avisar($e->conversa, $canal);
+                $this->avisar($e, $canal);
                 $n++;
             }
         }
