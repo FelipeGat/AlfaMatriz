@@ -1,6 +1,9 @@
 <script lang="ts">
-    import palavra from '../../../../public/alfamatriz.png';
-    import marca from '../../../../public/icon-matriz-solid.svg';
+    // Um arquivo por tema, como em `components/application-logo`; quem esconde o outro é o `app.css`.
+    import palavraClaro from '../../../../public/alfamatriz.png';
+    import palavraEscuro from '../../../../public/alfamatriz-escuro.png';
+    import marcaClaro from '../../../../public/icon-matriz-claro.svg';
+    import marcaEscuro from '../../../../public/icon-matriz-escuro.svg';
     import { sair } from './api';
     import IconeDoSistema from './IconeDoSistema.svelte';
     import { focar, moldura } from './moldura.svelte';
@@ -23,8 +26,12 @@
               {moldura.gaveta ? '' : 'max-lg:-translate-x-full max-lg:invisible'}">
     <div class="h-topbar shrink-0 flex items-center gap-2.5 border-b border-line px-4 rail:lg:px-0 rail:lg:justify-center max-md:h-auto max-md:border-b-0 max-md:pt-[calc(14px+env(safe-area-inset-top))] max-md:pb-1">
         <a href={moldura.endereco({ caminho: quadro.menu?.inicio ?? undefined })} class="flex items-center gap-2.5 min-w-0 max-md:min-h-11">
-            <img src={marca} alt="" width="28" height="28" class="h-7 w-7 shrink-0">
-            <img src={palavra} alt="AlfaMatriz" class="h-[15px] w-auto shrink-0 rail:lg:hidden">
+            <span role="img" aria-label="AlfaMatriz" class="inline-flex items-center gap-2">
+                <img src={marcaEscuro} alt="" class="marca-escuro h-5 w-5 rail:lg:h-7 rail:lg:w-7 shrink-0">
+                <img src={marcaClaro} alt="" class="marca-claro h-5 w-5 rail:lg:h-7 rail:lg:w-7 shrink-0">
+                <img src={palavraEscuro} alt="" class="marca-escuro h-[15px] rail:lg:hidden w-auto shrink-0">
+                <img src={palavraClaro} alt="" class="marca-claro h-[15px] rail:lg:hidden w-auto shrink-0">
+            </span>
         </a>
         <button type="button" onclick={() => (moldura.gaveta = false)} aria-label="Fechar menu" class="{redondo} ml-auto lg:hidden max-md:hidden"><span class="h-4 w-4"><IconeDoSistema nome="x-mark" /></span></button>
     </div>
