@@ -25,7 +25,7 @@
                 <h2 class="font-display text-[15px] font-semibold text-ink truncate">{{ $titulo }}</h2>
             @endif
             @if ($sub)
-                <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">{{ $sub }}</span>
+                <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">{{ $sub }}</span>
             @endif
             <div class="ml-auto flex items-center gap-2 shrink-0">{{ $acoes ?? '' }}</div>
         </div>

@@ -224,10 +224,10 @@ class TokensTest extends TestCase
 
     /**
      * @spec:AC-034 Cada família tipográfica tem um papel e está disponível —
-     * Space Grotesk nos títulos e números de destaque, Geist no corpo, Geist
-     * Mono nos rótulos em caixa alta, números de tabela e datas.
+     * Alfa Display nos títulos e números de destaque, Alfa Sans em todo o
+     * resto, inclusive rótulos em caixa alta, códigos, números e datas.
      */
-    public function test_as_tres_familias_carregam_e_tem_papel_declarado(): void
+    public function test_as_familias_da_alfa_carregam_e_tem_papel_declarado(): void
     {
         $css = $this->css();
 
@@ -237,22 +237,28 @@ class TokensTest extends TestCase
         // fonte não gera erro visível, então o defeito só aparecia como "ficou
         // estranho". Disponível agora quer dizer: declarada e presente no repo.
         $familias = [
-            'Geist' => 'geist-latin.woff2',
-            'Geist Mono' => 'geist-mono-latin.woff2',
-            'Space Grotesk' => 'space-grotesk-latin.woff2',
+            'Alfa Sans' => ['alfa-sans-400.woff2', 'alfa-sans-500.woff2', 'alfa-sans-600.woff2', 'alfa-sans-700.woff2'],
+            'Alfa Display' => ['alfa-display-400.woff2', 'alfa-display-500.woff2', 'alfa-display-600.woff2', 'alfa-display-700.woff2'],
         ];
 
-        foreach ($familias as $familia => $arquivo) {
+        foreach ($familias as $familia => $arquivos) {
             $this->assertMatchesRegularExpression(
                 "/@font-face\s*\{[^}]*font-family:\s*'".preg_quote($familia, '/')."'/s",
                 $css,
                 "A família {$familia} precisa de uma @font-face em resources/css/app.css."
             );
 
-            $this->assertFileExists(
-                resource_path('fonts/'.$arquivo),
-                "O arquivo da família {$familia} precisa estar versionado em resources/fonts."
-            );
+            foreach ($arquivos as $arquivo) {
+                $this->assertFileExists(
+                    resource_path('fonts/'.$arquivo),
+                    "O arquivo {$arquivo} da família {$familia} precisa estar versionado em resources/fonts."
+                );
+                $this->assertStringContainsString(
+                    "url('../fonts/{$arquivo}')",
+                    $css,
+                    "Nenhuma @font-face usa {$arquivo} — o peso cairia no vizinho sem avisar."
+                );
+            }
         }
 
         // Sem os comentários: o texto que explica por que os CDNs saíram cita os
@@ -263,7 +269,7 @@ class TokensTest extends TestCase
             $this->assertStringNotContainsString(
                 $cdn,
                 $semComentarios,
-                "A tipografia voltou a depender de {$cdn}. As três famílias são "
+                "A tipografia voltou a depender de {$cdn}. As famílias são "
                 .'servidas pelo próprio projeto justamente para não caírem juntas.'
             );
         }
@@ -272,18 +278,43 @@ class TokensTest extends TestCase
 
         // O papel de cada família é o que amarra o desenho: `font-sans` é
         // corpo e número (com `.tabular`), `font-display` é destaque, e
-        // `font-mono` ficou com caixa alta e identificador.
+        // `font-mono` é caixa alta e identificador, na mesma
+        // Alfa Sans, com algarismos tabulares.
         $papeis = [
-            'sans' => 'Geist',
-            'display' => 'Space Grotesk',
-            'mono' => 'Geist Mono',
+            'sans' => 'Alfa Sans',
+            'display' => 'Alfa Display',
+            'mono' => 'Alfa Sans',
         ];
 
         foreach ($papeis as $papel => $familia) {
             $this->assertMatchesRegularExpression(
-                '/'.$papel.':\s*\[[^\]]*'.preg_quote($familia, '/').'/s',
+                '/'.$papel.':[\s\[\'"]+'.preg_quote($familia, '/').'[\'"]/',
                 $tailwind,
                 "A família `{$papel}` do Tailwind precisa começar por {$familia}."
+            );
+        }
+
+        // Letra de fora não volta por descuido: nem declarada, nem pedida direto
+        // num atributo de SVG, que é por onde a Geist Mono escapava do Tailwind.
+        foreach (array_merge($this->viewsDoPainel(), [resource_path('css/app.css'), base_path('tailwind.config.js')]) as $arquivo) {
+            $conteudo = preg_replace(['#/\*.*?\*/#s', '#\{\{--.*?--\}\}#s'], '', file_get_contents($arquivo));
+
+            $this->assertDoesNotMatchRegularExpression(
+                '/Geist|Space Grotesk|monospace/',
+                $conteudo,
+                str_replace(base_path().'/', '', $arquivo).' pede uma letra que não é da Alfa.'
+            );
+        }
+
+        // Rótulo é em caixa de frase (`caixa-frase`), e não em caixa alta. A única
+        // exceção é o campo de UF, que é sigla.
+        foreach ($this->viewsDoPainel() as $arquivo) {
+            $conteudo = preg_replace(['#\{\{--.*?--\}\}#s', '#<input x-ref="uf"[^>]*>#'], '', file_get_contents($arquivo));
+
+            $this->assertDoesNotMatchRegularExpression(
+                '/(?<![\w-])uppercase(?![\w-])/',
+                $conteudo,
+                str_replace(base_path().'/', '', $arquivo).' voltou a usar caixa alta; use `caixa-frase`.'
             );
         }
 
@@ -292,7 +323,7 @@ class TokensTest extends TestCase
         $this->assertDoesNotMatchRegularExpression(
             "/sans:\s*\['Inter'/",
             $tailwind,
-            'A Inter não é mais a fonte de corpo — o corpo é Geist.'
+            'A Inter não é mais a fonte de corpo — o corpo é Alfa Sans.'
         );
     }
 

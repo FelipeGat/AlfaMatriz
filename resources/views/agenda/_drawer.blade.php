@@ -47,7 +47,7 @@
                     <div @click="it.tipo === 'tarefa' ? abrirTarefa(it.id) : abrirCompromisso(it.id)"
                          class="cursor-pointer rounded-control px-[11px] py-2.5 transition hover:brightness-110"
                          :style="`background: ${tinteDe(it.tom)}; border-left: 2px solid ${corDe(it.tom)}`">
-                        <span class="font-mono text-[9px] font-bold uppercase tracking-[0.06em]"
+                        <span class="font-mono text-[10px] font-bold caixa-frase tracking-caps"
                               :style="`color: ${corDe(it.tom)}`" x-text="it.rotulo"></span>
                         <p class="mt-[3px] text-[13px] font-semibold text-ink" x-text="it.titulo"></p>
                         <p class="mt-[3px] text-[11.5px] text-ink-mute" x-text="it.meta"></p>

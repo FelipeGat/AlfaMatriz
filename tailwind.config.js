@@ -56,11 +56,16 @@ export default {
         extend: {
             fontFamily: {
                 // Corpo, rótulo de formulário, texto de tabela, botão.
-                sans: ['Geist', ...defaultTheme.fontFamily.sans],
+                sans: ['"Alfa Sans"', ...defaultTheme.fontFamily.sans],
                 // Título de tela e de painel, e todo número grande de destaque.
-                display: ['"Space Grotesk"', ...defaultTheme.fontFamily.sans],
-                // Caixa alta, número tabular, data, delta, eixo, atalho.
-                mono: ['"Geist Mono"', ...defaultTheme.fontFamily.mono],
+                display: ['"Alfa Display"', ...defaultTheme.fontFamily.sans],
+                // Caixa alta, código, data, delta, eixo, atalho. É PAPEL, e não letra
+                // de largura fixa: rende Alfa Sans com algarismos tabulares, porque
+                // o dono tirou a mono do sistema em 26/12/2026.
+                mono: [
+                    ['"Alfa Sans"', ...defaultTheme.fontFamily.sans],
+                    { fontFeatureSettings: '"tnum"' },
+                ],
             },
 
             colors: {
@@ -188,10 +193,13 @@ export default {
                 'card-arrasto': 'var(--sombra-card-arrasto)',
             },
 
+            /* Rótulo. Os três eram 0.14, 0.16 e 0.18em, medidas da caixa alta em
+               letra mono. Sem a mono e sem a caixa alta, letra solta só atrapalha
+               a leitura: zero. O nome fica porque as telas o usam. */
             letterSpacing: {
-                caps: '0.14em',   // cabeçalho de tabela
-                'caps-wide': '0.16em', // rótulo de seção
-                'caps-max': '0.18em',  // rótulo de grupo do menu
+                caps: '0em',   // cabeçalho de tabela, etiqueta
+                'caps-wide': '0em', // rótulo de seção
+                'caps-max': '0em',  // rótulo de grupo do menu
             },
         },
     },

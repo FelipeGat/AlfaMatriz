@@ -122,7 +122,7 @@
                     <label class="sr-only" :for="'central-codigo-' + c.id" x-text="'Código do pedido #' + c.id"></label>
                     <input :id="'central-codigo-' + c.id" x-model="codigos[c.id]" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
                            placeholder="código do Telegram"
-                           class="w-40 rounded-control border-line bg-input py-1 text-sm tracking-widest text-ink placeholder-ink-faint focus:border-brand focus:ring-brand">
+                           class="w-40 rounded-control border-line bg-input py-1 text-sm tracking-caps text-ink placeholder-ink-faint focus:border-brand focus:ring-brand">
                     <button type="submit" :disabled="confirmando === c.id"
                             class="rounded-control bg-brand px-3 py-1.5 text-xs font-semibold text-on-brand disabled:opacity-50">Confirmar</button>
                 </form>
@@ -216,7 +216,7 @@
 
                     <template x-for="sec in secoes" :key="sec.id">
                         <div>
-                            <button type="button" @click="recolher(sec.id)" class="flex w-full min-w-0 items-center gap-1 px-1 py-1 text-left font-mono text-[11px] uppercase tracking-caps text-ink-faint hover:text-ink">
+                            <button type="button" @click="recolher(sec.id)" class="flex w-full min-w-0 items-center gap-1 px-1 py-1 text-left font-mono text-[11px] caixa-frase tracking-caps text-ink-faint hover:text-ink">
                                 <span x-text="recolhidos.includes(sec.id) && !busca ? '▸' : '▾'"></span>
                                 <span class="overflow-hidden text-ellipsis whitespace-nowrap" x-text="sec.nome"></span>
                                 <span x-text="'(' + sec.projetos.length + ')'"></span>
@@ -242,7 +242,7 @@
                     </template>
 
                     <div x-show="achadosNaMaquina.length" class="space-y-1">
-                        <p class="px-1 font-mono text-[11px] uppercase tracking-caps text-ink-faint">Na máquina, fora do cockpit</p>
+                        <p class="px-1 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Na máquina, fora do cockpit</p>
                         <template x-for="p in achadosNaMaquina" :key="p">
                             <button type="button" @click="abrir(p)" class="w-full rounded-control border border-dashed border-line px-2.5 py-1.5 text-left text-sm text-ink-dim hover:bg-chip" x-text="p"></button>
                         </template>
@@ -345,7 +345,7 @@
                     <p x-show="!assuntos.length" class="p-2 text-xs text-ink-mute">Nenhum assunto ainda. Crie o primeiro: "Comercial Alfa", "Andamento de obras"…</p>
                     <template x-for="sec in secoesAssuntos" :key="sec.id">
                         <div>
-                            <button type="button" @click="recolher(sec.id)" class="flex w-full min-w-0 items-center gap-1 px-1 py-1 text-left font-mono text-[11px] uppercase tracking-caps text-ink-faint hover:text-ink">
+                            <button type="button" @click="recolher(sec.id)" class="flex w-full min-w-0 items-center gap-1 px-1 py-1 text-left font-mono text-[11px] caixa-frase tracking-caps text-ink-faint hover:text-ink">
                                 <span x-text="recolhidos.includes(sec.id) && !buscaAssuntos ? '▸' : '▾'"></span>
                                 <span class="overflow-hidden text-ellipsis whitespace-nowrap" x-text="sec.nome"></span>
                                 <span x-text="'(' + sec.assuntos.length + ')'"></span>
@@ -753,7 +753,7 @@
                             <p class="text-xs text-ink-mute">É isto que a IA recebe antes de atender este chat, além do histórico. Corrija ou apague o que estiver errado: um item apagado não volta, mesmo que uma IA o devolva depois.</p>
                             <template x-for="[lista, titulo] in [['mapa', 'Onde fica cada coisa e em que etapa está'], ['jeito_de_fazer', 'Jeito de fazer'], ['decisoes', 'Decisões'], ['pendencias', 'Pendências'], ['proximos_passos', 'Próximos passos']]" :key="lista">
                                 <section>
-                                    <h3 class="mb-1 font-mono text-[11px] uppercase tracking-caps text-ink-faint" x-text="titulo + ' (' + (memoria.listas[lista] || []).length + ')'"></h3>
+                                    <h3 class="mb-1 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint" x-text="titulo + ' (' + (memoria.listas[lista] || []).length + ')'"></h3>
                                     <p x-show="!(memoria.listas[lista] || []).length" class="text-xs text-ink-faint">Nada ainda.</p>
                                     <ul class="space-y-1">
                                         <template x-for="(item, i) in memoria.listas[lista] || []" :key="lista + i + item.texto">
@@ -774,13 +774,13 @@
                                 </section>
                             </template>
                             <section x-show="memoria.sementes.length" class="text-xs text-ink-mute">
-                                <h3 class="mb-1 font-mono text-[11px] uppercase tracking-caps text-ink-faint">De onde veio</h3>
+                                <h3 class="mb-1 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">De onde veio</h3>
                                 <template x-for="s in memoria.sementes" :key="s.id + s.execucao">
                                     <p x-text="'Conversa do VS Code “' + (s.titulo || s.id) + '” · ' + s.turnos + ' trocas da última semana' + (s.fora ? ' (' + s.fora + ' de fora)' : '') + ' · ' + haQuanto(s.em)"></p>
                                 </template>
                             </section>
                             <section x-show="memoria.correcoes.length" class="text-xs text-ink-mute">
-                                <h3 class="mb-1 font-mono text-[11px] uppercase tracking-caps text-ink-faint">Suas correções</h3>
+                                <h3 class="mb-1 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Suas correções</h3>
                                 <template x-for="c in memoria.correcoes" :key="c.em + c.antes">
                                     <p x-text="(c.acao === 'apagar' ? 'Apagou ' : 'Editou ') + '“' + c.antes + '”' + (c.depois ? ' → “' + c.depois + '”' : '') + ' · ' + haQuanto(c.em)"></p>
                                 </template>
@@ -814,40 +814,40 @@
                             </p>
                             <div class="grid gap-3 text-xs md:grid-cols-2">
                                 <div class="space-y-1">
-                                    <p class="font-mono uppercase tracking-caps text-ink-faint">Git</p>
+                                    <p class="font-mono caixa-frase tracking-caps text-ink-faint">Git</p>
                                     <p class="text-ink-dim" x-text="tarefaVista.branch ? 'Branch ' + tarefaVista.branch : (tarefaVista.worktree ? 'Na pasta da sessão do VS Code' : 'Na pasta do projeto')"></p>
                                     <p class="break-all text-ink-faint" x-show="tarefaVista.worktree" x-text="tarefaVista.worktree"></p>
                                     <p class="text-ink-faint" x-show="tarefaVista.commit_base || tarefaVista.git?.head" x-text="(tarefaVista.commit_base ? 'Base ' + tarefaVista.commit_base.slice(0, 10) + ' · ' : '') + (tarefaVista.git?.head ? 'HEAD ' + tarefaVista.git.head : '')"></p>
                                     <p class="text-ink-dim" x-show="tarefaVista.git?.arquivos?.length" x-text="(tarefaVista.git?.arquivos || []).length + ' arquivo(s) alterado(s): ' + (tarefaVista.git?.arquivos || []).slice(0, 10).join(', ')"></p>
                                 </div>
                                 <div class="space-y-1">
-                                    <p class="font-mono uppercase tracking-caps text-ink-faint">Testes</p>
+                                    <p class="font-mono caixa-frase tracking-caps text-ink-faint">Testes</p>
                                     <p x-show="!tarefaVista.testes.length" class="text-ink-faint">Nenhum registrado.</p>
                                     <template x-for="t in tarefaVista.testes" :key="t.em + t.comando">
                                         <p class="text-ink-dim"><span class="font-mono" x-text="t.comando"></span> → <span :class="/pass|ok|verde/i.test(t.resultado) ? 'text-good' : (/falh|fail|erro/i.test(t.resultado) ? 'text-crit' : 'text-ink-mute')" x-text="t.resultado"></span></p>
                                     </template>
                                 </div>
                                 <div class="space-y-1" x-show="tarefaVista.resumo">
-                                    <p class="font-mono uppercase tracking-caps text-ink-faint">Último resultado</p>
+                                    <p class="font-mono caixa-frase tracking-caps text-ink-faint">Último resultado</p>
                                     <p class="text-ink-dim" x-text="tarefaVista.resumo"></p>
                                 </div>
                                 <div class="space-y-1" x-show="tarefaVista.proximos_passos.length">
-                                    <p class="font-mono uppercase tracking-caps text-ink-faint">Próximos passos</p>
+                                    <p class="font-mono caixa-frase tracking-caps text-ink-faint">Próximos passos</p>
                                     <template x-for="x in tarefaVista.proximos_passos" :key="x"><p class="text-ink-dim" x-text="'• ' + x"></p></template>
                                 </div>
                                 <div class="space-y-1" x-show="tarefaVista.decisoes.length">
-                                    <p class="font-mono uppercase tracking-caps text-ink-faint">Decisões</p>
+                                    <p class="font-mono caixa-frase tracking-caps text-ink-faint">Decisões</p>
                                     <template x-for="x in tarefaVista.decisoes" :key="x"><p class="text-ink-dim" x-text="'• ' + x"></p></template>
                                 </div>
                                 <div class="space-y-1" x-show="tarefaVista.pendencias.length || tarefaVista.riscos.length">
-                                    <p class="font-mono uppercase tracking-caps text-ink-faint">Pendências e riscos</p>
+                                    <p class="font-mono caixa-frase tracking-caps text-ink-faint">Pendências e riscos</p>
                                     <template x-for="x in tarefaVista.pendencias" :key="'p' + x"><p class="text-ink-dim" x-text="'• ' + x"></p></template>
                                     <template x-for="x in tarefaVista.riscos" :key="'r' + x"><p class="text-warn" x-text="'⚠ ' + x"></p></template>
                                 </div>
                                 {{-- O rastro de cada execução: com acesso total, quem decide é a
                                      IA, e aqui se confere o que ela viu e o que alterou. --}}
                                 <div class="space-y-2 md:col-span-2" x-show="(tarefaVista.execucoes || []).length">
-                                    <p class="font-mono uppercase tracking-caps text-ink-faint">Quem viu o quê e quem alterou o quê</p>
+                                    <p class="font-mono caixa-frase tracking-caps text-ink-faint">Quem viu o quê e quem alterou o quê</p>
                                     <template x-for="e in tarefaVista.execucoes || []" :key="e.id">
                                         <details class="rounded-control border border-line px-3 py-2">
                                             <summary class="cursor-pointer text-ink-dim">
@@ -871,7 +871,7 @@
                                     </template>
                                 </div>
                                 <div class="space-y-1 md:col-span-2" x-show="tarefaVista.lacunas.length">
-                                    <p class="font-mono uppercase tracking-caps text-ink-faint">Lacunas do contexto</p>
+                                    <p class="font-mono caixa-frase tracking-caps text-ink-faint">Lacunas do contexto</p>
                                     <template x-for="x in tarefaVista.lacunas" :key="x"><p class="text-ink-faint" x-text="x"></p></template>
                                 </div>
                             </div>
@@ -1256,7 +1256,7 @@
                 </template>
                 <template x-for="[sistema, lista] in popsPorSistema" :key="sistema">
                     <div class="mt-3">
-                        <p class="font-mono text-xs uppercase tracking-caps text-ink-faint" x-text="sistema"></p>
+                        <p class="font-mono text-xs caixa-frase tracking-caps text-ink-faint" x-text="sistema"></p>
                         <template x-for="p in lista" :key="p.id">
                             <details class="mt-1 rounded-control border border-line px-3 py-2">
                                 <summary class="cursor-pointer">

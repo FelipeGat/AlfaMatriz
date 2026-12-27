@@ -30,7 +30,7 @@
     <div data-cabeca-do-painel class="h-[38px] flex items-center gap-3 px-4 bg-head border-b border-line">
         <h2 class="font-display text-[15px] font-semibold text-ink truncate">{{ $titulo }}</h2>
         @if ($nota)
-            <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">{{ $nota }}</span>
+            <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">{{ $nota }}</span>
         @endif
     </div>
 
@@ -41,7 +41,7 @@
             <div class="px-4 py-3.5 bg-card-grad border-b border-line">
                 <div class="flex items-end justify-between gap-4">
                     <div class="min-w-0">
-                        <p class="text-[11px] uppercase tracking-[0.10em] text-ink-mute">{{ $rotuloTotal }}</p>
+                        <p class="text-[11px] caixa-frase tracking-caps text-ink-mute">{{ $rotuloTotal }}</p>
                         <p class="mt-1 font-display text-[26px] font-semibold leading-none text-ink tabular whitespace-nowrap">
                             {{ $formatar($ranking['total']) }}
                         </p>
@@ -49,7 +49,7 @@
                     @if ($ranking['lider'])
                         <div class="min-w-0 text-right">
                             <p class="text-[13px] text-ink truncate">{{ $ranking['lider']['nome'] }}</p>
-                            <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                            <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                                 líder · {{ number_format($ranking['lider']['share'] * 100, 0) }}%
                             </p>
                         </div>

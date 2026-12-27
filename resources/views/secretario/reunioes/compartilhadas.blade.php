@@ -7,7 +7,7 @@
         <section class="rounded-panel border border-line bg-surface">
             <x-tabela min="640px" class="!rounded-none !border-0 !bg-transparent">
                 <thead>
-                    <tr class="border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                    <tr class="border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                         <th class="px-4 py-2.5 font-normal">Data</th><th class="px-3 py-2.5 font-normal">Reunião</th><th class="px-3 py-2.5 font-normal">Produto</th><th class="px-3 py-2.5 font-normal">De</th>
                     </tr>
                 </thead>

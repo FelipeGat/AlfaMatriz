@@ -40,7 +40,7 @@
             </div>
             <x-tabela min="860px" class="!rounded-none !border-0 !bg-transparent">
                 <thead>
-                    <tr class="border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                    <tr class="border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                         <th class="px-4 py-2.5 font-normal">Competência</th><th class="px-3 py-2.5 font-normal">Valor</th><th class="px-3 py-2.5 font-normal">Vencimento</th>
                         <th class="px-3 py-2.5 font-normal">Situação</th><th class="px-3 py-2.5 font-normal">Boleto</th><th class="px-3 py-2.5"></th>
                     </tr>
@@ -152,7 +152,7 @@
                     </div>
                     <div class="grid grid-cols-[minmax(0,1fr)_70px] gap-2">
                         <label class="text-[12px] text-ink-mute">Cidade<input name="cidade" value="{{ old('cidade', $revenda->cidade) }}" class="{{ $campo }} mt-0.5"></label>
-                        <label class="text-[12px] text-ink-mute">UF<input name="uf" maxlength="2" value="{{ old('uf', $revenda->uf) }}" class="{{ $campo }} mt-0.5 uppercase"></label>
+                        <label class="text-[12px] text-ink-mute">UF<input name="uf" maxlength="2" value="{{ old('uf', $revenda->uf) }}" class="{{ $campo }} mt-0.5 caixa-frase"></label>
                     </div>
                     <label class="block text-[12px] text-ink-mute">Conta do Caixa que recebe
                         <select name="conta_financeira_id" class="{{ $campo }} mt-0.5"><option value="">—</option>

@@ -62,7 +62,7 @@
                 <form method="POST" action="{{ route('notificacoes.lidas') }}">
                     @csrf
                     <button type="submit"
-                            class="font-mono text-[10px] uppercase tracking-caps text-ink-faint hover:text-brand transition">
+                            class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint hover:text-brand transition">
                         Marcar lidas
                     </button>
                 </form>
@@ -106,14 +106,14 @@
     @if ($trataEmAcompanhamentos)
         <footer class="h-[38px] shrink-0 flex items-center px-4 border-t border-line bg-head">
             <a href="{{ route('secretario.acompanhamentos') }}#notificacoes"
-               class="font-mono text-[10px] uppercase tracking-caps text-ink-faint hover:text-brand transition">
+               class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint hover:text-brand transition">
                 Tratar uma a uma em Acompanhamentos<span x-show="naoLidas > 0"> · <span x-text="naoLidas">{{ $naoLidas ?? 0 }}</span></span>
             </a>
         </footer>
     @elseif ($veCentroDeControle)
         <footer class="h-[38px] shrink-0 flex items-center px-4 border-t border-line bg-head">
             <a href="{{ route('centro-controle') }}"
-               class="font-mono text-[10px] uppercase tracking-caps text-ink-faint hover:text-brand transition">
+               class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint hover:text-brand transition">
                 Ver tudo que exige ação
             </a>
         </footer>

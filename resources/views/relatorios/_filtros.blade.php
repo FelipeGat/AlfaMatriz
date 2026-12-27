@@ -115,7 +115,7 @@
                  não à tela zerada, que trocaria de seção junto. --}}
             <a href="{{ route('relatorios.index', array_filter(['secao' => $secao, 'competencia' => request()->query('competencia')])) }}"
                class="h-[34px] px-3 inline-flex items-center rounded-control
-                      font-mono text-[10.5px] uppercase tracking-caps text-ink-faint hover:text-brand transition">
+                      font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint hover:text-brand transition">
                 Limpar recorte
             </a>
         @endif
@@ -147,7 +147,7 @@
      select guarda o valor mas não o anuncia, e cada ✕ tira só o seu. --}}
 @if ($recortes)
     <div class="flex flex-wrap items-center gap-2">
-        <span class="shrink-0 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Recorte</span>
+        <span class="shrink-0 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Recorte</span>
         @foreach ($recortes as $recorte)
             <a href="{{ request()->fullUrlWithQuery([$recorte['parametro'] => null]) }}"
                title="Tirar este filtro do recorte"

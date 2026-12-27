@@ -11,7 +11,7 @@
     servidor ocioso parecer no limite — o pico de 8% encostaria no teto.
 
     Mesmas medidas do `x-bar-chart` (viewBox de 720 de largura, grade de
-    quatro linhas, rótulo em Geist Mono 10/11) para os gráficos do sistema
+    quatro linhas, rótulo em Alfa Sans 10/11) para os gráficos do sistema
     lerem como uma família. O teto de 720px é o próprio viewBox: deixar o SVG
     esticar multiplicaria a fonte junto.
 --}}
@@ -49,7 +49,7 @@
                 <line x1="{{ $recuoEsq }}" y1="{{ $yy }}" x2="{{ $largura - $recuoDir }}" y2="{{ $yy }}"
                       stroke="rgb(var(--ink-faint) / {{ $i === 0 ? 0.32 : 0.18 }})" stroke-width="1" />
                 <text x="{{ $recuoEsq - 6 }}" y="{{ $yy + 3 }}" text-anchor="end"
-                      fill="rgb(var(--ink-faint))" font-size="10" font-family="Geist Mono, monospace">{{ (int) ($teto * $i / 4) }}%</text>
+                      fill="rgb(var(--ink-faint))" font-size="10" font-family="Alfa Sans, sans-serif">{{ (int) ($teto * $i / 4) }}%</text>
             @endfor
 
             @foreach ($series as $serie)
@@ -65,11 +65,11 @@
 
             @foreach ($marcas as $i)
                 <text x="{{ $x($i) }}" y="{{ $altura - 6 }}" text-anchor="{{ $i === 0 ? 'start' : ($i === $n - 1 ? 'end' : 'middle') }}"
-                      fill="rgb(var(--ink-mute))" font-size="11" font-family="Geist Mono, monospace">{{ $hora($i) }}</text>
+                      fill="rgb(var(--ink-mute))" font-size="11" font-family="Alfa Sans, sans-serif">{{ $hora($i) }}</text>
             @endforeach
         </svg>
 
-        <div class="flex items-center gap-4 mt-2 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+        <div class="flex items-center gap-4 mt-2 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
             @foreach ($series as $serie)
                 <span class="inline-flex items-center gap-1.5">
                     <span class="h-2 w-2 rounded-badge" style="background: rgb(var(--{{ $serie['cor'] }}))"></span> {{ $serie['rotulo'] }}

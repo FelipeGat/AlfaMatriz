@@ -17,7 +17,7 @@
 <nav aria-label="Você está em" {{ $attributes->merge(['class' => 'flex items-center gap-1.5 min-w-0']) }}>
     @foreach ($caminho as $passo)
         <a href="{{ $passo['rota'] }}"
-           class="shrink-0 font-mono text-[11px] uppercase tracking-caps text-ink-faint
+           class="shrink-0 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint
                   hover:text-brand-text transition whitespace-nowrap">
             {{ $passo['rotulo'] }}
         </a>

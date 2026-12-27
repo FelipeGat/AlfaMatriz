@@ -33,7 +33,7 @@
                         <p class="font-display text-[26px] font-semibold leading-none text-ink tabular">
                             R$ {{ number_format($realizado, 2, ',', '.') }}
                         </p>
-                        <p class="mt-1 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                        <p class="mt-1 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                             realizado de R$ {{ number_format($meta, 2, ',', '.') }}
                         </p>
                     </div>

@@ -126,7 +126,7 @@
                             {{-- Convite de reunião: registrar na agenda com um clique (Felipe, 17/10/2026). --}}
                             <template x-if="convite">
                                 <div class="rounded-ctl border border-exame-line bg-exame-tint px-4 py-3">
-                                    <p class="text-[12px] font-semibold uppercase tracking-caps text-exame" x-text="convite.cancelado ? 'Reunião cancelada' : 'Convite de reunião'"></p>
+                                    <p class="text-[12px] font-semibold caixa-frase tracking-caps text-exame" x-text="convite.cancelado ? 'Reunião cancelada' : 'Convite de reunião'"></p>
                                     <p class="mt-1 text-[15px] font-semibold text-ink" x-text="convite.titulo"></p>
                                     <p class="text-[13px] text-ink" x-text="convite.quando"></p>
                                     <p x-show="convite.local" class="text-[12.5px] text-ink-dim" x-text="'Onde: ' + convite.local"></p>

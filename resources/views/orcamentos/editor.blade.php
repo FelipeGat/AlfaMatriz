@@ -171,7 +171,7 @@
                     {{-- Material, implantação e recorrente separados desde o começo (Felipe, 20/10/2026). --}}
                     <section class="grid gap-2 rounded-panel border border-line bg-surface p-4">
                         <h2 class="flex items-baseline justify-between gap-2 text-[13px] font-semibold text-ink">Itens <small class="text-[11.5px] font-normal text-ink-faint">cada item é material, implantação ou recorrente · opcional fica fora do total</small></h2>
-                        <div class="hidden grid-cols-[minmax(0,1fr)_64px_56px_92px_118px_44px_24px] gap-1.5 font-mono text-[10px] uppercase tracking-caps text-ink-faint sm:grid">
+                        <div class="hidden grid-cols-[minmax(0,1fr)_64px_56px_92px_118px_44px_24px] gap-1.5 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint sm:grid">
                             <span>Descrição</span><span>Qtd</span><span>Unid.</span><span>Unitário</span><span>Categoria</span><span title="Fora do total">Opc.</span><span></span>
                         </div>
                         <template x-for="(it, n) in itens" :key="it.k">
@@ -309,7 +309,7 @@
                         <dl class="grid gap-1.5 text-[13px]">
                             <div class="flex justify-between"><dt class="text-ink-mute">Material</dt><dd class="tabular-nums text-ink" x-text="brl(total('material'))"></dd></div>
                             <div class="flex justify-between"><dt class="text-ink-mute">Implantação</dt><dd class="tabular-nums text-ink" x-text="brl(total('implantacao'))"></dd></div>
-                            <div class="flex items-end justify-between border-t border-line pt-2"><dt class="text-[11px] font-semibold uppercase tracking-caps text-ink-mute">Total do projeto</dt>
+                            <div class="flex items-end justify-between border-t border-line pt-2"><dt class="text-[11px] font-semibold caixa-frase tracking-caps text-ink-mute">Total do projeto</dt>
                                 <dd class="font-display text-[22px] font-semibold tabular-nums text-brand-text" x-text="brl(total('material') + total('implantacao'))"></dd></div>
                             <div class="flex justify-between"><dt class="text-ink-mute">Recorrente</dt><dd class="font-semibold tabular-nums text-ink" x-text="brl(total('recorrente')) + '/mês'"></dd></div>
                             <div class="flex justify-between text-[12px]" x-show="itens.some(i => i.opcional)" x-cloak><dt class="text-ink-faint">Opcionais (fora do total)</dt><dd class="tabular-nums text-ink-faint" x-text="itens.filter(i => i.opcional).length"></dd></div>

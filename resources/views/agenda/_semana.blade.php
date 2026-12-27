@@ -74,7 +74,7 @@
                     <button type="button" @click="abrirDia('{{ $d['data'] }}')"
                             class="flex flex-1 basis-0 min-w-[104px] items-center justify-center gap-1.5 border-l border-line px-2 py-1.5 transition hover:bg-chip
                                    {{ $d['ehHoje'] ? 'bg-brand/10' : '' }}">
-                        <span class="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-mute">{{ $d['nome'] }}</span>
+                        <span class="font-mono text-[11px] caixa-frase tracking-caps text-ink-mute">{{ $d['nome'] }}</span>
                         <span class="flex h-5 w-5 items-center justify-center rounded-full text-[12px] font-semibold
                                      {{ $d['ehHoje'] ? 'bg-brand text-on-brand' : 'text-ink' }}">{{ $d['numero'] }}</span>
                     </button>
@@ -89,7 +89,7 @@
             <div class="flex border-b border-line">
                 <div class="sticky left-0 z-10 flex shrink-0 items-center justify-end pr-1.5"
                      style="width: {{ $larguraRegua }}px; background: linear-gradient(var(--board), var(--board)), rgb(var(--canvas))">
-                    <span class="font-mono text-[9px] uppercase leading-tight tracking-[0.04em] text-ink-faint">Prazos</span>
+                    <span class="font-mono text-[10px] caixa-frase leading-tight tracking-caps text-ink-faint">Prazos</span>
                 </div>
 
                 @foreach ($grade['dias'] as $d)

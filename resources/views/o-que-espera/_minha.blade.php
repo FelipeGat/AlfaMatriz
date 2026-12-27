@@ -21,7 +21,7 @@
     <span class="w-9 shrink-0 font-mono text-[11px] text-ink-faint">{{ $linha['tarefa']->codigo() }}</span>
     <span class="min-w-0 flex-1">
         <span class="block truncate text-[13px] text-ink-dim" title="{{ $linha['tarefa']->titulo }}">{{ $linha['tarefa']->titulo }}</span>
-        <span class="block truncate font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+        <span class="block truncate font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
             <span style="color: rgb(var(--{{ $linha['cor'] === 'brand' ? 'brand-text' : $linha['cor'] }}))">{{ $linha['etapa'] }}</span>
             @if ($linha['papel']) · {{ $linha['papel'] }}@endif
         </span>

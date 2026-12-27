@@ -105,7 +105,7 @@
                     ['pr', 'pr_commits', 'PR e commits', 'opcional', 'Link do PR, hashes…', 2],
                 ] as [$chave, $nome, $rotulo, $exigencia, $exemplo, $linhas])
                     <div>
-                        <label class="flex items-baseline gap-2 mb-[5px] font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-faint">
+                        <label class="flex items-baseline gap-2 mb-[5px] font-mono text-[10.5px] caixa-frase tracking-caps text-ink-faint">
                             <span class="flex-1 min-w-0 truncate">{{ $rotulo }}</span>
                             <span class="shrink-0">{{ $exigencia }}</span>
                         </label>
@@ -184,7 +184,7 @@
              o nome aparecia cortado embaixo dela. --}}
         <template x-if="pendente.pessoa">
             <div class="mt-2">
-                <label class="block mb-[5px] font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-faint"
+                <label class="block mb-[5px] font-mono text-[10.5px] caixa-frase tracking-caps text-ink-faint"
                        x-text="pendente.pessoa"></label>
                 <select name="interlocutor_id"
                         class="block w-full h-[30px] py-0 rounded-[5px] bg-input text-ink text-[12px]"
@@ -214,7 +214,7 @@
             {{-- Com a entrega, cada campo já diz se é obrigatório no próprio
                  rótulo; o aviso do pé repetiria "opcional" sobre um painel
                  que tem dois campos obrigatórios. --}}
-            <p x-show="! pendente.entrega" class="font-mono text-[9.5px] uppercase tracking-[0.08em] truncate"
+            <p x-show="! pendente.entrega" class="font-mono text-[10.5px] caixa-frase tracking-caps truncate"
                :style="`color: ${faltaPreencher() ? 'rgb(var(--warn))' : 'rgb(var(--ink-faint))'}`"
                x-text="pendente.obrigatorio ? 'obrigatório' : 'opcional'"></p>
 

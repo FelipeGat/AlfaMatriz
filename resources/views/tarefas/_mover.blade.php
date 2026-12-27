@@ -30,7 +30,7 @@
          x-transition:enter-start="opacity-0 -translate-y-1">
 
         @if (! empty($transicoes))
-            <p class="mb-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-faint">Mover para</p>
+            <p class="mb-0.5 font-mono text-[10.5px] caixa-frase tracking-caps text-ink-faint">Mover para</p>
 
             {{--
                 UM formulário para o menu inteiro, e não um por destino: entre
@@ -180,7 +180,7 @@
                         <span class="flex-1 min-w-0 truncate">{{ $rotulo }}</span>
 
                         @if ($dica)
-                            <span class="shrink-0 font-mono text-[9px] uppercase tracking-[0.06em] text-ink-faint">
+                            <span class="shrink-0 font-mono text-[10px] caixa-frase tracking-caps text-ink-faint">
                                 {{ $dica }}
                             </span>
                         @endif

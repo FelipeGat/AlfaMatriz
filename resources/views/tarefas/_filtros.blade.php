@@ -144,7 +144,7 @@
                  o recorte só muda no "Filtrar". --}}
             <button type="button" x-show="prioridades.length" @click="prioridades = []"
                     class="h-[26px] px-2 text-left rounded-tile
-                           font-mono text-[10.5px] uppercase tracking-caps text-ink-faint hover:text-brand transition">
+                           font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint hover:text-brand transition">
                 Limpar prioridades
             </button>
         </div>
@@ -226,7 +226,7 @@
              links independentes — nada dizia que ligar uma desliga as outras,
              nem qual estava valendo agora. --}}
         <span data-sempre class="ml-auto flex items-center gap-2">
-            <span class="font-mono text-[10px] uppercase tracking-caps text-ink-faint">Raias</span>
+            <span class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Raias</span>
 
             {{-- Sem ícone: o desenho não tem nenhum aqui, e "Nenhuma" com um
                  ícone de grade ao lado prometia uma vista que não existe. Três
@@ -246,7 +246,7 @@
         {{-- Link e não botão: limpar é ir para a mesma tela sem query nenhuma. --}}
         <a data-sempre href="{{ $noArquivo ? url()->current().'?situacao=arquivadas' : url()->current() }}"
            class="h-[34px] px-3 inline-flex items-center rounded-control
-                  font-mono text-[10.5px] uppercase tracking-caps text-ink-faint hover:text-brand transition">
+                  font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint hover:text-brand transition">
             Limpar recorte
         </a>
     @endif

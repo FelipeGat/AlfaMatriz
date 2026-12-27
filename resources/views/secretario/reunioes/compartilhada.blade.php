@@ -5,7 +5,7 @@
 
     {{-- docs/specs/secretario-reuniao-produto: o que o participante vê — o retrato
          da reunião. A transcrição e as propostas não revisadas ficam com o dono (FR-004). --}}
-    @php $secao = 'rounded-panel border border-line bg-surface p-4'; $rotulo = 'mb-2 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint'; @endphp
+    @php $secao = 'rounded-panel border border-line bg-surface p-4'; $rotulo = 'mb-2 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint'; @endphp
     <div class="mx-auto w-full max-w-3xl space-y-4">
         <p class="text-[12.5px] text-ink-mute">
             Compartilhada por {{ $r->dono?->name }} com {{ $r->compartilhadaCom->pluck('name')->implode(', ') }}.

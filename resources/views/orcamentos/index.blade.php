@@ -171,7 +171,7 @@
                 <x-tabela min="1080px" :fixa="true" class="!rounded-none !border-0 !bg-transparent">
                     <colgroup><col style="width: 104px"><col><col style="width: 120px"><col style="width: 170px"><col style="width: 132px"><col style="width: 104px"><col style="width: 130px"><col style="width: 104px"><col style="width: 112px"></colgroup>
                     <thead>
-                        <tr class="border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                        <tr class="border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                             <th class="px-4 py-2 text-left font-normal">Número</th><th class="px-3 py-2 text-left font-normal">Cliente / proposta</th><th class="px-3 py-2 text-left font-normal">Projeto</th>
                             <th class="px-3 py-2 text-right font-normal">Valor</th><th class="px-3 py-2 text-left font-normal">Situação</th><th class="px-3 py-2 text-left font-normal">Validade</th>
                             <th class="px-3 py-2 text-left font-normal">Responsável</th><th class="px-3 py-2 text-left font-normal">Atualizado</th><th class="px-4 py-2 text-right font-normal">Ações</th>

@@ -46,7 +46,7 @@
              "Período" do cabeçalho a traz flutuando por cima (regra no
              `app.css`), em vez de uma segunda cópia do select. --}}
         <div data-barra-de-filtros class="shrink-0 flex flex-wrap items-center gap-2">
-            <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Período de entrada</span>
+            <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Período de entrada</span>
 
             <form method="GET" class="flex flex-wrap items-center gap-1.5">
                 <select name="periodo" onchange="this.form.submit()"
@@ -69,7 +69,7 @@
 
             @unless ($filtroPeriodo === 'todos')
                 <a href="{{ route('leads.index') }}"
-                   class="font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">Limpar</a>
+                   class="font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">Limpar</a>
             @endunless
         </div>
 
@@ -111,12 +111,12 @@
                 </span>
                 <div class="min-w-0">
                     <h2 class="font-display text-[15.5px] font-semibold text-ink leading-tight">Quadro do funil</h2>
-                    <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">
+                    <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">
                         {{ count($estagios) }} estágios · {{ $kpis['abertos'] }} leads abertos
                     </p>
                 </div>
                 <div data-fora-da-tela-cheia class="ml-auto shrink-0 hidden sm:block">
-                    <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                    <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                         arraste o card para mover de estágio
                     </p>
                 </div>
@@ -129,7 +129,7 @@
                 <div data-so-na-tela-cheia class="ml-auto shrink-0 items-center gap-2">
                     <button type="button" @click.stop="alternarFiltros()"
                             :aria-pressed="filtrosAbertos.toString()"
-                            class="h-[26px] px-2.5 rounded-badge border border-btn-line font-mono text-[10.5px] uppercase tracking-caps
+                            class="h-[26px] px-2.5 rounded-badge border border-btn-line font-mono text-[11.5px] caixa-frase tracking-caps
                                    text-ink-mute transition hover:text-brand hover:border-brand"
                             :class="filtrosAbertos && 'text-brand border-brand'">
                         Período{{ $filtroPeriodo === 'todos' ? '' : ' · filtrado' }}
@@ -192,7 +192,7 @@
                                     {{ $estagio['quantidade'] }}
                                 </span>
                             </div>
-                            <p class="mt-0.5 pl-[15px] font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                            <p class="mt-0.5 pl-[15px] font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                                 R$ {{ number_format($estagio['valor'], 0, ',', '.') }} em jogo
                             </p>
                         </header>
@@ -228,7 +228,7 @@
                                         @endif
                                     </div>
 
-                                    <p class="mt-1 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">
+                                    <p class="mt-1 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">
                                         {{ \App\Models\Lead::TIPOS_INTERESSE[$lead->tipo_interesse] ?? 'Interesse' }}@if ($lead->origem) · {{ $lead->origem }}@endif
                                     </p>
 
@@ -288,7 +288,7 @@
                                     --}}
                                     <div class="mt-2 pt-2 border-t border-rule" @click.stop>
                                         <button type="button" @click="menuAberto = ! menuAberto"
-                                                class="font-mono text-[10.5px] uppercase tracking-caps text-ink-mute hover:text-brand transition">
+                                                class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-mute hover:text-brand transition">
                                             Mover ▾
                                         </button>
 
@@ -331,7 +331,7 @@
                                     <p class="text-[11.5px] text-ink-faint">Nenhum lead aqui</p>
                                     @if ($estagio['chave'] === 'lead')
                                         <button type="button" x-data @click="$dispatch('open-modal', 'novo-lead')"
-                                                class="font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">
+                                                class="font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">
                                             + Adicionar
                                         </button>
                                     @endif
@@ -558,7 +558,7 @@
                 <div class="shrink-0 flex items-start gap-3 p-5 border-b border-rule">
                     <div class="min-w-0 flex-1">
                         <h3 class="font-display font-semibold text-ink text-lg truncate">{{ $lead->nome }}</h3>
-                        <p class="mt-0.5 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                        <p class="mt-0.5 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                             {{ \App\Models\Lead::ESTAGIOS[$lead->estagio] }} · {{ $lead->diasNoEstagio() }} dias no estágio
                             @if ($lead->revenda) · {{ $lead->revenda->nome }} @endif
                         </p>
@@ -656,8 +656,8 @@
                                                      class="h-10 w-10 rounded-badge object-cover border border-line">
                                             </a>
                                         @else
-                                            <span class="shrink-0 h-10 w-10 rounded-badge bg-chip flex items-center justify-center text-[10px] font-mono uppercase text-ink-faint">
-                                                arq
+                                            <span class="shrink-0 h-10 w-10 rounded-badge bg-chip flex items-center justify-center text-[11px] font-mono caixa-frase text-ink-faint">
+                                                Arq
                                             </span>
                                         @endif
                                         <a href="{{ $anexo->url }}" target="_blank" class="min-w-0 flex-1 truncate text-[12.5px] text-ink hover:text-brand-text">
@@ -698,7 +698,7 @@
                         @forelse ($lead->comentarios as $comentario)
                             <div class="py-2.5 border-t border-rule first:border-0">
                                 <p class="text-[13px] text-ink whitespace-pre-line">{{ $comentario->texto }}</p>
-                                <p class="mt-1 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                                <p class="mt-1 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                                     {{ $comentario->autor?->name ?? 'Autor removido' }} · {{ $comentario->created_at->format('d/m/Y H:i') }}
                                 </p>
                             </div>

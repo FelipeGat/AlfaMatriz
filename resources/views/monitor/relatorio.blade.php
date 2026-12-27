@@ -65,7 +65,7 @@
 
     <x-tabela min="1000px" class="tabela-zebrada" titulo="Servidores">
         <thead>
-            <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+            <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                 <th class="px-4 py-2.5 font-semibold">Servidor</th>
                 <th class="px-4 py-2.5 font-semibold">Saúde</th>
                 <th class="px-4 py-2.5 font-semibold">CPU (média · pico)</th>
@@ -99,7 +99,7 @@
 
     <x-tabela min="1000px" class="tabela-zebrada" titulo="Disponibilidade e SLA">
         <thead>
-            <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+            <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                 <th class="px-4 py-2.5 font-semibold">Sistema</th>
                 <th class="px-4 py-2.5 font-semibold text-right">No ar</th>
                 <th class="px-4 py-2.5 font-semibold text-right">Meta (SLO)</th>
@@ -160,7 +160,7 @@
         <x-tabela min="460px" class="tabela-zebrada" titulo="Incidentes"
                   :sub="$incidentes->count().' no período'">
             <thead>
-                <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                     <th class="px-4 py-2.5 font-semibold">Sistema</th>
                     <th class="px-4 py-2.5 font-semibold">Caiu</th>
                     <th class="px-4 py-2.5 font-semibold text-right">Fora por</th>

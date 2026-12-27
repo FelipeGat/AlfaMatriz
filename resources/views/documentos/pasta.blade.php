@@ -62,7 +62,7 @@
         {{-- Envios em curso (navegador → Matriz). --}}
         <template x-if="envios.length">
             <section class="rounded-panel border border-line bg-surface px-4 py-3">
-                <p class="mb-2 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Enviando</p>
+                <p class="mb-2 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Enviando</p>
                 <template x-for="e in envios" :key="e.id">
                     <div class="flex items-center gap-3 py-1 text-[12.5px]">
                         <span class="min-w-0 flex-1 truncate text-ink" x-text="e.nome"></span>
@@ -224,7 +224,7 @@
              como os "ícones grandes" do Windows (19/10/2026); em Linhas, a miniatura pequena. --}}
         @if ($arquivos->isNotEmpty() || $enviosAqui->isNotEmpty())
             @if ($cards->isNotEmpty())
-                <p class="pt-1 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Arquivos nesta pasta</p>
+                <p class="pt-1 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Arquivos nesta pasta</p>
             @endif
             <div x-show="modo === 'cards'" class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                 @foreach ($enviosAqui as $o)
@@ -245,7 +245,7 @@
                             @endif
                             <span x-show="semMini" @if ($d->temMiniatura()) x-cloak @endif class="flex flex-col items-center gap-1 text-ink-faint">
                                 <span class="h-8 w-8"><x-nav-icon :name="$icone($d)" peso="1.5" /></span>
-                                <span class="font-mono text-[10px] uppercase">{{ $d->extensao ?: 'arquivo' }}</span>
+                                <span class="font-mono text-[11px] caixa-frase">{{ $d->extensao ? strtoupper($d->extensao) : 'arquivo' }}</span>
                             </span>
                             @if ($d->tipo() === 'Vídeo' && $d->temMiniatura())
                                 <span x-show="! semMini" class="absolute flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white"><span class="ml-0.5 h-4 w-4"><x-nav-icon name="play" /></span></span>
