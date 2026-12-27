@@ -99,7 +99,7 @@
                 <span class="h-[19px] min-w-[19px] px-[5px] rounded-full flex items-center justify-center tabular text-[10px] font-semibold"
                       style="background: rgb(var(--{cor}) / var(--tint-alpha)); color: rgb(var(--{cor}))">{contador}</span>
                 {#if parte === 'tudo'}
-                    <span class="font-mono text-[10px] uppercase tracking-caps text-ink-mute whitespace-nowrap" style="writing-mode: vertical-rl">{etapa.rotulo}</span>
+                    <span class="font-mono text-[11px] caixa-frase tracking-caps text-ink-mute whitespace-nowrap" style="writing-mode: vertical-rl">{etapa.rotulo}</span>
                 {/if}
             </button>
         {:else}
@@ -118,7 +118,7 @@
                     </button>
                 </div>
                 <!-- A linha existe mesmo sem aviso: sem ela, o cabeçalho cresce quando o limite estoura. -->
-                <p class="mt-[5px] h-[14px] font-mono text-[9.5px] leading-[14px] uppercase tracking-[0.1em] truncate"
+                <p class="mt-[5px] h-[14px] font-mono text-[10.5px] leading-[14px] caixa-frase tracking-caps truncate"
                    style="color: rgb(var(--{estourou || semTriagem ? 'warn' : 'ink-faint'}))" title={aviso}>{aviso ?? ''}</p>
             </header>
         {/if}

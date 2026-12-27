@@ -39,7 +39,7 @@
         ['testar', 'Como testar', 'obrigatório', 'Os passos no staging…', 3],
         ['pr', 'PR e commits', 'opcional', 'Link do PR, hashes…', 2],
     ] as const;
-    const rotulo = 'font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-faint';
+    const rotulo = 'font-mono text-[10.5px] caixa-frase tracking-caps text-ink-faint';
     const caixa = 'block w-full rounded-[5px] bg-input text-ink text-[12px] max-md:text-[16px] focus:ring-0';
     let borda = $derived(`border: 1px solid rgb(var(--${r.cor}) / 0.4)`);
 </script>
@@ -118,7 +118,7 @@
     {/if}
     <div class="mt-2 flex flex-col gap-[7px]">
         {#if !r.entrega && r.campo}
-            <p class="font-mono text-[9.5px] uppercase tracking-[0.08em]" style="color: rgb(var(--{p.falta ? 'warn' : 'ink-faint'}))">{r.obrigatorio ? 'obrigatório' : 'opcional'}</p>
+            <p class="font-mono text-[10.5px] caixa-frase tracking-caps" style="color: rgb(var(--{p.falta ? 'warn' : 'ink-faint'}))">{r.obrigatorio ? 'obrigatório' : 'opcional'}</p>
         {/if}
         <button type="submit" disabled={p.falta || p.enviando}
                 class="w-full h-[30px] max-md:h-11 px-2.5 rounded-[5px] text-[12px] font-semibold whitespace-nowrap transition disabled:cursor-not-allowed"

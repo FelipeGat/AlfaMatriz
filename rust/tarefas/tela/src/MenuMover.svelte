@@ -18,13 +18,13 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div data-menu-mover onclick={(e) => e.stopPropagation()} class="mt-[9px] pt-[9px] border-t border-rule flex flex-col gap-1 cursor-default text-left">
     {#if para.length}
-        <p class="mb-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-faint">Mover para</p>
+        <p class="mb-0.5 font-mono text-[10.5px] caixa-frase tracking-caps text-ink-faint">Mover para</p>
         {#each para as destino (destino)}
             {const item = $derived(noMenu(t, destino))}
             <button type="button" onclick={() => ir(destino)} class="{linha} border-btn-line text-ink hover:border-brand/50">
                 <span class="h-[7px] w-[7px] shrink-0 rounded-full" style="background: rgb(var(--{quadro.etapa(destino).cor}))"></span>
                 <span class="flex-1 min-w-0 truncate">{item.rotulo}</span>
-                {#if item.dica}<span class="shrink-0 font-mono text-[9px] uppercase tracking-[0.06em] text-ink-faint">{item.dica}</span>{/if}
+                {#if item.dica}<span class="shrink-0 font-mono text-[10px] caixa-frase tracking-caps text-ink-faint">{item.dica}</span>{/if}
             </button>
         {/each}
     {/if}

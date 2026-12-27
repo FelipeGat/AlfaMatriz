@@ -35,7 +35,7 @@
             {const fechado = $derived(moldura.fechados.includes(grupo.nome))}
             {#if i}<div class="hidden rail:lg:block h-px mx-[9px] my-[11px] bg-rule-strong"></div>{/if}
             <button type="button" onclick={() => moldura.trocarGrupo(grupo.nome)} aria-expanded={!fechado} aria-controls="menu-grupo-{i}"
-                    class="flex w-full items-center justify-between px-[14px] pt-3 pb-1 font-mono text-[9.5px] font-semibold uppercase tracking-caps-max text-ink-faint hover:text-ink rail:lg:hidden max-md:px-8 max-md:pt-5 max-md:pb-1.5 max-md:text-[11px]">
+                    class="flex w-full items-center justify-between px-[14px] pt-3 pb-1 font-mono text-[10.5px] font-semibold caixa-frase tracking-caps-max text-ink-faint hover:text-ink rail:lg:hidden max-md:px-8 max-md:pt-5 max-md:pb-1.5 max-md:text-[11px]">
                 <span>{grupo.nome}</span>
                 <span class="h-3 w-3 transition-transform {fechado ? '-rotate-90' : ''}"><IconeDoSistema nome="chevron-down" peso={1.5} /></span></button>
             <div id="menu-grupo-{i}" class="max-md:mx-4 max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-line max-md:bg-panel {fechado ? 'hidden rail:lg:block' : ''}">

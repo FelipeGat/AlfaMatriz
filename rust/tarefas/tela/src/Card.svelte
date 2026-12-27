@@ -104,7 +104,7 @@
     <div class="mt-2 px-[9px] py-[7px] rounded-tile border-l-2" style="background: var({cor === 'ink-mute' ? '--chip' : `--${cor}-tint`}); border-color: rgb(var(--{cor}))">
         <div class="flex items-center gap-1.5" style="color: rgb(var(--{cor}))">
             <span class="h-3 w-3 shrink-0"><Icone nome={icone} peso={1.9} /></span>
-            <span class="flex-1 min-w-0 font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] truncate">{rotulo}</span>
+            <span class="flex-1 min-w-0 font-mono text-[10.5px] font-semibold caixa-frase tracking-caps truncate">{rotulo}</span>
             {#if destravar}
                 <button type="button" onclick={(e) => { parar(e); movimento.destravar(t.id); }} title="Destravar tarefa" aria-label="Destravar tarefa"
                         class="shrink-0 h-5 w-5 max-md:h-9 max-md:w-9 rounded-badge border flex items-center justify-center transition hover:bg-chip"
@@ -144,10 +144,10 @@
                   onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); ui.abrir(t.id); } }}><Realce texto={t.titulo} termo={filtros.termo} /></span>
         </p>
         {#if t.tipo !== 'desenvolvimento'}
-            <span class="shrink-0 px-1.5 py-0.5 rounded-badge bg-chip text-ink-mute font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em]">
+            <span class="shrink-0 px-1.5 py-0.5 rounded-badge bg-chip text-ink-mute font-mono text-[10.5px] font-semibold caixa-frase tracking-caps">
                 {t.tipo === 'bug' ? 'Bug' : 'Oper.'}</span>
         {/if}
-        <span class="shrink-0 px-1.5 py-0.5 rounded-badge font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em]"
+        <span class="shrink-0 px-1.5 py-0.5 rounded-badge font-mono text-[10.5px] font-semibold caixa-frase tracking-caps"
               data-selo-prioridade={t.prioridade}>{prioridade.rotulo}</span>
     </div>
 
@@ -180,7 +180,7 @@
         <div class="mt-2 px-[9px] py-[7px] rounded-tile border-l-2" style="background: var(--pergunta-tint); border-color: rgb(var(--pergunta))">
             <div class="flex items-center gap-1.5 text-pergunta">
                 <span class="h-3 w-3 shrink-0"><Icone nome="duvida" peso={1.9} /></span>
-                <span class="flex-1 min-w-0 font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] truncate">Aguardando resposta</span>
+                <span class="flex-1 min-w-0 font-mono text-[10.5px] font-semibold caixa-frase tracking-caps truncate">Aguardando resposta</span>
                 <span class="shrink-0 tabular text-[9.5px] text-ink-mute">{duracao(quadro.agora - t.pergunta.em)}</span>
             </div>
             <div class="mt-1 flex items-center gap-1.5">
@@ -193,7 +193,7 @@
                 <p class="mt-1 text-[11.5px] leading-[1.4] text-ink line-clamp-2 break-words" title={t.pergunta.texto}>{t.pergunta.texto}</p>
             {/if}
             {#if empacada}
-                <p class="mt-[5px] font-mono text-[9px] uppercase tracking-[0.06em] text-pergunta">considere devolver para correção</p>
+                <p class="mt-[5px] font-mono text-[10px] caixa-frase tracking-caps text-pergunta">considere devolver para correção</p>
             {/if}
             {#if mexe && t.pergunta.para === quadro.eu.id}
                 {#if escrevendo === 'resposta'}
@@ -230,7 +230,7 @@
                 </p>
             </div>
             {#if noAr && t.versao}
-                <p class="mt-1 font-mono text-[9.5px] text-ink-mute truncate" title="Versão que subiu para produção">{t.versao}</p>
+                <p class="mt-1 font-mono text-[10.5px] text-ink-mute truncate" title="Versão que subiu para produção">{t.versao}</p>
             {/if}
         </div>
     {/if}

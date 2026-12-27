@@ -16,7 +16,7 @@
         return CHIPS.filter((c) => c.chave !== 'para_arquivar' || quadro.eu.triar).map((c) => ({ ...c, total: todas.filter(naSituacao[c.chave]).length, ligado: filtros.situacao === c.chave }))
             .filter((c) => c.total > 0 || c.ligado);
     });
-    const classe = 'shrink-0 h-[26px] max-md:h-9 px-[9px] inline-flex items-center gap-1.5 rounded-tile border font-mono text-[10.5px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap';
+    const classe = 'shrink-0 h-[26px] max-md:h-9 px-[9px] inline-flex items-center gap-1.5 rounded-tile border font-mono text-[11.5px] font-semibold caixa-frase tracking-caps whitespace-nowrap';
 </script>
 
 {#each contagens as c (c.chave)}
