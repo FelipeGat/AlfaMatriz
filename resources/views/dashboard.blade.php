@@ -31,7 +31,7 @@
 
             @unless ($competenciaEhAtual)
                 <a href="{{ route('dashboard', request()->except('competencia')) }}"
-                   class="font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline ml-1">Hoje</a>
+                   class="font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline ml-1">Hoje</a>
             @endunless
         </div>
 
@@ -69,7 +69,7 @@
                      ela não cabia ali sem cortar texto (AC pedido em
                      15/08/2026). Quebra livre em telas estreitas. --}}
                 <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-3">
-                    <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">{{ $rotuloGrafico }}</span>
+                    <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">{{ $rotuloGrafico }}</span>
 
                     {{-- Mesma altura/tipografia do seletor de competência do
                          Faturamento (`h-9`, `text-[13px]`, sem uppercase): a
@@ -130,7 +130,7 @@
             <x-painel titulo="Receitas pendentes" solto>
                 <x-slot name="acoes">
                     <a href="{{ route('cobrancas.index', ['status' => 'pendente']) }}"
-                       class="font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">Ver todas</a>
+                       class="font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">Ver todas</a>
                 </x-slot>
 
                 @forelse ($receitasPendentes as $receita)
@@ -138,7 +138,7 @@
                        class="flex items-center gap-3 px-4 py-3 border-b border-rule last:border-0 hover:bg-chip transition">
                         <span class="min-w-0 flex-1">
                             <span class="block text-[13px] text-ink truncate">{{ $receita->descricao }}</span>
-                            <span class="block font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">
+                            <span class="block font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">
                                 {{ $receita->revenda?->nome ?? $receita->cliente?->nome_exibicao ?? 'sem origem' }}
                                 · vence {{ \Illuminate\Support\Carbon::parse($receita->data_vencimento)->format('d/m') }}
                             </span>
@@ -155,7 +155,7 @@
             <x-painel titulo="Despesas em aberto" solto>
                 <x-slot name="acoes">
                     <a href="{{ route('contas-pagar.index', ['status' => 'em_aberto']) }}"
-                       class="font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">Ver todas</a>
+                       class="font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">Ver todas</a>
                 </x-slot>
 
                 @forelse ($despesasPendentes as $despesa)
@@ -163,7 +163,7 @@
                        class="flex items-center gap-3 px-4 py-3 border-b border-rule last:border-0 hover:bg-chip transition">
                         <span class="min-w-0 flex-1">
                             <span class="block text-[13px] text-ink truncate">{{ $despesa->descricao }}</span>
-                            <span class="block font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">
+                            <span class="block font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">
                                 {{ $despesa->fornecedor?->nome ?? 'sem fornecedor' }}
                                 · vence {{ \Illuminate\Support\Carbon::parse($despesa->data_vencimento)->format('d/m') }}
                             </span>

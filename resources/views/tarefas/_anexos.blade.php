@@ -43,7 +43,7 @@
     @if ($anexos->isNotEmpty())
         <div class="pt-4 border-t border-rule-strong">
             <div class="flex items-center gap-2 mb-2.5">
-                <h4 class="flex-1 font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink">Anexos</h4>
+                <h4 class="flex-1 font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink">Anexos</h4>
                 <span class="font-sans tabular text-[10.5px] text-ink-mute">{{ $anexos->count() }}</span>
             </div>
 
@@ -111,7 +111,7 @@
             @unless ($criacao)
                 <span class="h-[15px] w-[15px] shrink-0 text-ink-mute"><x-nav-icon name="paperclip" :peso="1.7" /></span>
             @endunless
-            <h4 class="{{ $criacao ? 'flex-1 font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink' : 'text-[13px] font-semibold text-ink' }}">Anexos</h4>
+            <h4 class="{{ $criacao ? 'flex-1 font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink' : 'text-[13px] font-semibold text-ink' }}">Anexos</h4>
 
             {{-- A contagem só existe quando há o que contar, como o progresso do
                  checklist: um "0" anunciaria como lacuna uma tarefa que

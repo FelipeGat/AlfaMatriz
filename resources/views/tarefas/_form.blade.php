@@ -175,7 +175,7 @@
                  bug vai ser pendurado ANTES de escrever — e não descobrir
                  depois de salvar, quando o card já nasceu no lugar errado. --}}
             @if ($pai)
-                <p class="mt-0.5 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate"
+                <p class="mt-0.5 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate"
                    title="{{ $pai->titulo }}">
                     de {{ $pai->codigo() }} · {{ $pai->titulo }}
                 </p>
@@ -402,7 +402,7 @@
                 </button>
 
                 <div x-show="aberto" x-cloak>
-                <h4 class="font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink">Checklist</h4>
+                <h4 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink">Checklist</h4>
 
                 <ul class="mt-2 space-y-1">
                     <template x-for="(item, i) in itens" :key="i">

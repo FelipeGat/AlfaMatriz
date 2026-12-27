@@ -52,7 +52,7 @@
 
             <div x-show="vendo" x-cloak class="px-[11px] py-[9px] rounded-[5px] border border-line text-[11.5px] leading-[1.5] text-ink-dim"
                  data-triagem>
-                <h4 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps text-ink">Antes de direcionar</h4>
+                <h4 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps text-ink">Antes de direcionar</h4>
 
                 <ul class="mt-1.5 space-y-1.5">
                     <li>

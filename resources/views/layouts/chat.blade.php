@@ -60,13 +60,13 @@
                     <template x-for="(c, i) in listadas" :key="c.tarefa_id">
                         <div>
                         <p x-show="c.encerrada && (i === 0 || ! listadas[i - 1]?.encerrada)"
-                           class="px-4 pt-3 pb-1 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Encerradas</p>
+                           class="px-4 pt-3 pb-1 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Encerradas</p>
                         <button type="button" data-conversa @click="abrir(c.tarefa_id)"
                                 class="w-full text-left px-4 py-2.5 border-b border-line hover:bg-panel-raised transition flex flex-col gap-0.5">
                             <span class="flex items-center gap-2">
-                                <span class="font-mono text-[10px] uppercase tracking-caps text-ink-mute" x-text="'T-' + c.tarefa_id"></span>
+                                <span class="font-mono text-[11px] caixa-frase tracking-caps text-ink-mute" x-text="'T-' + c.tarefa_id"></span>
                                 <span x-show="c.pergunta_para_voce"
-                                      class="font-mono text-[9.5px] uppercase tracking-caps rounded-badge px-1.5 py-px bg-pergunta-tint text-pergunta border border-pergunta-line">pergunta</span>
+                                      class="font-mono text-[10.5px] caixa-frase tracking-caps rounded-badge px-1.5 py-px bg-pergunta-tint text-pergunta border border-pergunta-line">pergunta</span>
                                 <span x-show="c.novas > 0" x-text="c.novas"
                                       class="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[10.5px] font-semibold flex items-center justify-center"></span>
                             </span>
@@ -87,8 +87,8 @@
                             class="h-6 w-6 rounded-badge text-on-brand hover:opacity-70 transition shrink-0">‹</button>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
-                            <span class="font-mono text-[10px] uppercase tracking-caps text-on-brand" x-text="'T-' + atualId"></span>
-                            <span class="font-mono text-[10px] uppercase tracking-caps text-on-brand"
+                            <span class="font-mono text-[11px] caixa-frase tracking-caps text-on-brand" x-text="'T-' + atualId"></span>
+                            <span class="font-mono text-[11px] caixa-frase tracking-caps text-on-brand"
                                   x-text="atual?.tarefa.etapa_rotulo"></span>
                         </div>
                         <div class="text-[12.5px] font-medium text-on-brand truncate" x-text="atual?.tarefa.titulo"></div>
@@ -97,7 +97,7 @@
                             <span x-text="presencaTexto()"></span>
                         </div>
                     </div>
-                    <a :href="'/tarefas?tarefa=' + atualId" class="shrink-0 font-mono text-[10px] uppercase tracking-caps text-on-brand hover:underline">Abrir tarefa</a>
+                    <a :href="'/tarefas?tarefa=' + atualId" class="shrink-0 font-mono text-[11px] caixa-frase tracking-caps text-on-brand hover:underline">Abrir tarefa</a>
                     <button type="button" @click="alternar()" aria-label="Minimizar o chat" title="Minimizar"
                             class="h-6 w-6 rounded-badge text-on-brand hover:opacity-70 transition shrink-0 text-[16px] leading-none">–</button>
                 </header>
@@ -128,12 +128,12 @@
                 <div x-ref="mensagens" class="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-1">
                     <template x-for="(m, i) in (atual?.mensagens ?? [])" :key="m.id">
                         <div class="flex flex-col" :class="m.minha ? 'items-end' : 'items-start'">
-                            <div x-show="novoDia(i)" class="self-center my-2 font-mono text-[10px] uppercase tracking-caps text-ink-faint" x-text="dia(m.quando)"></div>
+                            <div x-show="novoDia(i)" class="self-center my-2 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint" x-text="dia(m.quando)"></div>
                             <div x-show="mostraNome(i) && ! m.minha" class="mt-1 text-[11px] font-semibold text-ink-dim" x-text="m.autor"></div>
                             <div class="max-w-[85%] rounded-panel px-2.5 py-1.5 text-[12.5px] leading-snug break-words"
                                  :class="[m.minha ? 'bg-brand-mute text-ink' : 'bg-panel-raised text-ink',
                                           m.pergunta ? 'border border-pergunta-line' : 'border border-transparent']">
-                                <span x-show="m.pergunta" class="block font-mono text-[9.5px] uppercase tracking-caps text-pergunta mb-0.5">pergunta</span>
+                                <span x-show="m.pergunta" class="block font-mono text-[10.5px] caixa-frase tracking-caps text-pergunta mb-0.5">pergunta</span>
                                 <span class="whitespace-pre-wrap" x-text="m.corpo"></span>
                                 <span class="ml-2 inline-flex items-center gap-1 align-baseline font-mono text-[10px] text-ink-faint">
                                     <span x-show="m.editada">editada ·</span>
@@ -147,7 +147,7 @@
                                 <button type="button" @click="corrigir(m)" class="hover:text-ink">corrigir</button>
                                 <button type="button" @click="apagar(m)" class="hover:text-ink">apagar</button>
                             </div>
-                            <div x-show="m.nova" class="text-[10px] font-mono uppercase tracking-caps text-brand-text mt-0.5">nova</div>
+                            <div x-show="m.nova" class="text-[11px] font-mono caixa-frase tracking-caps text-brand-text mt-0.5">nova</div>
                         </div>
                     </template>
                     <p x-show="atual && atual.mensagens.length === 0" class="text-[12.5px] text-ink-faint">Ainda não há mensagens nesta tarefa.</p>
@@ -219,7 +219,7 @@
 
                     <div class="flex-1 overflow-y-auto pb-2">
                         <div x-show="podeAdicionar()">
-                            <p class="px-3 pt-1 pb-1 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Adicionar</p>
+                            <p class="px-3 pt-1 pb-1 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Adicionar</p>
                             <template x-for="p in pessoasFiltradas()" :key="p.id">
                                 <div class="flex items-center gap-2.5 px-3 py-1.5">
                                     <span class="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border border-btn-line font-mono text-[10.5px] font-semibold text-ink-mute"
@@ -234,7 +234,7 @@
                             <p x-show="pessoasFiltradas().length === 0" class="px-3 py-1.5 text-[12.5px] text-ink-faint">Ninguém com esse nome fora da conversa.</p>
                         </div>
 
-                        <p class="px-3 pt-3 pb-1 font-mono text-[10px] uppercase tracking-caps text-ink-faint"
+                        <p class="px-3 pt-3 pb-1 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint"
                            x-text="'Já na conversa · ' + (atual?.participantes ?? []).length"></p>
                         <template x-for="nome in (atual?.participantes ?? [])">
                             <div class="flex items-center gap-2.5 px-3 py-1.5">

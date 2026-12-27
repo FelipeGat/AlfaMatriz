@@ -2,7 +2,7 @@
     Moldura do painel — sidebar + topbar + conteúdo.
 
     Slots:
-      $titulo   título da tela (Space Grotesk 17px). Se ausente, cai no $header
+      $titulo   título da tela (Alfa Display 17px). Se ausente, cai no $header
                 antigo, para as telas ainda não migradas continuarem de pé.
       $contexto linha de contexto em caixa alta ao lado do título
       $acoes    botão primário da tela, à direita da busca
@@ -146,7 +146,7 @@
                         @endif
 
                         @isset($contexto)
-                            <p class="flex-1 min-w-0 truncate font-mono text-[11px] uppercase tracking-caps text-ink-faint max-md:hidden">{{ $contexto }}</p>
+                            <p class="flex-1 min-w-0 truncate font-mono text-[11px] caixa-frase tracking-caps text-ink-faint max-md:hidden">{{ $contexto }}</p>
                         @endisset
                     </div>
 

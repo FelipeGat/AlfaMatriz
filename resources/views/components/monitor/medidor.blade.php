@@ -24,7 +24,7 @@
 
 <div {{ $attributes->merge(['class' => 'min-w-0']) }}>
     <div class="flex items-baseline justify-between gap-2">
-        <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">{{ $rotulo }}</span>
+        <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">{{ $rotulo }}</span>
         <span class="font-sans tabular text-[13px] font-semibold text-ink">{{ \App\Services\Monitor\FormatoDoMonitor::pct($pct) }}</span>
     </div>
     <div class="mt-1 h-[6px] w-full overflow-hidden rounded-badge" style="background: rgb(var(--ink-faint) / 0.18)">

@@ -44,7 +44,7 @@
 
                 @unless ($competenciaEhAtual)
                     <a href="{{ route('relatorios.index', request()->except('competencia')) }}"
-                       class="font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline ml-1">Hoje</a>
+                       class="font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline ml-1">Hoje</a>
                 @endunless
             </div>
         </div>

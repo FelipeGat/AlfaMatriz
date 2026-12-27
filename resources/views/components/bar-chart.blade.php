@@ -70,7 +70,7 @@
             </rect>
             @if ($mes['entradas'] > 0)
                 <text x="{{ $xEntradas + $larguraBarra / 2 }}" y="{{ $yEntradas - 6 }}" text-anchor="middle"
-                      fill="rgb(var(--ink-dim))" font-size="10" font-family="Geist Mono, monospace">{{ $emMilhares($mes['entradas']) }}</text>
+                      fill="rgb(var(--ink-dim))" font-size="10" font-family="Alfa Sans, sans-serif">{{ $emMilhares($mes['entradas']) }}</text>
             @endif
 
             <rect x="{{ $xSaidas }}" y="{{ $ySaidas }}" width="{{ $larguraBarra }}"
@@ -81,16 +81,16 @@
             </rect>
             @if ($mes['saidas'] > 0)
                 <text x="{{ $xSaidas + $larguraBarra / 2 }}" y="{{ $ySaidas - 6 }}" text-anchor="middle"
-                      fill="rgb(var(--ink-dim))" font-size="10" font-family="Geist Mono, monospace">{{ $emMilhares($mes['saidas']) }}</text>
+                      fill="rgb(var(--ink-dim))" font-size="10" font-family="Alfa Sans, sans-serif">{{ $emMilhares($mes['saidas']) }}</text>
             @endif
 
             <text x="{{ $centro }}" y="{{ $altura - 10 }}" text-anchor="middle"
-                  fill="rgb(var(--ink-mute))" font-size="11" font-family="Geist Mono, monospace">{{ $mes['label'] }}</text>
+                  fill="rgb(var(--ink-mute))" font-size="11" font-family="Alfa Sans, sans-serif">{{ $mes['label'] }}</text>
         @endforeach
     </svg>
 
     @if ($legenda)
-        <div class="flex items-center gap-4 mt-2 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+        <div class="flex items-center gap-4 mt-2 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
             <span class="inline-flex items-center gap-1.5">
                 <span class="h-2 w-2 rounded-badge" style="background: rgb(var(--brand))"></span> Entradas
             </span>

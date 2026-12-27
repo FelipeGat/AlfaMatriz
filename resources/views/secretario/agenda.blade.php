@@ -83,7 +83,7 @@
                         <div></div>
                         <template x-for="d in dias()" :key="d.chave">
                             <div class="border-l border-line px-2 py-2 text-center" :class="d.hoje ? 'bg-brand/10' : ''">
-                                <p class="font-mono text-[11px] uppercase tracking-caps" :class="d.hoje ? 'text-brand-text' : 'text-ink-faint'" x-text="d.semana"></p>
+                                <p class="font-mono text-[11px] caixa-frase tracking-caps" :class="d.hoje ? 'text-brand-text' : 'text-ink-faint'" x-text="d.semana"></p>
                                 <p class="text-[14px] font-semibold" :class="d.hoje ? 'text-brand-text' : 'text-ink'" x-text="d.numero + '/' + d.mes"></p>
                             </div>
                         </template>
@@ -139,7 +139,7 @@
             <section x-show="visao === 'mes'" x-cloak class="overflow-hidden rounded-panel border border-line bg-surface">
                 <div class="grid grid-cols-7 border-b border-line">
                     <template x-for="s in ['seg','ter','qua','qui','sex','sáb','dom']" :key="s">
-                        <p class="py-2 text-center font-mono text-[11px] uppercase tracking-caps text-ink-faint" x-text="s"></p>
+                        <p class="py-2 text-center font-mono text-[11px] caixa-frase tracking-caps text-ink-faint" x-text="s"></p>
                     </template>
                 </div>
                 <div class="grid grid-cols-7">

@@ -37,7 +37,7 @@
              style="background: rgb(var(--brand) / 0.085); border-color: rgb(var(--brand))">
             <div class="flex items-center gap-1.5">
                 <span class="h-3 w-3 shrink-0 text-brand-text"><x-nav-icon name="duvida" :peso="1.9" /></span>
-                <span class="flex-1 min-w-0 font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-brand-text">
+                <span class="flex-1 min-w-0 font-mono text-[10.5px] font-semibold caixa-frase tracking-caps text-brand-text">
                     Aguardando resposta de {{ $tarefa->perguntaPara?->name ?? 'alguém' }}
                 </span>
                 <span class="shrink-0 px-[5px] py-px rounded-badge font-sans tabular text-[9px] font-semibold"
@@ -49,7 +49,7 @@
             </div>
 
             @if ($empacada)
-                <p class="mt-[5px] font-mono text-[9px] uppercase tracking-[0.06em]" style="color: rgb(var(--crit))">
+                <p class="mt-[5px] font-mono text-[10px] caixa-frase tracking-caps" style="color: rgb(var(--crit))">
                     considere devolver para correção
                 </p>
             @endif
@@ -60,7 +60,7 @@
          vez definida — perguntar passa a bola, responder devolve. "Comentários"
          descreveria um mural, onde ninguém deve nada a ninguém. --}}
     <div class="flex items-center gap-2 mb-2.5">
-        <p class="flex-1 font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink">Conversa</p>
+        <p class="flex-1 font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink">Conversa</p>
         <span class="font-sans tabular text-[10.5px] text-ink-faint">{{ $comentarios->count() }}</span>
     </div>
 

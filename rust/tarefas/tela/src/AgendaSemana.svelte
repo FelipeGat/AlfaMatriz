@@ -72,7 +72,7 @@
         <div class="flex">
             <div class="sticky left-0 z-10 w-14 shrink-0" style={fundo} aria-hidden="true">
                 <div class="relative" style="height: calc(var(--hora) * 24)">
-                    {#each HORAS as h (h)}<span class="absolute right-1.5 -translate-y-1/2 font-mono text-[10px] {h >= ABRE && h <= FECHA ? 'text-ink-mute' : 'text-ink-faint'}" style="top: calc(var(--hora) * {h})">{comoHora(h * 60)}</span>{/each}
+                    {#each HORAS as h (h)}<span class="absolute right-1.5 -translate-y-1/2 font-mono text-[11px] {h >= ABRE && h <= FECHA ? 'text-ink-mute' : 'text-ink-faint'}" style="top: calc(var(--hora) * {h})">{comoHora(h * 60)}</span>{/each}
                 </div>
             </div>
             {#each colunas as c (c.dia)}

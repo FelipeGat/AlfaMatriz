@@ -18,11 +18,11 @@
             <div class="absolute top-0 left-4 right-4 h-px pointer-events-none"
                  style="background: linear-gradient(90deg, transparent, rgb(var(--brand)), transparent)"></div>
 
-            <p class="text-[11px] uppercase tracking-[0.10em] text-ink-mute">Saldo total consolidado</p>
+            <p class="text-[11px] caixa-frase tracking-caps text-ink-mute">Saldo total consolidado</p>
             <p class="mt-1.5 font-display text-[32px] font-semibold leading-none tracking-[-0.02em] text-ink tabular whitespace-nowrap">
                 R$ {{ number_format($saldoTotal, 2, ',', '.') }}
             </p>
-            <p class="mt-2 font-mono text-[11px] uppercase tracking-caps text-ink-faint">
+            <p class="mt-2 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">
                 {{ $contasFinanceiras->where('ativo', true)->count() }} contas ativas{{ $folga ? ' · '.$folga : '' }}
             </p>
         </section>
@@ -40,7 +40,7 @@
                             </span>
                             <span class="min-w-0">
                                 <span class="block text-[13.5px] font-medium text-ink truncate">{{ $conta->nome }}</span>
-                                <span class="block font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">{{ $conta->tipo }}</span>
+                                <span class="block font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">{{ $conta->tipo }}</span>
                             </span>
                         </div>
 
@@ -59,10 +59,10 @@
 
                     <div class="flex items-center gap-3 px-4 py-2.5 bg-head border-t border-line">
                         <a href="{{ route('contas-financeiras.extrato', $conta) }}"
-                           class="font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">Extrato</a>
+                           class="font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">Extrato</a>
                         <a href="{{ route('contas-financeiras.edit', $conta) }}"
-                           class="font-mono text-[10.5px] uppercase tracking-caps text-ink-mute hover:text-ink transition">Editar</a>
-                        <span class="ml-auto font-mono text-[10.5px] uppercase tracking-caps text-ink-faint whitespace-nowrap">
+                           class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-mute hover:text-ink transition">Editar</a>
+                        <span class="ml-auto font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint whitespace-nowrap">
                             {{ $conta->movimentacoes_count }} mov.
                         </span>
                     </div>
@@ -86,7 +86,7 @@
                 ] as [$rotulo, $valor, $token])
                     <div class="py-2 first:pt-0 last:pb-0">
                         <div class="flex items-baseline justify-between gap-3">
-                            <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">{{ $rotulo }}</span>
+                            <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">{{ $rotulo }}</span>
                             <span class="font-sans tabular text-[13px] whitespace-nowrap" style="color: rgb(var(--{{ $token }}))">
                                 R$ {{ number_format($valor, 2, ',', '.') }}
                             </span>
@@ -106,7 +106,7 @@
                 @forelse ($ultimas as $movimentacao)
                     @php $entrada = $movimentacao->tipo === 'entrada'; @endphp
                     <div class="flex items-center gap-3 px-4 py-2.5 border-b border-rule last:border-0">
-                        <span class="shrink-0 font-mono text-[11px] uppercase tracking-caps text-ink-faint">
+                        <span class="shrink-0 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">
                             {{ \Illuminate\Support\Carbon::parse($movimentacao->data)->format('d/m') }}
                         </span>
                         <span class="h-6 w-[2px] shrink-0 rounded-badge"

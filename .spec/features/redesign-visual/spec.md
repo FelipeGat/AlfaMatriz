@@ -49,9 +49,9 @@ não vire caça a valor solto em 20 arquivos de tela.
 
 - **Dado** uma tela qualquer do painel
 - **Quando** ela é carregada
-- **Então** as três famílias do desenho estão disponíveis com seus papéis
-  fixos: Space Grotesk para títulos e números de destaque, Geist para corpo e
-  botões, Geist Mono para rótulos em caixa alta, números de tabela e datas
+- **Então** as famílias próprias da Alfa estão disponíveis com seus papéis
+  fixos: Alfa Display para títulos e números de destaque, Alfa Sans para todo o
+  resto, inclusive rótulos em caixa alta, códigos, números de tabela e datas
 
 ### US-017 — O shell: menu que recolhe, tema que alterna
 

@@ -17,7 +17,7 @@
         e.preventDefault();
         moldura.resolver(a);
     }
-    const miudo = 'font-mono text-[10px] uppercase tracking-caps text-ink-faint hover:text-brand transition';
+    const miudo = 'font-mono text-[11px] caixa-frase tracking-caps text-ink-faint hover:text-brand transition';
     const quadrado = 'shrink-0 h-6 w-6 max-md:h-11 max-md:w-11 flex items-center justify-center text-ink-faint hover:text-ink transition';
 </script>
 
@@ -40,7 +40,7 @@
                     <span class="shrink-0 mt-px h-6 w-6 rounded-tile flex items-center justify-center" style="background: rgb(var(--{a.tom}) / var(--tint-alpha)); color: rgb(var(--{a.tom}))"><span class="h-[13px] w-[13px]"><IconeDoSistema nome={a.icone} peso={1.8} /></span></span>
                     <span class="min-w-0 flex-1">
                         <span class="block truncate text-[12.5px] leading-snug text-ink" title={a.titulo}>{a.titulo}</span>
-                        <span class="block truncate font-mono text-[10px] uppercase tracking-caps text-ink-faint">{a.meta ? `${a.meta} · ` : ''}{a.em ? quando(a.em) : ''}</span>
+                        <span class="block truncate font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">{a.meta ? `${a.meta} · ` : ''}{a.em ? quando(a.em) : ''}</span>
                     </span>
                 </a>
                 {#if !a.lido}<button type="button" onclick={() => moldura.lido(a.id)} title="Marcar como lida" aria-label="Marcar como lida: {a.titulo}" class="{quadrado} mt-[11px] max-md:mt-0 rounded-tile hover:bg-panel"><span class="h-[13px] w-[13px]"><IconeDoSistema nome="check" peso={1.8} /></span></button>{/if}

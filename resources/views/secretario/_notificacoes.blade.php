@@ -80,7 +80,7 @@
          os acompanhamentos, e vale igual aqui. --}}
     @if ($notificacaoFoco)
         <div class="mx-4 mt-3 overflow-hidden rounded-panel border border-line bg-warn-tint">
-            <p class="border-b border-line px-4 py-1.5 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Do sino</p>
+            <p class="border-b border-line px-4 py-1.5 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Do sino</p>
             <ul>@include('secretario._notificacao-linha', ['n' => $notificacaoFoco, 'destaque' => true])</ul>
         </div>
     @endif

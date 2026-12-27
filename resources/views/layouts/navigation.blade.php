@@ -163,7 +163,7 @@
              ao login e ao desvio de quem entra. --}}
         <a href="{{ Auth::user()->telaInicial() }}" class="flex items-center gap-2.5 min-w-0">
             <img src="/icon-matriz-solid.svg" alt="" class="h-7 w-7 shrink-0">
-            <img src="/alfamatriz.png" alt="AlfaMatriz" class="h-[15px] w-auto shrink-0 rail:lg:hidden">
+            <img src="/alfamatriz.png?v=2" alt="AlfaMatriz" class="h-[15px] w-auto shrink-0 rail:lg:hidden">
         </a>
 
         <button type="button" @click="gavetaAberta = false"
@@ -191,7 +191,7 @@
             <button type="button" @click="alternarGrupoMenu(@js($nomeGrupo))"
                     :aria-expanded="((!railAberto && !gavetaAberta) || !gruposMenuFechados.includes(@js($nomeGrupo))).toString()"
                     aria-controls="menu-grupo-{{ $loop->index }}"
-                    class="flex w-full items-center justify-between px-[14px] pt-3 pb-1 font-mono text-[9.5px] font-semibold uppercase tracking-caps-max text-ink-faint hover:text-ink rail:lg:hidden
+                    class="flex w-full items-center justify-between px-[14px] pt-3 pb-1 font-mono text-[10.5px] font-semibold caixa-frase tracking-caps-max text-ink-faint hover:text-ink rail:lg:hidden
                            max-md:px-8 max-md:pt-5 max-md:pb-1.5 max-md:text-[11px]">
                 <span>{{ $nomeGrupo }}</span>
                 <span class="h-3 w-3 transition-transform" :class="gruposMenuFechados.includes(@js($nomeGrupo)) && '-rotate-90'"><x-nav-icon name="chevron-down" /></span>

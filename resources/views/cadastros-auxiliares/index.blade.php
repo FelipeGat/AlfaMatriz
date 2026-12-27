@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="titulo">Cadastros auxiliares</x-slot>
-    <x-slot name="contexto">CENTROS DE CUSTO · FORNECEDORES · PLANO DE CONTAS</x-slot>
+    <x-slot name="contexto">Centros de custo · fornecedores · plano de contas</x-slot>
 
     @if (session('status'))
         <x-aviso>{{ session('status') }}</x-aviso>

@@ -1,7 +1,7 @@
 @php
     use App\Models\SuporteRoteiro;
     $campo = 'w-full rounded-control border border-btn-line bg-canvas px-2.5 py-1.5 text-[13px] text-ink focus:border-brand focus:outline-none disabled:opacity-70';
-    $rotulo = 'mb-1 block font-mono text-[10.5px] uppercase tracking-caps text-ink-faint';
+    $rotulo = 'mb-1 block font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint';
     $botao = 'inline-flex h-[30px] items-center rounded-control bg-brand px-3.5 text-[12.5px] font-semibold text-on-brand hover:bg-brand-bright';
     $botaoLinha = 'inline-flex h-[30px] items-center rounded-control border border-btn-line px-3 text-[12.5px] font-semibold text-ink-dim hover:border-brand hover:text-brand';
     $tons = ['baixa' => 'bg-head text-ink-dim', 'media' => 'bg-head text-ink', 'alta' => 'bg-warn-tint text-warn', 'critica' => 'bg-crit-tint text-crit'];

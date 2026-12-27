@@ -46,15 +46,15 @@
         Filtrar
     </button>
 
-    <span class="ml-auto flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+    <span class="ml-auto flex items-center gap-1.5 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
         <span class="inline-block h-3 w-[2px]" style="background: rgb(var(--warn))"></span>
-        cobrança em atraso
+        Cobrança em atraso
     </span>
 </form>
 
 <x-tabela min="1060px" class="tabela-zebrada">
     <thead>
-        <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+        <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
             <th class="px-4 py-2.5 font-semibold">Cliente</th>
             <th class="px-4 py-2.5 font-semibold">Revenda / praça</th>
             <th class="px-4 py-2.5 font-semibold">Sistemas</th>
@@ -92,7 +92,7 @@
                     @else
                         <span class="block text-[13px] text-warn truncate">Sem revenda</span>
                     @endif
-                    <span class="block font-mono text-[11px] uppercase tracking-caps text-ink-faint truncate">
+                    <span class="block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint truncate">
                         {{ $cliente->cidade ? $cliente->cidade.'/'.$cliente->uf : 'sem praça' }}
                     </span>
                 </td>
@@ -123,7 +123,7 @@
                             <div class="flex items-center gap-1.5 {{ $loop->first ? '' : 'mt-1' }}">
                                 <span class="h-3.5 w-3.5 shrink-0"><x-marca-sistema :sistema="$sistema" /></span>
                                 <x-badge :tom="$vinculo->tom()" ponto>{{ $vinculo->rotulo() }}</x-badge>
-                                <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">
+                                <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">
                                     {{ $sistema->nome }}
                                     @if ($vinculo->plano)
                                         · {{ $vinculo->plano }}
@@ -175,7 +175,7 @@
                             R$ {{ number_format($totalLicenca, 2, ',', '.') }}
                         </span>
                         @if ($comValor->count() > 1)
-                            <span class="block font-mono text-[11px] uppercase tracking-caps text-ink-faint whitespace-nowrap">
+                            <span class="block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint whitespace-nowrap">
                                 {{ $comValor->count() }} sistemas
                             </span>
                         @endif
@@ -186,7 +186,7 @@
                     <span class="block font-sans tabular text-[13px] text-ink whitespace-nowrap">
                         R$ {{ number_format($cliente->valor_mensal ?? 0, 2, ',', '.') }}
                     </span>
-                    <span class="block font-mono text-[11px] uppercase tracking-caps text-ink-faint whitespace-nowrap">
+                    <span class="block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint whitespace-nowrap">
                         {{ $emContrato ? 'contrato · dia '.($cliente->dia_vencimento ?: '—') : 'avulso' }}
                     </span>
                 </td>
@@ -271,7 +271,7 @@
                                                  AlfaGym"): quem nomeia o sistema é
                                                  o cabeçalho do grupo. --}}
                                             @if ($agrupar)
-                                                <div class="px-3 pt-2 pb-1 font-mono text-[10px] uppercase tracking-caps text-ink-faint">
+                                                <div class="px-3 pt-2 pb-1 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">
                                                     {{ $sistemaLicenca->nome }}
                                                 </div>
                                             @endif
