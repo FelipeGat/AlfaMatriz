@@ -18,7 +18,7 @@
 <div class="min-h-0 flex-1 overflow-y-auto rounded-panel border border-line bg-board p-3.5 max-md:flex-none max-md:overflow-visible">
     @if ($atrasadas->isNotEmpty())
         <div class="mb-4">
-            <p class="mb-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-crit">
+            <p class="mb-1.5 font-mono text-[11px] caixa-frase tracking-caps text-crit">
                 Atrasadas · {{ $atrasadas->count() }}
             </p>
             <div class="flex flex-col gap-[5px]">
@@ -32,7 +32,7 @@
     @forelse ($futuras as $data => $doDia)
         @php $dia = \Illuminate\Support\Carbon::parse($data); @endphp
         <div class="mb-4">
-            <p class="mb-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-mute">
+            <p class="mb-1.5 font-mono text-[11px] caixa-frase tracking-caps text-ink-mute">
                 {{ $dia->isSameDay($hoje) ? 'Hoje' : $dia->translatedFormat('D, d \d\e F') }}
             </p>
             <div class="flex flex-col gap-[5px]">

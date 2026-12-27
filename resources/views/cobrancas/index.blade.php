@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="titulo">Receitas</x-slot>
-    <x-slot name="contexto">CONTAS A RECEBER · {{ $cobrancas->total() }} TÍTULO(S)</x-slot>
+    <x-slot name="contexto">Contas a receber · {{ $cobrancas->total() }} título(s)</x-slot>
     <x-slot name="acoes">
         <button type="button" x-data @click="$dispatch('open-modal', 'nova-receita')"
                 class="inline-flex items-center h-[34px] px-4 rounded-control bg-brand text-on-brand font-sans text-[12.5px] font-semibold hover:bg-brand-bright transition">
@@ -82,7 +82,7 @@
 
             {{-- "Filtrando por": sempre visível, painel aberto ou não —
                  é a resposta a "que filtro está ativo?" sem precisar abrir nada. --}}
-            <span class="font-mono text-[10px] uppercase tracking-caps text-ink-faint">Filtrando por:</span>
+            <span class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Filtrando por:</span>
             @foreach ($chips as $chip)
                 <a href="{{ route('cobrancas.index', $chip['remover']) }}"
                    class="h-7 pl-2.5 pr-1.5 inline-flex items-center gap-1.5 rounded-badge border border-line bg-chip text-[11.5px] text-ink-dim hover:border-brand hover:text-brand transition">
@@ -91,7 +91,7 @@
                 </a>
             @endforeach
             @if ($chips->count() > 1)
-                <a href="{{ route('cobrancas.index') }}" class="font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">Limpar tudo</a>
+                <a href="{{ route('cobrancas.index') }}" class="font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">Limpar tudo</a>
             @endif
         </div>
 
@@ -99,7 +99,7 @@
              class="rounded-panel border border-line bg-subtle p-4 space-y-4">
         {{-- Período, por vencimento --}}
         <div>
-            <p class="mb-2 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Período (por vencimento)</p>
+            <p class="mb-2 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Período (por vencimento)</p>
             <div class="flex flex-wrap items-center gap-1.5">
                 <div class="flex items-center gap-1.5">
                     @foreach (['mes_anterior', 'mes_atual', 'proximo_mes'] as $chave)
@@ -168,7 +168,7 @@
             @if ($filtroTipo) <input type="hidden" name="tipo_filtro" value="{{ $filtroTipo }}"> @endif
 
             <div class="flex-1 min-w-[220px] max-w-[380px]">
-                <p class="mb-1.5 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Buscar</p>
+                <p class="mb-1.5 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Buscar</p>
                 <label class="flex items-center gap-2 h-9 px-3 rounded-control bg-input border border-line text-ink-faint focus-within:border-brand transition">
                     <span class="h-4 w-4 shrink-0"><x-nav-icon name="search" /></span>
                     <input type="search" name="busca" value="{{ $busca }}"
@@ -179,7 +179,7 @@
 
             @unless (auth()->user()->temEscopoDeRevenda())
                 <div>
-                    <p class="mb-1.5 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Revenda</p>
+                    <p class="mb-1.5 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Revenda</p>
                     <select name="revenda_id" onchange="this.form.submit()"
                             class="h-9 py-0 text-[13px] rounded-control bg-input border-line text-ink">
                         <option value="">Todas as revendas</option>
@@ -193,7 +193,7 @@
             <x-secondary-button type="submit">Buscar</x-secondary-button>
             @if ($busca || $revendaId)
                 <a href="{{ route('cobrancas.index', \Illuminate\Support\Arr::except($baseQuery, ['busca', 'revenda_id'])) }}"
-                   class="h-9 inline-flex items-center font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">Limpar</a>
+                   class="h-9 inline-flex items-center font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">Limpar</a>
             @endif
         </form>
 
@@ -204,7 +204,7 @@
              também troca o número em cima de cada pill. --}}
         <div class="flex flex-col gap-3">
             <div>
-                <p class="mb-2 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Status</p>
+                <p class="mb-2 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Status</p>
                 <div class="flex flex-wrap items-center gap-1.5">
                     @foreach ($statusPills as $chave => $rotulo)
                         <a href="{{ route('cobrancas.index', \Illuminate\Support\Arr::except($baseQuery, ['status_filtro']) + ($chave !== 'todos' ? ['status_filtro' => $chave] : [])) }}"
@@ -218,7 +218,7 @@
             </div>
 
             <div>
-                <p class="mb-2 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Tipo</p>
+                <p class="mb-2 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Tipo</p>
                 <div class="flex flex-wrap items-center gap-1.5">
                     @foreach ($tipoPills as $chave => $rotulo)
                         <a href="{{ route('cobrancas.index', \Illuminate\Support\Arr::except($baseQuery, ['tipo_filtro']) + ($filtroTipo !== $chave ? ['tipo_filtro' => $chave] : [])) }}"
@@ -262,7 +262,7 @@
                 <div class="flex items-center gap-2">
                     <span class="h-2.5 w-2.5 rounded-badge shrink-0"
                           style="background: rgb(var(--warn) / {{ $alphasFaixa[$i] ?? end($alphasFaixa) }})"></span>
-                    <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-mute">{{ $faixa['rotulo'] }}</span>
+                    <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-mute">{{ $faixa['rotulo'] }}</span>
                     <span class="font-sans text-[12px] text-ink tabular">R$ {{ number_format($faixa['valor'], 2, ',', '.') }}</span>
                 </div>
             @endforeach
@@ -313,7 +313,7 @@
             <section class="mb-4 rounded-panel border border-dashed border-line bg-surface">
                 <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
                     <h2 class="font-display text-[15px] font-semibold text-ink">Previstas para o período</h2>
-                    <span class="rounded-badge bg-brand/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-caps text-brand-text">Projeção</span>
+                    <span class="rounded-badge bg-brand/10 px-1.5 py-0.5 font-mono text-[11px] caixa-frase tracking-caps text-brand-text">Projeção</span>
                     <span class="ml-auto text-[13px] text-ink">{{ 'R$ '.number_format($kpis['projetado'], 2, ',', '.') }}</span>
                 </div>
                 <ul class="divide-y divide-line">
@@ -331,7 +331,7 @@
 
         <x-tabela min="1180px" titulo="Títulos">
             <thead>
-                <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                     <th class="w-10 px-4 py-[13px]"></th>
                     <th class="px-4 py-[13px] text-left">Vencimento</th>
                     <th class="px-4 py-[13px] text-left">Revenda / Cliente</th>

@@ -35,10 +35,10 @@
     {{-- As duas datas ficam num bloco só, com o "até" grudado no "de": elas são
          UM filtro, e separadas pelo mesmo gap dos selects se leriam como dois. --}}
     <span class="flex items-center gap-1.5 h-[34px] px-2.5 rounded-control bg-input border border-line max-md:w-full">
-        <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint shrink-0">de</span>
+        <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint shrink-0">de</span>
         <input type="date" name="de" value="{{ $filtros['de'] }}"
                class="bg-transparent border-0 p-0 text-[12.5px] text-ink-dim focus:ring-0 max-md:min-w-0 max-md:flex-1">
-        <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint shrink-0">até</span>
+        <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint shrink-0">até</span>
         <input type="date" name="ate" value="{{ $filtros['ate'] }}"
                class="bg-transparent border-0 p-0 text-[12.5px] text-ink-dim focus:ring-0 max-md:min-w-0 max-md:flex-1">
     </span>
@@ -60,7 +60,7 @@
 
 <x-tabela min="1020px" class="tabela-zebrada">
     <thead>
-        <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+        <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
             <th class="px-4 py-2.5 font-semibold">Quando</th>
             <th class="px-4 py-2.5 font-semibold">Quem</th>
             <th class="px-4 py-2.5 font-semibold">O quê</th>
@@ -105,7 +105,7 @@
                 <td class="px-4 py-3">
                     <div class="flex flex-col items-start gap-1">
                         <x-badge :tom="$registro->tomDaAcao()">{{ $registro->rotuloDaAcao() }}</x-badge>
-                        <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                        <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                             {{ $recursos[$registro->recurso] ?? $registro->recurso }}
                         </span>
                     </div>

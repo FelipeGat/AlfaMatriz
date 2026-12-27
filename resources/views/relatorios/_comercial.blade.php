@@ -82,7 +82,7 @@
      idade de cada um — é onde o gestor decide a próxima ligação. --}}
 <x-tabela min="820px" titulo="Maiores negócios em aberto" sub="top 10 por valor estimado">
     <thead>
-        <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+        <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
             <th class="px-4 py-2.5 font-semibold">Lead</th>
             <th class="px-4 py-2.5 font-semibold">Estágio</th>
             <th class="px-4 py-2.5 font-semibold">Vendedor</th>

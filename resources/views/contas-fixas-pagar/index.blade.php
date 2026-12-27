@@ -15,7 +15,7 @@
 
         <div class="flex flex-wrap items-center gap-3">
             <div class="flex-1 min-w-[240px] rounded-panel border border-line bg-card-grad px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.10em] text-ink-mute">Total mensal · recorrentes ativas</p>
+                <p class="text-[11px] caixa-frase tracking-caps text-ink-mute">Total mensal · recorrentes ativas</p>
                 <p class="mt-1 font-display text-[24px] font-semibold leading-none text-ink tabular whitespace-nowrap">
                     R$ {{ number_format($totalMensal, 2, ',', '.') }}
                 </p>
@@ -24,7 +24,7 @@
             <form action="{{ route('contas-fixas-pagar.gerar') }}" method="POST" class="flex items-end gap-2 shrink-0 max-md:flex-wrap max-md:shrink">
                 @csrf
                 <label class="block">
-                    <span class="block font-mono text-[10px] uppercase tracking-caps text-ink-faint mb-1">Gerar a competência</span>
+                    <span class="block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint mb-1">Gerar a competência</span>
                     <input type="month" name="competencia" value="{{ now()->format('Y-m') }}"
                            class="h-9 py-0 text-[13px] rounded-control bg-input border-line text-ink">
                 </label>
@@ -38,7 +38,7 @@
 
         <x-tabela min="960px">
             <thead>
-                <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                     <th class="px-4 py-2.5 font-semibold">Despesa</th>
                     <th class="px-4 py-2.5 font-semibold">Categoria</th>
                     <th class="px-4 py-2.5 font-semibold">Fornecedor</th>
@@ -59,7 +59,7 @@
                                 </span>
                                 <span class="min-w-0">
                                     <span class="block text-[13.5px] text-ink truncate">{{ $fixa->descricao }}</span>
-                                    <span class="block font-mono text-[11px] uppercase tracking-caps text-ink-faint truncate">
+                                    <span class="block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint truncate">
                                         recorrente · todo dia {{ $fixa->dia_vencimento }}
                                     </span>
                                 </span>
@@ -114,7 +114,7 @@
         </x-tabela>
 
             <div class="rounded-panel border border-line bg-subtle p-4">
-                <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-3">Nova despesa fixa</h3>
+                <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-3">Nova despesa fixa</h3>
                 <form action="{{ route('contas-fixas-pagar.store') }}" method="POST" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     @csrf
                     <div class="sm:col-span-2">

@@ -23,7 +23,7 @@
     <div class="grid grid-cols-2 gap-2.5 p-3 lg:grid-cols-[150px_150px_repeat(3,minmax(0,1fr))]">
         <button type="button" @click="aba = 'dolar'" class="{{ $cartao }}" :class="aba === 'dolar' ? 'border-brand' : 'border-line hover:border-brand'">
             <span class="text-[20px] leading-none">🇺🇸</span>
-            <span class="mt-2 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Dólar (USD)</span>
+            <span class="mt-2 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Dólar (USD)</span>
             @if ($d = $laFora['dolar'])
                 <span class="mt-1 font-display text-[22px] font-semibold text-ink">{{ number_format($d['compra'], 2, ',', '.') }}</span>
                 <span class="text-right text-[12px] font-semibold {{ $d['variacao'] >= 0 ? 'text-crit' : 'text-good' }}">{{ $d['variacao'] >= 0 ? '+' : '−' }}{{ number_format(abs($d['variacao']), 2, ',', '.') }}% {{ $d['variacao'] >= 0 ? '↗' : '↘' }}</span>
@@ -33,7 +33,7 @@
         </button>
         <button type="button" @click="aba = 'clima'" class="{{ $cartao }}" :class="aba === 'clima' ? 'border-brand' : 'border-line hover:border-brand'">
             <span class="text-[20px] leading-none">🇧🇷</span>
-            <span class="mt-2 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Vitória-ES</span>
+            <span class="mt-2 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Vitória-ES</span>
             @if ($c = $laFora['clima'])
                 <span class="mt-1 flex items-center justify-between font-display text-[22px] font-semibold text-ink">{{ $c['agora'] }}°C
                     <span class="text-[22px]">{{ str_contains($c['tempo'], 'chuva') || str_contains($c['tempo'], 'garoa') || str_contains($c['tempo'], 'pancada') ? '🌧' : (str_contains($c['tempo'], 'nublado') ? '⛅' : (str_contains($c['tempo'], 'trovoada') ? '⛈' : '☀️')) }}</span></span>
@@ -46,7 +46,7 @@
             <div x-data="{ mais: false }" class="col-span-2 {{ $cartao }} border-line lg:col-span-1">
                 <div class="flex items-center gap-2">
                     <span class="text-[16px] leading-none">{{ $emoji }}</span>
-                    <span class="min-w-0 truncate font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">{{ $rotulo }}</span>
+                    <span class="min-w-0 truncate font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">{{ $rotulo }}</span>
                     @if ($laFora[$k])<span class="ml-auto shrink-0 whitespace-nowrap text-[11px] text-ink-faint" title="{{ $fonte }}, às {{ $laFora[$k]['em']->format('H:i') }}">{{ $fonte }}</span>@endif
                 </div>
                 @if ($laFora[$k])

@@ -41,7 +41,7 @@
                  (o mesmo que pinta o bloco na grade), e o escolhido ganha a
                  borda na cor. Os tons saem de `Compromisso::CATEGORIAS`, um
                  lugar só, para a legenda e a grade não divergirem. --}}
-            <p class="mb-1.5 mt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-faint">Categoria</p>
+            <p class="mb-1.5 mt-3 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Categoria</p>
             <div class="flex flex-wrap gap-1.5">
                 @foreach (\App\Models\Compromisso::CATEGORIAS as $chave => $cat)
                     <button type="button" @click="modal.categoria = '{{ $chave }}'" :disabled="modal.somenteLeitura"
@@ -58,7 +58,7 @@
                  aba Programadas da tela de Manutenção a lista. Só aparece na
                  categoria Deploy / manutenção — reunião não é de sistema. --}}
             <div x-show="modal.categoria === 'deploy'" x-cloak>
-                <p class="mb-1.5 mt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-faint">Sistema</p>
+                <p class="mb-1.5 mt-3 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Sistema</p>
                 <select x-model="modal.sistema_id" :disabled="modal.somenteLeitura"
                         class="h-9 w-full rounded-control border border-btn-line bg-input py-0 px-2.5 text-[12.5px] text-ink focus:border-brand focus:ring-0 disabled:opacity-60">
                     <option value="">Nenhum sistema</option>
@@ -68,7 +68,7 @@
                 </select>
             </div>
 
-            <p class="mb-1.5 mt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-faint">Início</p>
+            <p class="mb-1.5 mt-3 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Início</p>
             <div class="flex gap-2">
                 <input type="date" x-model="modal.data" @change="recalcular()" :disabled="modal.somenteLeitura"
                        class="h-9 flex-1 rounded-control border border-btn-line bg-input px-2.5 text-[12.5px] text-ink focus:border-brand focus:ring-0 disabled:opacity-60">
@@ -77,7 +77,7 @@
             </div>
 
             <div class="mb-1.5 mt-3.5 flex items-center justify-between">
-                <p class="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-faint">Término</p>
+                <p class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Término</p>
                 {{-- O botão-pílula alterna a FONTE DA VERDADE do término, e o
                      modo escolhido é gravado: reabrir devolve o compromisso no
                      modo em que ele foi criado. Ver a migração. --}}
@@ -117,7 +117,7 @@
                       class="mt-3.5 h-[60px] w-full resize-none rounded-control border border-btn-line bg-input px-2.5 py-2
                              text-[12.5px] text-ink placeholder:text-ink-faint focus:border-brand focus:ring-0 disabled:opacity-60"></textarea>
 
-            <p class="mb-1.5 mt-3.5 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-faint">Participantes</p>
+            <p class="mb-1.5 mt-3.5 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Participantes</p>
             <div class="flex flex-wrap gap-[5px]">
                 @foreach ($equipe as $pessoa)
                     {{-- Cada chip diz a carga da pessoa NAQUELE DIA ("· 2 no
@@ -135,7 +135,7 @@
             </div>
 
             <div class="mb-1.5 mt-3.5 flex items-center justify-between gap-2">
-                <p class="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-faint">Vincular a uma tarefa (opcional)</p>
+                <p class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Vincular a uma tarefa (opcional)</p>
                 {{-- "Virar tarefa" só num compromisso JÁ SALVO e SEM vínculo:
                      antes de salvar não há o que converter, e com vínculo a
                      tarefa já existe — um segundo clique criaria duplicata. --}}

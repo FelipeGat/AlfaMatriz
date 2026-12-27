@@ -109,7 +109,7 @@
             class="flex w-full items-center gap-[9px] rounded-control px-3 py-2 text-left transition hover:brightness-110
                    max-md:flex-col max-md:items-stretch max-md:gap-0.5"
             style="background: {{ $tinte }}; border-left: 2px solid {{ $barra }}">
-        <span class="w-[74px] shrink-0 font-mono text-[9px] font-bold uppercase tracking-[0.06em] max-md:w-auto"
+        <span class="w-[74px] shrink-0 font-mono text-[10px] font-bold caixa-frase tracking-caps max-md:w-auto"
               style="color: {{ $cor }}">{{ $item['rotulo'] }}</span>
         <span class="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink
                      max-md:whitespace-normal max-md:line-clamp-2">{{ $item['titulo'] }}</span>
@@ -137,7 +137,7 @@
              Bloq…" vira um card que anuncia um estado sem dizer qual, e numa
              coluna de 150px ele é cortado sempre. Título e meta continuam
              truncando: ali o começo já identifica, e o resto está no drawer. --}}
-        <span class="block font-mono text-[8.5px] font-bold uppercase leading-[1.3] tracking-[0.06em]"
+        <span class="block font-mono text-[10px] font-bold caixa-frase leading-[1.3] tracking-caps"
               style="color: {{ $cor }}">{{ $item['rotulo'] }}</span>
         <p class="mt-0.5 truncate text-[11.5px] font-semibold leading-[1.35] text-ink">{{ $item['titulo'] }}</p>
         <p class="mt-0.5 truncate text-[10.5px] text-ink-mute">{{ $item['meta'] }}</p>

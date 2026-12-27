@@ -69,7 +69,7 @@
                          descobrir isso é a viagem que a lista existe para
                          poupar. Encerrada fica apagada — ela já não é o que
                          prende a mãe. --}}
-                    <span class="shrink-0 font-mono text-[9.5px] uppercase tracking-[0.06em] {{ $encerrada ? 'text-ink-faint' : 'text-ink-mute' }}">
+                    <span class="shrink-0 font-mono text-[10.5px] caixa-frase tracking-caps {{ $encerrada ? 'text-ink-faint' : 'text-ink-mute' }}">
                         {{ \App\Models\Tarefa::rotuloDaEtapa($filha->status) }}
                     </span>
                 </button>

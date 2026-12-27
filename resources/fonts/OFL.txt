@@ -1,13 +1,13 @@
-As três famílias usadas pelo AlfaMatriz são licenciadas sob a SIL Open Font
-License 1.1, que permite redistribuir os arquivos junto do projeto. Os .woff2
-desta pasta são os subsets `latin` e `latin-ext` publicados pelo Google Fonts.
+As duas famílias usadas pelo AlfaMatriz são licenciadas sob a SIL Open Font
+License 1.1, que permite redistribuir os arquivos junto do projeto, desde que
+esta licença os acompanhe e que a fonte não seja vendida sozinha.
 
-  Geist          Copyright 2024 The Geist Project Authors
-                 https://github.com/vercel/geist-font
-  Geist Mono     Copyright 2024 The Geist Project Authors
-                 https://github.com/vercel/geist-font
-  Space Grotesk  Copyright 2020 The Space Grotesk Project Authors
-                 https://github.com/floriankarsten/space-grotesk
+  Alfa Display   Versão modificada da Manrope.
+                 Copyright 2019 The Manrope Project Authors
+                 https://github.com/googlefonts/manrope
+  Alfa Sans      Versão modificada da Onest.
+                 Copyright 2021 The Onest Project Authors
+                 https://github.com/googlefonts/onest
 
 O texto integral da licença segue abaixo.
 

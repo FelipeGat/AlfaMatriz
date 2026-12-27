@@ -14,7 +14,7 @@
 @if (! empty($alteracoes))
     <dl class="grid gap-x-3 gap-y-1.5" style="grid-template-columns: minmax(90px, auto) 1fr">
         @foreach ($alteracoes as $campo => $par)
-            <dt class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint pt-[3px] truncate">
+            <dt class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint pt-[3px] truncate">
                 {{ \App\Models\Auditoria::rotuloDoCampo($campo) }}
             </dt>
 

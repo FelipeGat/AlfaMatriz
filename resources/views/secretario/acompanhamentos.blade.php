@@ -69,7 +69,7 @@
                     <a href="{{ $link }}" class="flex items-center gap-3 rounded-panel border border-line bg-surface px-3.5 py-3.5 hover:border-brand">
                         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-ctl {{ $corIcone }}"><span class="h-6 w-6"><x-nav-icon :name="$icone" peso="1.7" /></span></span>
                         <span class="min-w-0">
-                            <span class="block font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">{{ $rotulo }}</span>
+                            <span class="block font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">{{ $rotulo }}</span>
                             <span class="block font-display text-[21px] font-semibold leading-tight {{ $rotulo === 'Tarefas vencidas' && $n ? 'text-crit' : 'text-ink' }}">{{ $n }}</span>
                             <span class="block text-[12.5px] leading-snug {{ $corSub }}">{{ $sub }}</span>
                         </span>
@@ -82,7 +82,7 @@
                  primeira pergunta diante de cem avisos, antes da gravidade e da categoria. O número é o que
                  está a tratar, e baixa com o Tratado (evento `tratou`, da seção de notificações). --}}
             <section aria-label="De quem é" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line bg-surface px-4 py-3">
-                <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">De quem é</span>
+                <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">De quem é</span>
                 <div class="flex flex-wrap gap-1.5">
                     @foreach ([...$filtroQuem['botoes'], ['chave' => 'todos', 'rotulo' => 'Todos', 'n' => null]] as $b)
                         <button type="button" @click="escolher('{{ $b['chave'] }}')" data-quem="{{ $b['chave'] }}"
@@ -181,7 +181,7 @@
                      botões empilham: com seis colunas a tabela rolava e cortava os botões. --}}
                 <x-tabela min="640px" class="!rounded-none !border-0 !bg-transparent">
                         <thead>
-                            <tr class="border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                            <tr class="border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                                 <th class="w-1/2 px-4 py-2.5 font-normal">Assunto</th><th class="px-3 py-2.5 font-normal">Cliente / origem</th>
                                 <th class="px-3 py-2.5 font-normal">Prazo</th><th class="px-3 py-2.5 font-normal">Situação</th><th class="w-[92px] px-2 py-2.5"></th>
                             </tr>

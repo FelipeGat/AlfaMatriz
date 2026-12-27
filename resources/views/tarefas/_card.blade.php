@@ -212,7 +212,7 @@
 
         @if ($tarefa->tipo === 'operacional')
             <span class="shrink-0 px-1.5 py-0.5 rounded-badge bg-chip text-ink-mute
-                         font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em]">Oper.</span>
+                         font-mono text-[10.5px] font-semibold caixa-frase tracking-caps">Oper.</span>
         @endif
 
         {{-- O Bug também se anuncia (tarefa #204), no mesmo selo neutro da
@@ -221,10 +221,10 @@
              gravidade, e o tipo só diz de onde a tarefa veio. --}}
         @if ($tarefa->tipo === 'bug')
             <span class="shrink-0 px-1.5 py-0.5 rounded-badge bg-chip text-ink-mute
-                         font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em]">Bug</span>
+                         font-mono text-[10.5px] font-semibold caixa-frase tracking-caps">Bug</span>
         @endif
 
-        <span class="shrink-0 px-1.5 py-0.5 rounded-badge font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em]"
+        <span class="shrink-0 px-1.5 py-0.5 rounded-badge font-mono text-[10.5px] font-semibold caixa-frase tracking-caps"
               style="{{ $corPrioridade
                   ? 'background: rgb(var(--'.$corPrioridade.') / var(--tint-alpha)); color: rgb(var(--'.$corPrioridade.'))'
                   : 'background: var(--chip); color: rgb(var(--ink-mute))' }}">
@@ -307,7 +307,7 @@
              style="background: var(--pergunta-tint); border-color: rgb(var(--pergunta))">
             <div class="flex items-center gap-1.5">
                 <span class="h-3 w-3 shrink-0 text-pergunta"><x-nav-icon name="duvida" :peso="1.9" /></span>
-                <span class="flex-1 min-w-0 font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-pergunta whitespace-nowrap">
+                <span class="flex-1 min-w-0 font-mono text-[10.5px] font-semibold caixa-frase tracking-caps text-pergunta whitespace-nowrap">
                     Aguardando resposta
                 </span>
                 <span class="shrink-0 font-sans tabular text-[9.5px] text-ink-mute">{{ $perguntaHa }}</span>
@@ -338,7 +338,7 @@
                  tarefa foi mal especificada — e aí perguntar de novo não é o
                  que resolve. --}}
             @if ($tarefa->conversaEmpacada())
-                <p class="mt-[5px] font-mono text-[9px] uppercase tracking-[0.06em]" style="color: rgb(var(--pergunta))">
+                <p class="mt-[5px] font-mono text-[10px] caixa-frase tracking-caps" style="color: rgb(var(--pergunta))">
                     considere devolver para correção
                 </p>
             @endif
@@ -509,7 +509,7 @@
              style="background: var(--retorno-tint); border-color: rgb(var(--retorno))">
             <div class="flex items-center gap-1.5">
                 <span class="h-3 w-3 shrink-0" style="color: rgb(var(--retorno))"><x-nav-icon name="arrow-uturn-left" :peso="1.9" /></span>
-                <span class="flex-1 min-w-0 font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] truncate"
+                <span class="flex-1 min-w-0 font-mono text-[10.5px] font-semibold caixa-frase tracking-caps truncate"
                       style="color: rgb(var(--retorno))">{{ $tarefa->rotuloDoRetorno() }}</span>
             </div>
 
@@ -528,7 +528,7 @@
              style="background: var(--chip); border-color: rgb(var(--ink-mute))">
             <div class="flex items-center gap-1.5">
                 <span class="h-3 w-3 shrink-0 text-ink-mute"><x-nav-icon name="arquivo" :peso="1.8" /></span>
-                <span class="flex-1 min-w-0 font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] truncate text-ink-mute">
+                <span class="flex-1 min-w-0 font-mono text-[10.5px] font-semibold caixa-frase tracking-caps truncate text-ink-mute">
                     Arquivada · {{ $tarefa->rotuloDoArquivamento() }}</span>
             </div>
 
@@ -560,7 +560,7 @@
              style="background: var(--bloqueio-tint); border-color: rgb(var(--bloqueio))">
             <div class="flex items-center gap-1.5">
                 <span class="h-3 w-3 shrink-0" style="color: rgb(var(--bloqueio))"><x-nav-icon name="cadeado-fechado" :peso="1.8" /></span>
-                <span class="flex-1 min-w-0 font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] truncate"
+                <span class="flex-1 min-w-0 font-mono text-[10.5px] font-semibold caixa-frase tracking-caps truncate"
                       style="color: rgb(var(--bloqueio))">{{ $tarefa->rotuloDoBloqueio() }}</span>
 
                 @if ($podeMexer)

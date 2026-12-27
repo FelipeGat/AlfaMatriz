@@ -34,7 +34,7 @@
 
     <a href="{{ $item['rota'] }}"
        class="shrink-0 h-7 px-2.5 rounded-tile border border-btn-line
-              font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em]
+              font-mono text-[11.5px] font-semibold caixa-frase tracking-caps
               text-ink-mute hover:text-brand hover:border-brand transition
               inline-flex items-center whitespace-nowrap">{{ $item['acao'] }}</a>
 </div>

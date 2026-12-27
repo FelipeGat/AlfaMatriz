@@ -23,7 +23,7 @@
     sombra — ele nasce e morre transparente, recuado 16px de cada lado, para
     não virar uma borda.
 
-    O valor é Space Grotesk com números tabulares: sem `tabular-nums`, cards
+    O valor é Alfa Display com números tabulares: sem `tabular-nums`, cards
     lado a lado dançam de largura a cada atualização.
 --}}
 <div data-kpi {{ $attributes->merge(['class' => 'relative overflow-hidden rounded-panel border border-line bg-card-grad px-4 pt-[17px] pb-[15px]']) }}>
@@ -31,7 +31,7 @@
          style="background: linear-gradient(90deg, transparent, rgb(var(--{{ $acento }})), transparent)"></div>
 
     <div data-kpi-topo class="flex items-start justify-between gap-3">
-        <p class="text-[11px] uppercase tracking-[0.10em] text-ink-mute">{{ $rotulo }}</p>
+        <p class="text-[11px] caixa-frase tracking-caps text-ink-mute">{{ $rotulo }}</p>
 
         @if ($icone)
             <span data-kpi-icone class="h-[26px] w-[26px] shrink-0 rounded-tile flex items-center justify-center"

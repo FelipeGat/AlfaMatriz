@@ -37,7 +37,7 @@
 
                     @foreach ($resumo as [$rotulo, $valor, $token])
                         <div class="min-w-0">
-                            <dt class="font-mono text-[10px] uppercase tracking-caps text-ink-faint whitespace-nowrap">{{ $rotulo }}</dt>
+                            <dt class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint whitespace-nowrap">{{ $rotulo }}</dt>
                             <dd class="font-display text-[19px] font-semibold leading-tight tabular whitespace-nowrap {{ $token ? '' : 'text-ink' }}"
                                 @if ($token) style="color: rgb(var(--{{ $token }}))" @endif>{{ $valor }}</dd>
                         </div>
@@ -118,7 +118,7 @@
 
                     <span class="min-w-0 flex-1">
                         <span class="block font-display text-[15px] font-semibold text-ink truncate">{{ $revenda->nome }}</span>
-                        <span class="block font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">
+                        <span class="block font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">
                             {{ $painel['linhas']->count() }} sistemas · {{ number_format($painel['unidades'], 0, ',', '.') }} unidades ativas
                         </span>
                     </span>
@@ -127,13 +127,13 @@
                         <span class="block font-display text-[19px] font-semibold leading-none text-ink tabular whitespace-nowrap">
                             R$ {{ number_format($painel['total'], 2, ',', '.') }}
                         </span>
-                        <span class="block font-mono text-[10px] uppercase tracking-caps text-ink-faint">por mês</span>
+                        <span class="block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">por mês</span>
                     </span>
                 </header>
 
                 <x-tabela min="720px" class="rounded-none border-0">
                     <thead>
-                        <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                        <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                             <th class="px-4 py-2 font-semibold">Sistema</th>
                             <th class="px-4 py-2 font-semibold">Tier aplicado</th>
                             <th class="px-4 py-2 font-semibold">Unidades ativas</th>

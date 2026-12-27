@@ -23,7 +23,7 @@
 
 <div>
     <div class="flex items-center gap-2 mb-2.5">
-        <h4 class="flex-1 font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink">Linha do tempo</h4>
+        <h4 class="flex-1 font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink">Linha do tempo</h4>
     </div>
 
     <ol class="flex flex-col gap-2.5">
@@ -32,7 +32,7 @@
                   style="background: rgb(var(--{{ \App\Models\Tarefa::corDaEtapa($etapaInicial) }}))"></span>
             <div class="min-w-0 flex-1">
                 <p class="text-[12.5px] text-ink">
-                    <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-dim">Criada</span>
+                    <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-dim">Criada</span>
                     <span class="text-ink-mute">em {{ \App\Models\Tarefa::rotuloDaEtapa($etapaInicial) }}</span>
                 </p>
                 <p class="font-sans tabular text-[11.5px] text-ink-faint">
@@ -50,7 +50,7 @@
                       style="background: rgb(var(--{{ \App\Models\Tarefa::corDaEtapa($evento->para_status) }}))"></span>
                 <div class="min-w-0 flex-1">
                     <p class="text-[12.5px] text-ink">
-                        <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-dim">{{ \App\Models\Tarefa::rotuloDaEtapa($evento->para_status) }}</span>
+                        <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-dim">{{ \App\Models\Tarefa::rotuloDaEtapa($evento->para_status) }}</span>
                     </p>
                     <p class="font-sans tabular text-[11.5px] text-ink-faint">
                         {{ $evento->entrou_em->format('d/m/Y H:i') }}

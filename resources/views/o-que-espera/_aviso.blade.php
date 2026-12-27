@@ -11,7 +11,7 @@
 <x-modal name="o-que-espera-aviso" :show="true" maxWidth="xl">
     <div class="h-[38px] flex items-center gap-3 px-4 bg-head border-b border-line">
         <h2 class="font-display text-[15px] font-semibold text-ink truncate">O que espera você</h2>
-        <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">
+        <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">
             {{ $pendencias->count() }} {{ $pendencias->count() === 1 ? 'item pede' : 'itens pedem' }} ação sua
         </span>
     </div>

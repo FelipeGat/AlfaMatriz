@@ -69,12 +69,12 @@
             </g>
             @if ($i % 5 === 0 || $i === $janela->count() - 1)
                 <text x="{{ $x + $larguraBarra / 2 }}" y="{{ $altura - 6 }}" text-anchor="middle"
-                      fill="rgb(var(--ink-mute))" font-size="11" font-family="Geist Mono, monospace">{{ $data->format('d/m') }}</text>
+                      fill="rgb(var(--ink-mute))" font-size="11" font-family="Alfa Sans, sans-serif">{{ $data->format('d/m') }}</text>
             @endif
         @endforeach
     </svg>
 
-    <div class="flex items-center gap-4 mt-2 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+    <div class="flex items-center gap-4 mt-2 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
         <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-badge" style="background: rgb(var(--good))"></span> Liberados</span>
         <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-badge" style="background: rgb(var(--crit))"></span> Negados</span>
     </div>

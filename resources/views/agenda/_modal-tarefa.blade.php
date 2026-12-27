@@ -17,14 +17,14 @@
 
             <div class="flex items-center gap-2">
                 <span class="h-2 w-2 rounded-full" :style="`background: ${corDe(detalhe.tom)}`"></span>
-                <span class="font-mono text-[10.5px] uppercase tracking-[0.08em]"
+                <span class="font-mono text-[11.5px] caixa-frase tracking-caps"
                       :style="`color: ${corDe(detalhe.tom)}`" x-text="detalhe.prioridade"></span>
 
                 {{-- A marca de estado ao lado do grau, e não no lugar dele: a
                      tarefa travada continua tendo a prioridade que tem, e
                      trocar uma pela outra faria a informação sumir. --}}
                 <template x-if="detalhe.marca">
-                    <span class="font-mono text-[10.5px] uppercase tracking-[0.08em]"
+                    <span class="font-mono text-[11.5px] caixa-frase tracking-caps"
                           :style="`color: ${corDe(detalhe.marca.tom)}`"
                           x-text="`· ${detalhe.marca.sufixo}`"></span>
                 </template>
@@ -38,7 +38,7 @@
 
             <template x-if="detalhe.reunioes.length">
                 <div>
-                    <p class="mt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-faint">Reuniões vinculadas</p>
+                    <p class="mt-3 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Reuniões vinculadas</p>
                     <template x-for="r in detalhe.reunioes" :key="r.id">
                         <p class="mt-1 cursor-pointer text-[12.5px] text-brand-text hover:underline"
                            @click="abrirCompromisso(r.id)"

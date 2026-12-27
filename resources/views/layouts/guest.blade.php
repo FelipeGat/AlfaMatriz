@@ -60,7 +60,7 @@
                          resto do conteúdo. --}}
                     <a href="/" class="flex items-center justify-center gap-2.5">
                         <img src="/icon-matriz-solid.svg" alt="" class="h-9 w-9 shrink-0">
-                        <img src="/alfamatriz.png" alt="AlfaMatriz" class="h-[17px] w-auto shrink-0">
+                        <img src="/alfamatriz.png?v=2" alt="AlfaMatriz" class="h-[17px] w-auto shrink-0">
                     </a>
 
                     {{ $slot }}
@@ -77,7 +77,7 @@
                     A checagem de saúde continua de pé: ela serve ao deploy, que
                     é quem sempre dependeu dela.
                 --}}
-                <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint text-center">
+                <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint text-center">
                     Painel interno · acesso somente por convite
                 </p>
             </div>

@@ -1,79 +1,87 @@
 /**
- * Tipografia — três famílias, três papéis fixos.
- *   Space Grotesk : título de tela/painel e todo número grande de destaque
- *   Geist         : corpo, rótulo, texto de tabela, botão, e todo número
- *                   de tabela/contador/data — com a classe `.tabular`
- *   Geist Mono    : caixa alta e identificador (CNPJ, e-mail, IP, slug,
- *                   versão, código de tarefa, atalho de teclado)
+ * Tipografia — as letras próprias da Alfa, as mesmas em todos os sistemas
+ * (decisão do dono em 20/12/2026).
+ *   Alfa Display : título de tela/painel e todo número grande de destaque
+ *   Alfa Sans    : todo o resto — corpo, botão, tabela, número (com a classe
+ *                  `.tabular`), rótulo em caixa alta e identificador
+ *   Alfa Logo    : só o nome dos sistemas; aqui ela é imagem (`alfamatriz.png`)
+ *
+ * Não há letra de largura fixa: a Geist Mono saiu em 26/12/2026, a pedido do
+ * dono. A classe `font-mono` continua nas telas como PAPEL (caixa alta, código,
+ * data, eixo) e rende Alfa Sans com algarismos tabulares, que é o que mantém os
+ * números alinhados entre linhas. Ver `tailwind.config.js`.
  */
 /*
- * As três famílias são servidas pelo próprio projeto, de `resources/fonts`.
+ * As fontes são servidas pelo próprio projeto, de `resources/fonts`.
  *
  * Vinham de `fonts.bunny.net` e `fonts.googleapis.com`, e isso quebrava a tela
  * inteira em silêncio: qualquer bloqueador de rastreio, DNS filtrado ou proxy
- * corporativo derrubava as três de uma vez, e a interface caía em `system-ui`
- * mais o mono do sistema. Falha em fonte não gera erro visível, então o defeito
- * passava por "ficou estranho" em vez de aparecer como bug — e escapava de quem
- * tivesse alguma fonte parecida instalada, que era o caso da máquina de origem.
+ * corporativo derrubava todas de uma vez, e a interface caía em `system-ui`.
+ * Falha em fonte não gera erro visível, então o defeito passava por "ficou
+ * estranho" em vez de aparecer como bug.
  *
  * Servir daqui também tira o IP de quem usa o sistema do caminho de um terceiro,
  * o que num sistema sob LGPD é bem mais fácil de sustentar do que um CDN externo.
  *
- * As três são VARIÁVEIS: um arquivo por subset cobre a faixa inteira de pesos, e
- * por isso o `font-weight` abaixo é um intervalo, não um número. Pedir peso a peso
- * baixa o mesmo arquivo várias vezes com nomes diferentes — 6 arquivos e 121 KB
- * viram 20 e 410 KB sem nada a mais na tela.
- *
- * São os `.woff2` do Google Fonts, subsets `latin` e `latin-ext`; o navegador só
- * busca o subset que a página usar. Todas OFL-1.1 — licença em `fonts/OFL.txt`.
+ * São ESTÁTICAS, um arquivo por peso, com todos os caracteres dentro: o navegador
+ * só baixa o peso que a página usar. OFL-1.1 — autoria e licença em
+ * `fonts/OFL.txt`, que precisa acompanhar os arquivos.
  */
 @font-face {
-  font-family: 'Geist';
+  font-family: 'Alfa Sans';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 400;
   font-display: swap;
-  src: url('../fonts/geist-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  src: url('../fonts/alfa-sans-400.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Geist';
+  font-family: 'Alfa Sans';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 500;
   font-display: swap;
-  src: url('../fonts/geist-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  src: url('../fonts/alfa-sans-500.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Geist Mono';
+  font-family: 'Alfa Sans';
   font-style: normal;
-  font-weight: 400 600;
+  font-weight: 600;
   font-display: swap;
-  src: url('../fonts/geist-mono-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  src: url('../fonts/alfa-sans-600.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Geist Mono';
+  font-family: 'Alfa Sans';
   font-style: normal;
-  font-weight: 400 600;
+  font-weight: 700;
   font-display: swap;
-  src: url('../fonts/geist-mono-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  src: url('../fonts/alfa-sans-700.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Space Grotesk';
+  font-family: 'Alfa Display';
   font-style: normal;
-  font-weight: 500 700;
+  font-weight: 400;
   font-display: swap;
-  src: url('../fonts/space-grotesk-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  src: url('../fonts/alfa-display-400.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Space Grotesk';
+  font-family: 'Alfa Display';
   font-style: normal;
-  font-weight: 500 700;
+  font-weight: 500;
   font-display: swap;
-  src: url('../fonts/space-grotesk-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  src: url('../fonts/alfa-display-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alfa Display';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/alfa-display-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alfa Display';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/alfa-display-700.woff2') format('woff2');
 }
 
 @tailwind base;
@@ -432,6 +440,18 @@
 
     [x-cloak] {
         display: none !important;
+    }
+
+    /* Rótulo em caixa de frase: só a primeira letra maiúscula. Substituiu o
+       `uppercase` no sistema inteiro em 26/12/2026 (pedido do dono). A letra
+       sobe por CSS porque parte dos rótulos vem do banco ou de chave de código
+       em minúscula. `::first-letter` só vale em bloco: por isso o `span` solto
+       vira inline-block, com `:where` para `flex` e `hidden` da tela vencerem. */
+    :where(span, a).caixa-frase {
+        display: inline-block;
+    }
+    .caixa-frase::first-letter {
+        text-transform: uppercase;
     }
 
     /* Número em tabela e em destaque não dança de largura entre linhas. */
@@ -1089,10 +1109,8 @@
         grid-row: 1;
         max-width: 42vw;
         text-align: left;
-        font-family: 'Geist Mono', ui-monospace, monospace;
-        font-size: 10.5px;
-        letter-spacing: .06em;
-        text-transform: uppercase;
+        font-family: 'Alfa Sans', ui-sans-serif, system-ui, sans-serif;
+        font-size: 11.5px;
         color: rgb(var(--ink-faint));
     }
 

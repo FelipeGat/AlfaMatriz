@@ -96,7 +96,7 @@
         <div class="grid min-h-[70vh] grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
             {{-- Conversas --}}
             <section class="rounded-panel border border-line bg-surface {{ $atual ? 'max-lg:hidden' : '' }}">
-                <p class="border-b border-line px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Conversas ({{ $lista->count() }})</p>
+                <p class="border-b border-line px-4 py-2.5 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Conversas ({{ $lista->count() }})</p>
                 <ul class="max-h-[75vh] divide-y divide-line overflow-y-auto">
                     @forelse ($lista as $c)
                         @php [$sit, $sitCor] = $situacaoDe($c); @endphp
@@ -112,7 +112,7 @@
                                     <span class="mt-1 flex flex-wrap items-center gap-1">
                                         <span class="rounded-badge px-1.5 py-0.5 text-[10.5px] font-semibold {{ $sitCor }}">{{ $sit }}</span>
                                         @if (\App\Http\Controllers\SuporteConversasController::atrasada($c))
-                                            <span class="rounded-badge bg-crit-tint px-1.5 py-0.5 text-[10.5px] font-semibold text-crit" title="Cliente esperando desde {{ $c->ultima_entrada_em->format('H:i') }}">ATRASADO</span>
+                                            <span class="rounded-badge bg-crit-tint px-1.5 py-0.5 text-[10.5px] font-semibold text-crit" title="Cliente esperando desde {{ $c->ultima_entrada_em->format('H:i') }}">Atrasado</span>
                                         @endif
                                         @unless ($c->janelaAberta())<span class="rounded-badge bg-head px-1.5 py-0.5 text-[10.5px] text-ink-faint" title="Passaram 24 h da última mensagem do cliente">Janela encerrada</span>@endunless
                                         @if ($c->nao_lidas > 0)<span class="ml-auto rounded-full bg-brand px-1.5 text-[11px] font-semibold text-on-brand">{{ $c->nao_lidas }}</span>@endif

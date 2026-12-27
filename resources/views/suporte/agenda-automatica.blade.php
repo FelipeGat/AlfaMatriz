@@ -2,7 +2,7 @@
     use App\Services\Suporte\AgendaAutomatica as A;
     use Illuminate\Support\Carbon;
     $campo = 'w-full rounded-control border border-btn-line bg-canvas px-2.5 py-1.5 text-[13px] text-ink focus:border-brand focus:outline-none disabled:opacity-70';
-    $rotulo = 'mb-1 block font-mono text-[10.5px] uppercase tracking-caps text-ink-faint';
+    $rotulo = 'mb-1 block font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint';
     $botao = 'inline-flex h-[30px] items-center rounded-control bg-brand px-3.5 text-[12.5px] font-semibold text-on-brand hover:bg-brand-bright';
     $botaoLinha = 'inline-flex h-[28px] items-center gap-1 whitespace-nowrap rounded-control border border-btn-line px-2.5 text-[12px] font-semibold text-ink-dim hover:border-brand hover:text-brand';
     $filtro = 'rounded-control border border-btn-line bg-canvas py-1 pl-2 pr-7 text-[12.5px] text-ink';

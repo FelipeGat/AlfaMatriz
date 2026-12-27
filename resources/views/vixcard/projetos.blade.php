@@ -54,7 +54,7 @@
                 ['Entregas em 7 dias', $totais['entregas_semana'], 'text-good'],
             ] as [$rotulo, $n, $cor])
                 <div class="rounded-panel border border-line bg-surface px-3.5 py-3">
-                    <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">{{ $rotulo }}</p>
+                    <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">{{ $rotulo }}</p>
                     <p class="font-display text-[21px] font-semibold leading-tight {{ $cor }}">{{ $n }}</p>
                 </div>
             @endforeach
@@ -87,7 +87,7 @@
                     <p class="mt-1 text-[12px] {{ $p['situacao'] === 'atrasado' ? 'text-crit' : 'text-ink-mute' }}">{{ $p['motivo'] }} · {{ $p['concluidas'] }}/{{ $p['total'] }} concluídas</p>
 
                     <div class="mt-3 space-y-1 border-t border-line pt-3">
-                        <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Agora</p>
+                        <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Agora</p>
                         @forelse ($p['agora'] as $t)
                             <p class="truncate text-[13px] text-ink" title="{{ $t['titulo'] }}">
                                 <span class="text-ink-mute">{{ $t['etapa'] }} ·</span> {{ $t['titulo'] }}@if ($t['quem'])<span class="text-ink-faint"> — {{ $t['quem'] }}</span>@endif
@@ -118,7 +118,7 @@
         {{-- Reuniões que o dono compartilhou com esta conta (secretario-reuniao-produto). --}}
         @if ($reunioes->isNotEmpty())
             <section class="rounded-panel border border-line bg-surface">
-                <p class="flex items-center justify-between border-b border-line px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                <p class="flex items-center justify-between border-b border-line px-4 py-2.5 font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                     Reuniões dos projetos <a href="{{ route('reunioes.compartilhadas') }}" class="normal-case tracking-normal text-brand-text hover:underline">ver todas</a>
                 </p>
                 <ul class="divide-y divide-line">
@@ -138,7 +138,7 @@
         <div x-show="modo === 'lista'" x-cloak>
             <x-tabela min="860px">
                 <thead>
-                    <tr class="border-b border-line bg-head font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                    <tr class="border-b border-line bg-head font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                         <th class="px-4 py-2.5 font-semibold">Produto</th>
                         <th class="px-3 py-2.5 font-semibold">Situação</th>
                         <th class="px-3 py-2.5 font-semibold">Andamento</th>

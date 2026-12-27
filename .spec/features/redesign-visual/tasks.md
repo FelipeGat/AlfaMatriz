@@ -28,8 +28,8 @@ reinvente:**
   `text-ink-mute`, `text-ink-faint`, `text-brand-text`, `bg-brand`, `text-good`,
   `text-warn`, `text-crit`, `bg-good-tint`, `bg-warn-tint`, `bg-crit-tint`,
   `bg-bar-track`. Precisa de alpha própria? `rgb(var(--warn) / 0.4)` em `style`.
-- **Tipografia:** `font-display` (Space Grotesk) em título de painel e número
-  grande; `font-sans` (Geist) no corpo; `font-mono` (Geist Mono) em caixa alta,
+- **Tipografia:** `font-display` (Alfa Display) em título de painel e número
+  grande; `font-sans` (Alfa Sans) no corpo; `font-mono` (Alfa Sans com algarismos tabulares) em caixa alta,
   número de tabela, data, delta e eixo. Número de destaque leva a classe
   `tabular`.
 - **Raio:** `rounded-panel` (8px) painel/card, `rounded-control` (6) botão e

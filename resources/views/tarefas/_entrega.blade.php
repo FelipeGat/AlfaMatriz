@@ -44,7 +44,7 @@
             <div x-show="anteriores" x-cloak class="mt-2 flex flex-col gap-2">
                 @foreach ($anteriores as $anterior)
                     <div class="pt-2 border-t border-rule">
-                        <p class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-faint">
+                        <p class="font-mono text-[10.5px] caixa-frase tracking-caps text-ink-faint">
                             {{ $anterior->numero }}ª entrega
                             · {{ $anterior->autor ? $anterior->autor->name.' · ' : '' }}{{ $anterior->created_at->format('d/m/Y H:i') }}
                         </p>
