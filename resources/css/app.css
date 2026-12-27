@@ -1161,3 +1161,14 @@
         max-width: 100%;
     }
 }
+
+/*
+ * A marca tem um arquivo por tema (ver `components/application-logo`): o ponto
+ * do ícone e a palavra "Matriz" clareiam no escuro e escurecem no claro. As
+ * duas regras só ESCONDEM, para não disputar o `display` com o menu recolhido,
+ * que esconde o nome por conta própria.
+ */
+html:not(.theme-light) .marca-claro,
+.theme-light .marca-escuro {
+    display: none;
+}

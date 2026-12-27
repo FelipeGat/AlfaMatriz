@@ -20,9 +20,9 @@
 
         <title>{{ config('app.name', 'AlfaMatriz') }}</title>
 
-        <link rel="icon" href="/icon-matriz-solid.svg" type="image/svg+xml">
-        <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <link rel="icon" href="/icon-matriz-solid.svg?v=2" type="image/svg+xml">
+        <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
         @include('layouts._cabeca-celular')
 
 

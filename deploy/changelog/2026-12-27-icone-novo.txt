@@ -1,0 +1,10 @@
+<b>📋 AlfaMatriz — Changelog 27/12/2026</b>
+<i>O AlfaMatriz com ícone novo</i>
+
+<b>✨ Novidades</b>
+• <b>Ícone novo.</b> O símbolo do AlfaMatriz agora é um M com um ponto no centro. Ele aparece no menu, na entrada, nos relatórios, na aba do navegador e no ícone do celular.
+
+<b>🔧 Melhorias</b>
+• <b>Nome mais legível no tema escuro.</b> A palavra "Matriz" ficou mais clara no tema escuro e segue a cor do ícone nos dois temas.
+
+<i>AlfaMatriz • Alfa Solucoes Tecnologicas</i>
