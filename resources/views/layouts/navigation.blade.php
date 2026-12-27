@@ -162,8 +162,7 @@
              para tomar 403. `telaInicial()` é quem sabe a resposta, e já a dava
              ao login e ao desvio de quem entra. --}}
         <a href="{{ Auth::user()->telaInicial() }}" class="flex items-center gap-2.5 min-w-0">
-            <img src="/icon-matriz-solid.svg" alt="" class="h-7 w-7 shrink-0">
-            <img src="/alfamatriz.png?v=2" alt="AlfaMatriz" class="h-[15px] w-auto shrink-0 rail:lg:hidden">
+            <x-application-logo icone="h-5 w-5 rail:lg:h-7 rail:lg:w-7" wordmark="h-[15px] rail:lg:hidden" />
         </a>
 
         <button type="button" @click="gavetaAberta = false"
