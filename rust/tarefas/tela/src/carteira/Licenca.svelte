@@ -66,6 +66,7 @@
         {#if u.valor !== null}<span class="ml-auto tabular text-[14px] font-semibold">{reais(u.valor)}</span>{/if}
     </div>
     {#if detalhes}<p class="mt-1.5 text-[12.5px] leading-[1.45] text-ink-mute">{detalhes}</p>{/if}
+    {#if gerencia && !u.tem_licenca && u.licenca !== 'pendente'}<p class="mt-1.5 text-[12.5px] leading-[1.45] text-ink-mute">O {s?.nome} não informou a licença deste cliente, por isso não dá para renovar nem suspender por aqui.</p>{/if}
     <div class="mt-2.5 flex flex-wrap gap-1.5 empty:hidden">
         {#if gerencia && eu.clientes.liberar && u.licenca === 'pendente'}<button type="button" onclick={() => abrir('liberar')} aria-expanded={gesto === 'liberar'} class={gesto === 'liberar' ? acao : 'h-[30px] max-md:h-11 px-3 rounded-control bg-brand text-on-brand text-[12.5px] font-semibold hover:bg-brand-bright'}>Liberar licença</button>{/if}
         {#if gerencia && eu.clientes.liberar && u.tem_licenca && u.licenca !== 'pendente'}<button type="button" onclick={() => abrir('renovar')} aria-expanded={gesto === 'renovar'} class={acao}>Renovar</button>{/if}

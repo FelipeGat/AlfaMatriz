@@ -1532,6 +1532,14 @@ const testes = {
         await l.getByText('Suspensa', { exact: true }).waitFor();
         await p.foto('48-cliente-suspenso');
         igual((await sql("SELECT titulo FROM notificacoes WHERE destinatario_id=? ORDER BY id", [conta.id])).map((n) => n.titulo), ['Licença de Academia Nova Ltda liberada', 'Acesso de Academia Nova Ltda bloqueado'], 'avisos à revenda');
+        // Na hora seguinte a sincronização marca o suspenso como quem não usa: ele continua na ficha, para ser reativado.
+        await sql('UPDATE cliente_sistema SET ativo=0 WHERE cliente_id=? AND sistema_id=7', [id]);
+        await p.reload();
+        await l.getByText('Suspensa', { exact: true }).waitFor();
+        await l.getByRole('button', { name: 'Reativar' }).click();
+        await l.getByRole('button', { name: 'Reativar o acesso' }).click();
+        await l.getByText('Ativa', { exact: true }).waitFor();
+        igual((await licenca()).ativo, 1, 'reativado volta a usar');
         // Quem renovou com a tela velha não passa por cima do que outra pessoa fez.
         await p.route('**/ao-vivo*', (q) => q.abort());
         const quantos = pedidosAoSistema.length;

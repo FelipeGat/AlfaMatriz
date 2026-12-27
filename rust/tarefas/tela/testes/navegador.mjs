@@ -299,7 +299,9 @@ const testes = {
         await p.foto('23-agenda-dia');
         await p.keyboard.press('Escape');
         await p.getByRole('button', { name: 'Lista', exact: true }).click();
-        await p.getByRole('heading', { name: 'Hoje', exact: true }).waitFor();
+        // Dia sem nada não aparece, e no domingo a demonstração não tem nada hoje: vale o primeiro dia com compromisso.
+        const primeiro = p.locator('[data-lista-da-agenda] section').filter({ has: p.getByRole('heading', { name: /^(Hoje|Amanhã|\S+, \d+ de )/ }) }).first();
+        await primeiro.locator('h3 + div > *').first().waitFor();
         await p.foto('24-agenda-lista');
         // O "voltar" do navegador desfaz cada passo.
         await p.goBack();

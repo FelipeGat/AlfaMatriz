@@ -1333,14 +1333,15 @@ impl Acao {
             .bind(sistema)
             .execute(&mut *c)
             .await?;
-            // Quem estava só à espera passa a usar o sistema: sem isto a licença nova sumiria da ficha.
-            if op.gesto == Gesto::Liberar && bloqueia == 0 {
-                sqlx::query("UPDATE cliente_sistema SET ativo = 1, cancelado_em = NULL WHERE cliente_id = ? AND sistema_id = ?")
-                    .bind(id)
-                    .bind(sistema)
-                    .execute(&mut *c)
-                    .await?;
-            }
+        }
+        // A sincronização tira do "usa" quem espera e quem está suspenso. Com a licença valendo de novo ele volta
+        // já, senão sumiria da ficha até a próxima hora.
+        if bloqueia == 0 && !na_fila {
+            sqlx::query("UPDATE cliente_sistema SET ativo = 1, cancelado_em = NULL WHERE cliente_id = ? AND sistema_id = ?")
+                .bind(id)
+                .bind(sistema)
+                .execute(&mut *c)
+                .await?;
         }
 
         let depois = retrato(c, id, sistema).await?;

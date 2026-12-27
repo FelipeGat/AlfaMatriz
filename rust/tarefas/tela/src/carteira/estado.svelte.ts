@@ -18,7 +18,8 @@ export const LICENCAS: Record<Licenca, { rotulo: string; varias: string; cor: st
 /** As que pedem alguma coisa de alguém. */
 export const ATENCAO: Licenca[] = ['pendente', 'vencendo', 'vencida', 'suspensa'];
 /** O que deixou de usar não conta; o que espera a liberação conta, mesmo ainda sem uso. */
-export const emUso = (c: Cliente) => c.sistemas.filter((u) => u.ativo || u.licenca === 'pendente');
+/** Quem espera e quem foi suspenso vêm como "não usa" do outro sistema, mas é aqui que se libera e se reativa. */
+export const emUso = (c: Cliente) => c.sistemas.filter((u) => u.ativo || u.licenca === 'pendente' || (u.licenca === 'suspensa' && !u.saiu));
 export const pedeAtencao = (c: Cliente) => emUso(c).some((u) => ATENCAO.includes(u.licenca));
 export const pagamentoDe = (c: Cliente) => (c.pagamento === 'atrasado' ? { rotulo: `Atrasado há ${plural(c.dias_de_atraso, 'dia', 'dias')}`, cor: 'crit' } : c.pagamento === 'em_dia' ? { rotulo: 'Em dia', cor: 'good' } : { rotulo: 'Sem cobrança', cor: null });
 
