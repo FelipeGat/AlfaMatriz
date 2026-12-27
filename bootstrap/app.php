@@ -35,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::group([], base_path('routes/suporte.php'));
             Route::group([], base_path('routes/central-ia.php'));
             Route::group([], base_path('routes/executivo.php'));
+            Route::group([], base_path('routes/central-ia-jarvis.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -67,6 +68,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'executivo.auditoria' => \App\Http\Middleware\ExecutivoAuditoria::class,
             'executivo.json' => \App\Http\Middleware\ExecutivoSoJson::class,
             'executivo.conta' => \App\Http\Middleware\ExecutivoDaConta::class,
+            // A entrada do JARVIS na Central (`routes/central-ia-jarvis.php`).
+            'central-ia.jarvis.auditoria' => \App\Http\Middleware\CentralIaJarvisAuditoria::class,
+            'central-ia.jarvis.conta' => \App\Http\Middleware\CentralIaJarvisDaConta::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

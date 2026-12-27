@@ -23,6 +23,9 @@ class CentralIaMensagem extends Model
 
     public const ORIGEM_AGENTE = 'agente';
 
+    /** O JARVIS do Felipe, em nome dele (docs/specs/central-ia-jarvis). */
+    public const ORIGEM_JARVIS = 'jarvis';
+
     protected $fillable = [
         'conversa_id', 'projeto', 'tarefa_id', 'user_id', 'client_id', 'autor_tipo', 'autor_nome',
         'origem', 'conteudo', 'telegram_update_id',
