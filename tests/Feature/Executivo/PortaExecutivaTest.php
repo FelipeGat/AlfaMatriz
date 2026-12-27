@@ -231,6 +231,8 @@ class PortaExecutivaTest extends TestCase
             ->reject(fn ($c) => $c === 'executivo:ler')->unique();
         $this->assertNotEmpty($capacidades->all());
         foreach ($capacidades as $capacidade) {
+            // O assunto aqui é a capacidade: com quatro delas, as chamadas passavam do limite por minuto e o 429 escondia o 403.
+            app('cache')->flush();
             foreach (['', '/agenda', '/emails', '/pendencias', '/alertas', '/pedro', '/fontes', '/financeiro'] as $bloco) {
                 app('auth')->forgetGuards();
                 $this->withToken($this->token($u, [$capacidade]))->getJson(self::URL.$bloco)->assertForbidden();

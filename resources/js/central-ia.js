@@ -1087,7 +1087,7 @@ export function centralIa(config) {
                 incerta: 'Entrega no Telegram não confirmada', falhou: 'Não foi para o Telegram' }[status] || '';
         },
         autor(m) { return m.autor_nome || { usuario: 'Você', agente: 'Agente', sistema: 'Sistema' }[m.autor_tipo] || 'Sistema'; },
-        canal(origem) { return { web: 'AlfaMatriz', telegram: 'Telegram', agente: 'Agente' }[origem] || 'Central'; },
+        canal(origem) { return { web: 'AlfaMatriz', telegram: 'Telegram', jarvis: 'JARVIS', agente: 'Agente' }[origem] || 'Central'; },
         data(valor) { return valor ? new Date(valor).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''; },
         tokens(n) {
             n = Number(n) || 0;

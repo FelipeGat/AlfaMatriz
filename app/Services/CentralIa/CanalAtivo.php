@@ -32,6 +32,8 @@ class CanalAtivo
 
     public function exigir(User $user, string $origem): void
     {
+        // O canal exclusivo evita a mesma conversa em dois lugares; o JARVIS só entrega pedido, não conversa.
+        if ($origem === CentralIaMensagem::ORIGEM_JARVIS) return;
         if ($this->pronto() && $this->ativo($user) !== $origem) {
             throw ValidationException::withMessages(['canal' => $origem === 'web'
                 ? 'A conversa está no Telegram. Toque em Retomar no AlfaMatriz antes de enviar.'

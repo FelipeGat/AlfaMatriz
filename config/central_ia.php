@@ -17,6 +17,15 @@ return [
     // configurar; este vale para todas.
     'projetos_fora' => ['vix*', 'nexbeer*', 'perfil-digital*', 'serra_park*', 'serrapark*'],
 
+    // A entrada do JARVIS (docs/specs/central-ia-jarvis): a única conta, os chats
+    // de assunto liberados e a validade do token. Começa só pelo 11, "Relatório
+    // avanço de obra", por decisão do Felipe em 27/12/2026.
+    'jarvis' => [
+        'conta' => env('CENTRAL_IA_JARVIS_CONTA', 'felipehenriquegat@gmail.com'),
+        'assuntos' => array_filter(explode(',', (string) env('CENTRAL_IA_JARVIS_ASSUNTOS', '11'))),
+        'validade_dias' => (int) env('CENTRAL_IA_JARVIS_TOKEN_DIAS', 90),
+    ],
+
     'agentes' => [
         // Pedidos por pessoa por dia, contando todos os agentes. Cada pedido
         // gasta a assinatura de IA de quem pediu.
