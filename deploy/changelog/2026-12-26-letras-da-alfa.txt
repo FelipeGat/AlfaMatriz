@@ -1,0 +1,11 @@
+<b>📋 AlfaMatriz — Changelog 26/12/2026</b>
+<i>O sistema com as letras e a logo próprias da Alfa</i>
+
+<b>✨ Novidades</b>
+• <b>Letras da Alfa.</b> Títulos, textos, tabelas e números usam agora as letras próprias da Alfa, as mesmas que vão valer para todos os sistemas.
+• <b>Logo nova.</b> O nome AlfaMatriz foi redesenhado com a letra da marca, no menu, na entrada e nos relatórios. As cores e o ícone são os mesmos.
+
+<b>🔧 Melhorias</b>
+• <b>Rótulos mais fáceis de ler.</b> Menu, cabeçalhos de tabela e etiquetas não vêm mais em letras maiúsculas espaçadas, e os menores cresceram um pouco.
+
+<i>AlfaMatriz • Alfa Solucoes Tecnologicas</i>

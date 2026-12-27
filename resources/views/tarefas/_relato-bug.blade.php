@@ -28,7 +28,7 @@
 <div x-show="tipo === 'bug'" @if ($tipoInicial !== 'bug') x-cloak @endif
      class="pt-4 border-t border-rule-strong flex flex-col gap-3" data-relato-bug>
     <div>
-        <h4 class="font-mono text-[11.5px] font-semibold uppercase tracking-caps-wide text-ink">Relato do bug</h4>
+        <h4 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink">Relato do bug</h4>
         <p class="mt-1 text-[11px] leading-[1.4] text-ink-faint">
             Sem o caso concreto não dá para investigar. Quem e quando são obrigatórios.
         </p>

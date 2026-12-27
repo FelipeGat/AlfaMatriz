@@ -158,7 +158,7 @@ class SuporteWhatsAppTest extends TestCase
         Carbon::setTestNow(now()->addMinutes(20)); // ninguém respondeu: as duas estão atrasadas
 
         $tela = $this->actingAs($this->rossini)->get(route('suporte.conversas'))->assertOk();
-        $tela->assertSee('Recebidas hoje')->assertSee('Esperando resposta')->assertSee('ATRASADO')->assertSee('Com o Pedro')->assertSee('Com Rossini');
+        $tela->assertSee('Recebidas hoje')->assertSee('Esperando resposta')->assertSee('Atrasado')->assertSee('Com o Pedro')->assertSee('Com Rossini');
         $this->assertSame(2, $tela->viewData('indicadores')['recebidas_hoje']);
         $this->assertSame(2, $tela->viewData('indicadores')['esperando']);
         $this->assertSame(1, $tela->viewData('indicadores')['com_humano']);

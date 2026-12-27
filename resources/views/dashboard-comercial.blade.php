@@ -91,7 +91,7 @@
                 <div class="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-rule last:border-0">
                     <span class="min-w-0 flex-1 text-[13px] text-ink truncate">{{ $linha['nome'] }}</span>
 
-                    <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint whitespace-nowrap">
+                    <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint whitespace-nowrap">
                         realizado R$ {{ number_format($linha['realizado'], 2, ',', '.') }}
                     </span>
 

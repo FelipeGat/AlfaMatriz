@@ -114,7 +114,7 @@
              volta às faixas. `situacao` não vira pílula — os chips de
              contagem ao lado já acendem quando ela liga. --}}
         @if ($recortes)
-            <span class="shrink-0 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Recorte</span>
+            <span class="shrink-0 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Recorte</span>
             @foreach ($recortes as $recorte)
                 {{-- `valor` é o que SOBRA do campo depois do ✕ — a prioridade
                      aceita várias ao mesmo tempo, e a pílula de uma não pode
@@ -349,7 +349,7 @@
                 <a href="{{ $linkDoQuadro([$raias['modo'] => $faixa['filtro']]) }}"
                    data-ver-so-a-faixa
                    title="Aplicar o filtro e ver o quadro só com estas tarefas"
-                   class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint hover:text-brand transition">
+                   class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint hover:text-brand transition">
                     ver só estas
                 </a>
 
@@ -514,7 +514,7 @@
                     <span class="shrink-0 text-[12.5px] font-semibold text-ink">
                         {{ \App\Models\Tarefa::rotuloDaEtapa($parada['chave']) }}
                     </span>
-                    <span class="min-w-0 truncate font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-faint"
+                    <span class="min-w-0 truncate font-mono text-[10.5px] caixa-frase tracking-caps text-ink-faint"
                           title="{{ $parada['nota'] }}">{{ $parada['nota'] }}</span>
                 </div>
                 {{-- O fio entre as paradas: 3px de recuo centralizam a linha de
@@ -546,7 +546,7 @@
 
             <div class="flex items-start gap-2.5">
                 <span class="shrink-0 px-1.5 py-0.5 rounded-badge bg-chip text-ink-mute
-                             font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em]">Oper.</span>
+                             font-mono text-[10.5px] font-semibold caixa-frase tracking-caps">Oper.</span>
                 <p class="text-[12px] leading-[1.4] text-ink-mute">
                     A tarefa operacional não tem PR nem staging: de Em andamento ela vai direto para Concluída.
                 </p>

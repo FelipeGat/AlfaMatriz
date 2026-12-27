@@ -87,7 +87,7 @@
                 <div class="flex items-center gap-2">
                     <span class="h-2.5 w-2.5 rounded-badge shrink-0"
                           style="background: rgb(var(--warn) / {{ $alphasFaixa[$i] ?? end($alphasFaixa) }})"></span>
-                    <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-mute">{{ $faixa['rotulo'] }}</span>
+                    <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-mute">{{ $faixa['rotulo'] }}</span>
                     <span class="font-sans text-[12px] text-ink tabular">R$ {{ number_format($faixa['valor'], 2, ',', '.') }}</span>
                 </div>
             @endforeach
@@ -129,7 +129,7 @@
      cada um — é por onde a régua de cobrança começa. --}}
 <x-tabela min="820px" titulo="Maiores títulos vencidos" sub="a receber · top 10 por valor">
     <thead>
-        <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+        <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
             <th class="px-4 py-2.5 font-semibold">Título</th>
             <th class="px-4 py-2.5 font-semibold">Origem</th>
             <th class="px-4 py-2.5 font-semibold">Venceu em</th>

@@ -79,7 +79,7 @@
                     Filtros
                 </button>
 
-                <span class="font-mono text-[10px] uppercase tracking-caps text-ink-faint">Filtrando por:</span>
+                <span class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Filtrando por:</span>
                 @foreach ($chips as $chip)
                     <a href="{{ route('contas-pagar.index', $chip['remover']) }}"
                        class="h-7 pl-2.5 pr-1.5 inline-flex items-center gap-1.5 rounded-badge border border-line bg-chip text-[11.5px] text-ink-dim hover:border-brand hover:text-brand transition">
@@ -88,7 +88,7 @@
                     </a>
                 @endforeach
                 @if ($chips->count() > 1)
-                    <a href="{{ route('contas-pagar.index') }}" class="font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">Limpar tudo</a>
+                    <a href="{{ route('contas-pagar.index') }}" class="font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">Limpar tudo</a>
                 @endif
             </div>
 
@@ -96,7 +96,7 @@
                  class="rounded-panel border border-line bg-subtle p-4 space-y-4">
                 {{-- Período --}}
                 <div>
-                    <p class="mb-2 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Período (por vencimento)</p>
+                    <p class="mb-2 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Período (por vencimento)</p>
                     <div class="flex flex-wrap items-center gap-1.5">
                         <div class="flex items-center gap-1.5">
                             @foreach (['mes_anterior', 'mes_atual', 'proximo_mes'] as $chave)
@@ -165,7 +165,7 @@
                     @if ($filtroTipo) <input type="hidden" name="tipo_filtro" value="{{ $filtroTipo }}"> @endif
 
                     <div class="flex-1 min-w-[220px] max-w-[380px]">
-                        <p class="mb-1.5 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Buscar</p>
+                        <p class="mb-1.5 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Buscar</p>
                         <label class="flex items-center gap-2 h-9 px-3 rounded-control bg-input border border-line text-ink-faint focus-within:border-brand transition">
                             <span class="h-4 w-4 shrink-0"><x-nav-icon name="search" /></span>
                             <input type="search" name="busca" value="{{ $busca }}"
@@ -175,7 +175,7 @@
                     </div>
 
                     <div>
-                        <p class="mb-1.5 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Centro de custo</p>
+                        <p class="mb-1.5 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Centro de custo</p>
                         <select name="centro_custo_id" onchange="this.form.submit()"
                                 class="h-9 py-0 text-[13px] rounded-control bg-input border-line text-ink">
                             <option value="">Todos os centros</option>
@@ -188,7 +188,7 @@
                     <x-secondary-button type="submit">Buscar</x-secondary-button>
                     @if ($busca || $centroCustoId)
                         <a href="{{ route('contas-pagar.index', \Illuminate\Support\Arr::except($baseQuery, ['busca', 'centro_custo_id'])) }}"
-                           class="h-9 inline-flex items-center font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">Limpar</a>
+                           class="h-9 inline-flex items-center font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">Limpar</a>
                     @endif
                 </form>
 
@@ -197,7 +197,7 @@
                 {{-- Status e tipo --}}
                 <div class="flex flex-col gap-3">
                     <div>
-                        <p class="mb-2 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Status</p>
+                        <p class="mb-2 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Status</p>
                         <div class="flex flex-wrap items-center gap-1.5">
                             @foreach ($statusPills as $chave => $rotulo)
                                 <a href="{{ route('contas-pagar.index', \Illuminate\Support\Arr::except($baseQuery, ['status_filtro']) + ($chave !== 'todos' ? ['status_filtro' => $chave] : [])) }}"
@@ -211,7 +211,7 @@
                     </div>
 
                     <div>
-                        <p class="mb-2 font-mono text-[10px] uppercase tracking-caps text-ink-faint">Tipo</p>
+                        <p class="mb-2 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">Tipo</p>
                         <div class="flex flex-wrap items-center gap-1.5">
                             @foreach ($tipoPills as $chave => $rotulo)
                                 <a href="{{ route('contas-pagar.index', \Illuminate\Support\Arr::except($baseQuery, ['tipo_filtro']) + ($filtroTipo !== $chave ? ['tipo_filtro' => $chave] : [])) }}"
@@ -258,7 +258,7 @@
                     @foreach ($faixas as $chave => $faixa)
                         <span class="flex items-center gap-2 min-w-0">
                             <span class="h-2.5 w-2.5 shrink-0 rounded-badge" style="background: rgb(var(--{{ $coresFaixa[$chave] }}))"></span>
-                            <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint whitespace-nowrap">{{ $faixa['rotulo'] }}</span>
+                            <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint whitespace-nowrap">{{ $faixa['rotulo'] }}</span>
                             <span class="font-sans tabular text-[12.5px] text-ink whitespace-nowrap">R$ {{ number_format($faixa['valor'], 2, ',', '.') }}</span>
                         </span>
                     @endforeach
@@ -290,7 +290,7 @@
             <div x-show="selecionados.length > 0" x-cloak
                  class="mb-3 flex flex-wrap items-center gap-3 rounded-panel border px-4 py-2.5"
                  style="background: rgb(var(--brand) / 0.08); border-color: rgb(var(--brand) / 0.3)">
-                <span class="font-mono text-[12px] uppercase tracking-caps text-brand-text">
+                <span class="font-mono text-[12px] caixa-frase tracking-caps text-brand-text">
                     <span x-text="selecionados.length"></span> selecionada(s) ·
                     R$ <span x-text="selecionados.reduce((soma, id) => soma + (valores[id] ?? 0), 0)
                                      .toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })"></span>
@@ -303,7 +303,7 @@
                     Dar baixa nas despesas
                 </x-confirmar>
                 <button type="button" @click="selecionados = []"
-                        class="font-mono text-[10.5px] uppercase tracking-caps text-ink-mute hover:text-ink transition">
+                        class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-mute hover:text-ink transition">
                     Limpar
                 </button>
             </div>
@@ -315,7 +315,7 @@
             <section class="mb-4 rounded-panel border border-dashed border-line bg-surface">
                 <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
                     <h2 class="font-display text-[15px] font-semibold text-ink">Previstas para o período</h2>
-                    <span class="rounded-badge bg-brand/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-caps text-brand-text">Projeção</span>
+                    <span class="rounded-badge bg-brand/10 px-1.5 py-0.5 font-mono text-[11px] caixa-frase tracking-caps text-brand-text">Projeção</span>
                     <span class="ml-auto text-[13px] text-ink">{{ 'R$ '.number_format($kpis['projetado'], 2, ',', '.') }}</span>
                 </div>
                 <ul class="divide-y divide-line">
@@ -333,7 +333,7 @@
 
             <x-tabela min="1040px">
                 <thead>
-                    <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                    <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                         <th class="pl-4 pr-2 py-2.5 w-8"></th>
                         <th class="px-4 py-2.5 font-semibold">Despesa</th>
                         <th class="px-4 py-2.5 font-semibold">Fornecedor</th>
@@ -384,7 +384,7 @@
                                         <span class="block text-[13.5px] text-ink truncate">{{ $contaPagar->descricao }}</span>
                                         {{-- Recorrentes e pontuais convivem na mesma lista; o que
                                              as distingue é o subtítulo e o ícone, não uma aba. --}}
-                                        <span class="block font-mono text-[11px] uppercase tracking-caps text-ink-faint truncate">
+                                        <span class="block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint truncate">
                                             {{ $recorrente
                                                 ? 'recorrente · todo dia '.$vencimento->format('d')
                                                 : 'pontual' }}
@@ -395,7 +395,7 @@
 
                             <td class="px-4 py-3">
                                 <span class="block text-[13px] text-ink-dim truncate">{{ $contaPagar->fornecedor->nome ?? '—' }}</span>
-                                <span class="block font-mono text-[11px] uppercase tracking-caps text-ink-faint truncate">
+                                <span class="block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint truncate">
                                     centro: {{ $contaPagar->centroCusto->nome ?? 'não informado' }}
                                 </span>
                             </td>

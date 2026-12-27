@@ -8,7 +8,7 @@
 
     A pressão era maior quando a linha vinha em mono: rótulo em caixa alta com
     `letter-spacing` largo é longo, e apertava a coluna até quebrar. Hoje a
-    linha é Geist com `tabular`, que alinha os dígitos igual e ocupa menos —
+    linha é Alfa Sans com `tabular`, que alinha os dígitos igual e ocupa menos —
     mas o `nowrap` fica, porque o que quebra a faixa é a quebra em si.
 --}}
 <tr {{ $attributes->merge([

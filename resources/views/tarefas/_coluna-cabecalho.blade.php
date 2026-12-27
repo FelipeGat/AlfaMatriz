@@ -7,7 +7,7 @@
      * raia, ele viraria a maior parte da tela.
      *
      * As medidas são as do `design/AlfaMatriz Tarefas.dc.html`: padding
-     * 9px 8px 9px 12px, ponto de 7px, nome em Space Grotesk 13.5px/600,
+     * 9px 8px 9px 12px, ponto de 7px, nome em Alfa Display 13.5px/600,
      * contador de 19px de altura e a linha de aviso em mono 9.5px.
      *
      * Espera: $etapa.
@@ -45,7 +45,7 @@
           style="background: rgb(var(--{{ $corDoContador }}) / var(--tint-alpha)); color: rgb(var(--{{ $corDoContador }}))">
         {{ $etapa['limite'] ? $etapa['andando'].'/'.$etapa['limite'] : $etapa['quantidade'] }}
     </span>
-    <span class="font-mono text-[10px] uppercase tracking-caps text-ink-mute whitespace-nowrap"
+    <span class="font-mono text-[11px] caixa-frase tracking-caps text-ink-mute whitespace-nowrap"
           style="writing-mode: vertical-rl">{{ $etapa['label'] }}</span>
 </button>
 
@@ -90,7 +90,7 @@
     </div>
 
     @if ($aviso)
-        <p class="mt-[5px] font-mono text-[9.5px] uppercase tracking-[0.1em] whitespace-nowrap overflow-hidden"
+        <p class="mt-[5px] font-mono text-[10.5px] caixa-frase tracking-caps whitespace-nowrap overflow-hidden"
            style="color: rgb(var(--{{ $corDoAviso }}))" title="{{ $aviso }}">{{ $aviso }}</p>
     @endif
 </header>

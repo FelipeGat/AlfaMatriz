@@ -142,6 +142,13 @@ media 2,6:1 e foi reprovado). Não clareie esses tokens sem recalcular.
 
 ### Tipografia
 
+> **Desde 26/12/2026 o sistema usa as letras próprias da Alfa** (decisão do dono de 20/12/2026, a mesma
+> para todos os sistemas): onde este documento diz **Space Grotesk**, leia **Alfa Display**; onde diz
+> **Geist** ou **Geist Mono**, leia **Alfa Sans**. Papéis, tamanhos e pesos não mudaram. Rótulo também não vai mais em caixa alta
+> (`caixa-frase` no lugar de `uppercase`), perdeu o `letter-spacing` e, abaixo de 11px, ganhou 1px. A letra
+> de largura fixa saiu; `font-mono` hoje rende Alfa Sans com algarismos tabulares. O wordmark passou a ser desenhado com a **Alfa Logo**, nas mesmas cores
+> e medidas (1903×312); o ícone não mudou. O texto abaixo fica como registro do desenho original.
+
 Três famílias, cada uma com um papel fixo:
 
 | Família | Pesos | Papel |

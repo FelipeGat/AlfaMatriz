@@ -38,7 +38,7 @@
                         {{ $atualizacao->data->format('d/m/Y').($atualizacao->horaDoEnvio() ? ' às '.$atualizacao->horaDoEnvio()->format('H:i') : '') }}
                     </span>
                     @if ($atualizacao->versao)
-                        <x-badge tom="marca">{{ $atualizacao->versao }}</x-badge>
+                        <x-badge tom="marca"><span>{{ $atualizacao->versao }}</span></x-badge>
                     @endif
                     @if ($atualizacao->origem === 'importado')
                         <x-badge title="Publicado antes desta tela existir; importado do arquivo {{ $atualizacao->arquivo }}">importado</x-badge>

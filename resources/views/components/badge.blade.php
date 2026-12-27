@@ -30,7 +30,7 @@
     };
 
     $base = 'inline-flex items-center gap-1.5 rounded-badge px-1.5 py-[3px] '
-        .'font-mono text-[10px] font-semibold uppercase tracking-[0.08em] whitespace-nowrap';
+        .'font-mono text-[11px] font-semibold caixa-frase tracking-caps whitespace-nowrap';
 
     // O tom neutro é o único que não tinge: ele usa a superfície de chip.
     $classes = $token ? $base : $base.' bg-chip text-ink-dim';
@@ -46,5 +46,11 @@
               style="background: {{ $token ? 'rgb(var(--'.$token.'))' : 'rgb(var(--ink-mute))' }}"></span>
     @endif
 
-    {{ $slot }}
+    {{-- Texto puro ganha o próprio bloco: a etiqueta é flex, e `::first-letter`
+         não alcança texto solto dentro de flex. --}}
+    @if (str_contains($slot->toHtml(), '<'))
+        {{ $slot }}
+    @else
+        <span class="caixa-frase">{{ $slot }}</span>
+    @endif
 </span>

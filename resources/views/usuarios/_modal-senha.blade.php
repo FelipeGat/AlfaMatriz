@@ -19,19 +19,19 @@
             </div>
 
             <div class="flex flex-col gap-1.5">
-                <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">E-mail</span>
+                <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">E-mail</span>
                 <p class="font-mono text-[13px] text-ink-dim break-all">{{ $gerada['email'] }}</p>
             </div>
 
             <div class="flex flex-col gap-1.5">
-                <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Senha</span>
+                <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Senha</span>
                 <div class="flex items-center gap-2">
                     {{-- `readonly`, e não `disabled`: desabilitado não deixa
                          selecionar com o mouse, que é como metade das pessoas
                          copia. --}}
                     <input type="text" readonly value="{{ $gerada['senha'] }}"
                            x-ref="senha" @focus="$event.target.select()"
-                           class="flex-1 min-w-0 h-10 px-3 rounded-control bg-input border border-line font-mono text-[14px] text-ink tracking-wide">
+                           class="flex-1 min-w-0 h-10 px-3 rounded-control bg-input border border-line font-mono text-[14px] text-ink tracking-caps">
                     <button type="button"
                             @click="navigator.clipboard?.writeText($refs.senha.value).then(() => copiado = true).catch(() => $refs.senha.select())"
                             class="h-10 px-3.5 shrink-0 rounded-control border border-btn-line text-[12.5px] font-semibold text-ink-dim hover:text-brand hover:border-brand transition">

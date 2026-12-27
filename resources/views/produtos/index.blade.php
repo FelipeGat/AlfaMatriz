@@ -77,7 +77,7 @@
              duzentas, todas de espaço em branco. --}}
         <div class="flex flex-wrap items-center gap-3">
             <div class="flex-1 min-w-[240px] rounded-panel border border-line bg-card-grad px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.10em] text-ink-mute">MRR total · todos os produtos</p>
+                <p class="text-[11px] caixa-frase tracking-caps text-ink-mute">MRR total · todos os produtos</p>
                 <p class="mt-1 font-display text-[24px] font-semibold leading-none text-ink tabular whitespace-nowrap">
                     R$ {{ number_format($mrrTotal, 2, ',', '.') }}
                 </p>
@@ -89,14 +89,14 @@
                  que o divide e o resultado. Separados, o leitor teria de
                  confiar que o preço médio se refere àquele MRR. --}}
             <div class="flex-1 min-w-[200px] rounded-panel border border-line bg-card-grad px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.10em] text-ink-mute">Licenças ativas</p>
+                <p class="text-[11px] caixa-frase tracking-caps text-ink-mute">Licenças ativas</p>
                 <p class="mt-1 font-display text-[24px] font-semibold leading-none text-ink tabular whitespace-nowrap">
                     {{ number_format($vinculosAtivos, 0, ',', '.') }}
                 </p>
             </div>
 
             <div class="flex-1 min-w-[200px] rounded-panel border border-line bg-card-grad px-4 py-3">
-                <p class="text-[11px] uppercase tracking-[0.10em] text-ink-mute">Preço médio por licença</p>
+                <p class="text-[11px] caixa-frase tracking-caps text-ink-mute">Preço médio por licença</p>
                 <p class="mt-1 font-display text-[24px] font-semibold leading-none text-ink tabular whitespace-nowrap">
                     R$ {{ number_format($precoMedio, 2, ',', '.') }}
                 </p>
@@ -104,13 +104,13 @@
 
             <div class="shrink-0 flex items-center gap-0.5 rounded-control border border-line bg-input" style="padding: 3px">
                 <button type="button" @click="definir('lista')"
-                        class="h-7 px-2.5 rounded-tile inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-caps transition"
+                        class="h-7 px-2.5 rounded-tile inline-flex items-center gap-1.5 font-mono text-[11.5px] caixa-frase tracking-caps transition"
                         :class="modo === 'lista' ? 'text-brand-text' : 'text-ink-mute hover:text-ink'"
                         :style="modo === 'lista' ? 'background: rgb(var(--brand) / 0.14)' : ''">
                     <span class="h-3.5 w-3.5"><x-nav-icon name="view-list" /></span> Lista
                 </button>
                 <button type="button" @click="definir('cartoes')"
-                        class="h-7 px-2.5 rounded-tile inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-caps transition"
+                        class="h-7 px-2.5 rounded-tile inline-flex items-center gap-1.5 font-mono text-[11.5px] caixa-frase tracking-caps transition"
                         :class="modo === 'cartoes' ? 'text-brand-text' : 'text-ink-mute hover:text-ink'"
                         :style="modo === 'cartoes' ? 'background: rgb(var(--brand) / 0.14)' : ''">
                     <span class="h-3.5 w-3.5"><x-nav-icon name="view-grid" /></span> Cartões
@@ -122,7 +122,7 @@
         <div x-show="modo === 'lista'">
             <x-tabela min="1080px">
                 <thead>
-                    <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                    <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                         <th class="px-4 py-2.5 font-semibold">Sistema</th>
                         <th class="px-4 py-2.5 font-semibold">MRR · share</th>
                         <th class="px-4 py-2.5 font-semibold">ARR</th>
@@ -161,7 +161,7 @@
                                     <span class="flex items-center gap-1.5 min-w-0">
                                         <span class="font-display text-[14.5px] font-semibold text-ink truncate">{{ $sistema->nome }}</span>
                                         @if ($sistema->categoria)
-                                            <x-badge>{{ $sistema->categoria }}</x-badge>
+                                            <x-badge>{{ ['saas' => 'SaaS', 'crm' => 'CRM'][$sistema->categoria] ?? $sistema->categoria }}</x-badge>
                                         @endif
                                     </span>
                                     <span class="block font-mono text-[11px] text-ink-faint truncate">
@@ -189,7 +189,7 @@
                                 <span class="block font-sans text-[13.5px] text-ink tabular">{{ number_format($produto['clientes_ativos'], 0, ',', '.') }}</span>
                                 {{-- A unidade real de cobrança: academias, condomínios,
                                      vidas agregadas. "Clientes" esconde o que se cobra. --}}
-                                <span class="block font-mono text-[11px] uppercase tracking-caps text-ink-faint truncate">
+                                <span class="block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint truncate">
                                     {{ $sistema->unidade_cobranca }}
                                 </span>
                             </td>
@@ -212,7 +212,7 @@
                                     {{ $sistema->ativo ? 'Ativo' : 'Inativo' }}
                                 </x-badge>
                                 @if ($produto['sem_tier'])
-                                    <span class="mt-1 block font-mono text-[10px] uppercase tracking-caps whitespace-nowrap"
+                                    <span class="mt-1 block font-mono text-[11px] caixa-frase tracking-caps whitespace-nowrap"
                                           style="color: rgb(var(--warn))">sem tier de atacado</span>
                                 @endif
                             </td>
@@ -275,7 +275,7 @@
                              foram normalizados para a mesma proporção letra/quadro,
                              então a altura da caixa vale igual para todas. --}}
                         <x-marca-sistema :sistema="$sistema" formato="wordmark" tamanho="h-[26px] max-w-full" />
-                        <span class="mt-2 block font-mono text-[11px] uppercase tracking-caps text-ink-faint truncate">
+                        <span class="mt-2 block font-mono text-[11px] caixa-frase tracking-caps text-ink-faint truncate">
                             {{ $sistema->unidade_cobranca }}
                         </span>
                     </div>
@@ -320,7 +320,7 @@
                             <x-badge tom="atencao">sem tier</x-badge>
                         @endif
                         <a href="{{ route('sistemas.edit', $sistema) }}"
-                           class="ml-auto font-mono text-[10.5px] uppercase tracking-caps text-brand-text hover:underline">Configurar</a>
+                           class="ml-auto font-mono text-[11.5px] caixa-frase tracking-caps text-brand-text hover:underline">Configurar</a>
                     </div>
                 </article>
             @endforeach

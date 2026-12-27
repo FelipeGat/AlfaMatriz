@@ -45,7 +45,7 @@
             <span class="block truncate text-[12.5px] leading-snug text-ink" title="{{ $aviso->titulo }}">
                 {{ $aviso->titulo }}
             </span>
-            <span class="block truncate font-mono text-[10px] uppercase tracking-caps text-ink-faint">
+            <span class="block truncate font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">
                 {{ $aviso->meta ? $aviso->meta.' · ' : '' }}{{ $aviso->created_at->diffForHumans(short: true) }}
             </span>
         </span>

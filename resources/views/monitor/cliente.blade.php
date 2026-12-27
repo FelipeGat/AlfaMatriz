@@ -37,7 +37,7 @@
     <x-tabela min="760px" class="tabela-zebrada" titulo="Aparelhos"
               :sub="$aparelhos->count().' '.($aparelhos->count() === 1 ? 'aparelho' : 'aparelhos')">
         <thead>
-            <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+            <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                 <th class="px-4 py-2.5 font-semibold">Aparelho</th>
                 <th class="px-4 py-2.5 font-semibold">Agora</th>
                 <th class="px-4 py-2.5 font-semibold text-right">No ar 24h</th>
@@ -71,7 +71,7 @@
         <x-tabela min="480px" class="tabela-zebrada" titulo="Quedas da semana"
                   :sub="$quedas->count().' '.($quedas->count() === 1 ? 'queda' : 'quedas')">
             <thead>
-                <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                     <th class="px-4 py-2.5 font-semibold">Aparelho</th>
                     <th class="px-4 py-2.5 font-semibold">Caiu</th>
                     <th class="px-4 py-2.5 font-semibold text-right">Fora por</th>
@@ -98,11 +98,11 @@
         <x-painel titulo="Infraestrutura e horário">
             <dl class="space-y-3 text-[13px]">
                 <div>
-                    <dt class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Horário de funcionamento</dt>
+                    <dt class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Horário de funcionamento</dt>
                     <dd class="mt-0.5 text-ink-dim">{{ $c['horario'] ?? 'Não cadastrado no monitor' }}</dd>
                 </div>
                 <div>
-                    <dt class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Servidores ligados</dt>
+                    <dt class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Servidores ligados</dt>
                     <dd class="mt-1 flex flex-wrap items-center gap-2 text-ink-dim">
                         {{-- {nome, slug, online, sev}: o slug abre a tela do servidor. --}}
                         @forelse ($servidores as $servidor)
@@ -115,7 +115,7 @@
                     </dd>
                 </div>
                 <div>
-                    <dt class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Monitores ligados</dt>
+                    <dt class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Monitores ligados</dt>
                     <dd class="mt-1 flex flex-wrap items-center gap-2 text-ink-dim">
                         {{-- Mesmo formato dos monitores da Geral (nome, estado, barra…). --}}
                         @forelse ($monitores as $monitor)

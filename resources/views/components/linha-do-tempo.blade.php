@@ -70,7 +70,7 @@
                         <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                             <span class="text-[13px] font-medium text-ink">{{ $evento->rotuloDaAcao() }}</span>
                             <span class="text-[13px] text-ink-dim">{{ $evento->usuario_nome }}</span>
-                            <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint whitespace-nowrap">
+                            <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint whitespace-nowrap">
                                 {{ $evento->created_at->format('d/m/Y H:i') }}
                             </span>
                         </div>

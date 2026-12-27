@@ -64,7 +64,7 @@
                     </div>
                 </div>
 
-                <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint text-center">
+                <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint text-center">
                     Precisa deste acesso? Fale com um administrador
                 </p>
             </div>

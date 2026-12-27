@@ -62,7 +62,7 @@
                     </span>
 
                     @if ($ref->ehPr())
-                        <span class="shrink-0 font-mono text-[9.5px] uppercase tracking-[0.06em]"
+                        <span class="shrink-0 font-mono text-[10.5px] caixa-frase tracking-caps"
                               style="color: rgb(var(--{{ $corDoEstado }}))">
                             {{ $ref->rotuloDoEstado() }}
                         </span>

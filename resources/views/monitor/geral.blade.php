@@ -37,7 +37,7 @@
     <x-tabela min="760px" class="tabela-zebrada" titulo="Atenção"
               :sub="$atencao->isEmpty() ? 'nada agora' : ($topo['atencao_crit'] ?? 0).' críticos · '.($topo['atencao_warn'] ?? 0).' avisos'">
         <thead>
-            <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+            <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                 <th class="px-4 py-2.5 font-semibold">Gravidade</th>
                 <th class="px-4 py-2.5 font-semibold">O quê</th>
                 <th class="px-4 py-2.5 font-semibold">Detalhe</th>
@@ -130,7 +130,7 @@
     <x-tabela min="980px" class="tabela-zebrada" titulo="Disponibilidade dos sistemas"
               :sub="$disponibilidade->count().' '.($disponibilidade->count() === 1 ? 'monitor' : 'monitores')">
         <thead>
-            <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+            <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                 <th class="px-4 py-2.5 font-semibold">Sistema</th>
                 <th class="px-4 py-2.5 font-semibold">Agora</th>
                 <th class="px-4 py-2.5 font-semibold text-right">Resposta</th>
@@ -176,15 +176,15 @@
 
                 <div class="grid grid-cols-3 gap-3">
                     <div>
-                        <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Liberados hoje</p>
+                        <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Liberados hoje</p>
                         <p class="font-display tabular text-[20px] font-semibold text-ink">{{ F::inteiro($fonte['hoje']['liberados'] ?? null) }}</p>
                     </div>
                     <div>
-                        <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Negados hoje</p>
+                        <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Negados hoje</p>
                         <p class="font-display tabular text-[20px] font-semibold text-ink">{{ F::inteiro($fonte['hoje']['negados'] ?? null) }}</p>
                     </div>
                     <div>
-                        <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">Aparelhos online</p>
+                        <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">Aparelhos online</p>
                         <p class="font-display tabular text-[20px] font-semibold text-ink">{{ ($fonte['online'] ?? 0) }} / {{ ($fonte['total'] ?? 0) }}</p>
                     </div>
                 </div>

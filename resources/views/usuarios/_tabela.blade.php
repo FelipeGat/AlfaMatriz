@@ -34,7 +34,7 @@
 
 <x-tabela min="940px" class="tabela-zebrada">
     <thead>
-        <tr class="bg-head border-b border-line font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+        <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
             <th class="px-4 py-2.5 font-semibold">Pessoa</th>
             <th class="px-4 py-2.5 font-semibold">Perfis</th>
             <th class="px-4 py-2.5 font-semibold">Alcance</th>
@@ -57,7 +57,7 @@
                             <p class="text-[13.5px] font-medium text-ink truncate">
                                 {{ $usuario->name }}
                                 @if ($euMesmo)
-                                    <span class="font-mono text-[10px] uppercase tracking-caps text-ink-faint">· você</span>
+                                    <span class="font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">· você</span>
                                 @endif
                             </p>
                             <p class="font-mono text-[11px] text-ink-faint truncate">{{ $usuario->email }}</p>

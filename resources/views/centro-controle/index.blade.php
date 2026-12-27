@@ -10,7 +10,7 @@
         <div class="relative space-y-5">
             {{-- Saudação ------------------------------------------------------- --}}
             <header>
-                <p class="font-mono text-[11px] uppercase tracking-caps-max text-brand-text">{{ $saudacao['data'] }}</p>
+                <p class="font-mono text-[11px] caixa-frase tracking-caps-max text-brand-text">{{ $saudacao['data'] }}</p>
                 <h2 class="mt-1.5 font-display text-[31px] font-semibold leading-none tracking-[-0.01em] text-ink">
                     {{ $saudacao['periodo'] }}, {{ $saudacao['nome'] }}
                 </h2>
@@ -85,7 +85,7 @@
 
                                 <a href="{{ $item['rota'] }}"
                                    class="shrink-0 h-7 px-2.5 rounded-tile border border-btn-line
-                                          font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em]
+                                          font-mono text-[11.5px] font-semibold caixa-frase tracking-caps
                                           text-ink-mute hover:text-brand hover:border-brand transition
                                           inline-flex items-center whitespace-nowrap">{{ $item['acao'] }}</a>
                             </div>
@@ -110,7 +110,7 @@
                                     <div class="flex items-center gap-3">
                                         <div class="min-w-0" style="flex: 0 0 38%">
                                             <p class="text-[13px] text-ink truncate">{{ $linha['nome'] }}</p>
-                                            <p class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint truncate">
+                                            <p class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint truncate">
                                                 {{ $linha['clientes'] }} clientes · {{ number_format($linha['share'] * 100, 0) }}% do MRR
                                             </p>
                                         </div>
@@ -165,7 +165,7 @@
                             <a href="{{ $item['rota'] }}" class="flex items-center gap-3 px-4 py-3 border-b border-rule last:border-0 hover:bg-chip transition">
                                 <span class="h-[7px] w-[7px] shrink-0 rounded-full"
                                       style="background: rgb(var(--{{ $token }}))"></span>
-                                <span class="shrink-0 font-mono text-[11px] uppercase tracking-caps text-ink-faint">{{ $item['data']->format('d/m') }}</span>
+                                <span class="shrink-0 font-mono text-[11px] caixa-frase tracking-caps text-ink-faint">{{ $item['data']->format('d/m') }}</span>
                                 <span class="min-w-0 flex-1 truncate text-[13px] text-ink-dim">{{ $item['descricao'] }}</span>
                                 <span class="shrink-0 font-sans tabular text-[12.5px] whitespace-nowrap"
                                       style="color: rgb(var(--{{ $token }}))">
@@ -180,11 +180,11 @@
                     <a href="{{ route('leads.index') }}"
                        class="block rounded-panel border p-4 transition hover:border-brand"
                        style="background: rgb(var(--brand) / 0.07); border-color: rgb(var(--brand) / 0.24)">
-                        <p class="text-[11px] uppercase tracking-[0.10em] text-ink-mute">Pipeline aberto</p>
+                        <p class="text-[11px] caixa-frase tracking-caps text-ink-mute">Pipeline aberto</p>
                         <p class="mt-1.5 font-display text-[26px] font-semibold leading-none text-ink tabular">
                             R$ {{ number_format($pipeline['valor'], 2, ',', '.') }}
                         </p>
-                        <p class="mt-2 font-mono text-[11px] uppercase tracking-caps text-brand-text">
+                        <p class="mt-2 font-mono text-[11px] caixa-frase tracking-caps text-brand-text">
                             {{ $pipeline['quantidade'] }} {{ $pipeline['quantidade'] === 1 ? 'lead aberto' : 'leads abertos' }} · abrir funil
                         </p>
                     </a>

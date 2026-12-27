@@ -104,7 +104,7 @@
             <span class="h-3.5 w-3.5 shrink-0" style="color: rgb(var(--retorno))">
                 <x-nav-icon name="arrow-uturn-left" :peso="1.8" />
             </span>
-            <span class="flex-1 min-w-0 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em]"
+            <span class="flex-1 min-w-0 font-mono text-[11.5px] font-semibold caixa-frase tracking-caps"
                   style="color: rgb(var(--retorno))">{{ $tarefa->rotuloDoRetorno() }}</span>
         </div>
 

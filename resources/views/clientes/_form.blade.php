@@ -61,7 +61,7 @@
 
     {{-- Dados básicos --}}
     <div class="rounded-panel border border-line bg-subtle p-4 mb-4">
-        <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-3">Dados básicos</h3>
+        <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-3">Dados básicos</h3>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
                 <x-input-label for="revenda_id" value="Revenda" />
@@ -139,7 +139,7 @@
 
     {{-- Contatos --}}
     <div class="rounded-panel border border-line bg-subtle p-4 mb-4">
-        <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-3">Contatos</h3>
+        <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-3">Contatos</h3>
 
         <div class="mb-4">
             <x-input-label value="E-mails" />
@@ -180,7 +180,7 @@
 
     {{-- Endereço --}}
     <div class="rounded-panel border border-line bg-subtle p-4 mb-4">
-        <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-3">Endereço</h3>
+        <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-3">Endereço</h3>
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
                 <x-input-label for="cep" value="CEP" />
@@ -226,7 +226,7 @@
          da licença. Para a revenda o cliente nasce avulso. --}}
     @unless (auth()->user()->temEscopoDeRevenda())
     <div class="rounded-panel border border-line bg-subtle p-4 mb-4">
-        <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-3">Informações de contrato</h3>
+        <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-3">Informações de contrato</h3>
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
                 <x-input-label for="tipo_cliente" value="Tipo de cliente" />
@@ -272,7 +272,7 @@
 
     {{-- Inscrições --}}
     <div class="rounded-panel border border-line bg-subtle p-4 mb-4">
-        <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-3">Inscrições</h3>
+        <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-3">Inscrições</h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <x-input-label for="inscricao_estadual" value="Inscrição estadual" />
@@ -287,7 +287,7 @@
 
     {{-- Sistemas --}}
     <div class="rounded-panel border border-line bg-subtle p-4 mb-4">
-        <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-3">Sistemas utilizados</h3>
+        <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-3">Sistemas utilizados</h3>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             @php
                 // Só o vínculo ATIVO vem marcado (T-692): marcar o pendente e o
@@ -325,7 +325,7 @@
 
     @if ($modulosDoCliente->isNotEmpty())
         <div class="rounded-panel border border-line bg-subtle p-4 mb-4">
-            <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-1">
+            <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-1">
                 Módulos contratados
             </h3>
             <p class="text-[12.5px] text-ink-faint mb-3">
@@ -338,7 +338,7 @@
                             {{ $contratacao->status }}
                         </x-badge>
                         <span class="text-[13px] text-ink-dim">{{ $contratacao->modulo->nome }}</span>
-                        <span class="font-mono text-[10.5px] uppercase tracking-caps text-ink-faint">
+                        <span class="font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                             {{ $contratacao->modulo->sistema->nome ?? '—' }}
                             @if ($contratacao->valor_mensal !== null)
                                 · R$ {{ number_format((float) $contratacao->valor_mensal, 2, ',', '.') }}/mês
@@ -366,7 +366,7 @@
                      if (e.target.name === 'sistemas[]' && e.target.value === '{{ $sistemaAdmin->id }}') marcado = e.target.checked
                  })"
                  x-show="marcado" x-cloak>
-                <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-1">
+                <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-1">
                     Usuário administrador no {{ $sistemaAdmin->nome }}
                 </h3>
                 <p class="text-[12.5px] text-ink-faint mb-3">
@@ -403,7 +403,7 @@
 
     {{-- Observações --}}
     <div class="rounded-panel border border-line bg-subtle p-4 mb-4">
-        <h3 class="font-mono text-[10.5px] font-semibold uppercase tracking-caps-wide text-ink-faint mb-3">Observações</h3>
+        <h3 class="font-mono text-[11.5px] font-semibold caixa-frase tracking-caps-wide text-ink-faint mb-3">Observações</h3>
         <textarea id="observacoes" name="observacoes" rows="3" class="block w-full">{{ old('observacoes', $cliente->observacoes ?? '') }}</textarea>
     </div>
 
