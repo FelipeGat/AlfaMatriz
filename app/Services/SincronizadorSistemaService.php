@@ -345,7 +345,18 @@ class SincronizadorSistemaService
 
         $atualizadas = 0;
 
+        // O sistema manda o histórico inteiro de cada cliente: as vencidas, a de
+        // hoje e a renovação que ainda vai começar. Gravar na ordem em que chegam
+        // deixava a última — a futura — no lugar da que vale, e o sistema recusava
+        // suspender ou renovar por ela.
+        $porCliente = [];
+
         foreach ($this->todasPaginas('/licencas') as $item) {
+            $de = (string) ($item['cliente_id_externo'] ?? '');
+            $porCliente[$de] = isset($porCliente[$de]) ? $this->aQueVale($porCliente[$de], $item) : $item;
+        }
+
+        foreach ($porCliente as $item) {
             $cliente = Cliente::porOrigemExterna($this->sistema, $item['cliente_id_externo'] ?? null);
 
             if (! $cliente) {
@@ -367,6 +378,38 @@ class SincronizadorSistemaService
         }
 
         return ['atualizadas' => $atualizadas];
+    }
+
+    /**
+     * Entre duas licenças do mesmo cliente, a que vale hoje.
+     *
+     * Quem diz `vigente` (o AlfaControl) decide sozinho. Nos outros vale a que
+     * começou por último; se nenhuma começou, a que começa primeiro. O empate
+     * fica com a que chegou depois, como sempre foi.
+     *
+     * @param  array<string, mixed>  $a
+     * @param  array<string, mixed>  $b
+     * @return array<string, mixed>
+     */
+    private function aQueVale(array $a, array $b): array
+    {
+        $vigente = fn (array $l) => ($l['vigente'] ?? false) === true;
+
+        if ($vigente($a) !== $vigente($b)) {
+            return $vigente($a) ? $a : $b;
+        }
+
+        // Só a data, em texto: `2026-01-25` compara certo e a hora não interessa.
+        $inicio = fn (array $l) => substr((string) ($l['inicio_em'] ?? ''), 0, 10);
+        $hoje = today()->toDateString();
+        [$deA, $deB] = [$inicio($a), $inicio($b)];
+        [$futuraA, $futuraB] = [$deA > $hoje, $deB > $hoje];
+
+        if ($futuraA !== $futuraB) {
+            return $futuraA ? $b : $a;
+        }
+
+        return $futuraA ? ($deA < $deB ? $a : $b) : ($deA > $deB ? $a : $b);
     }
 
     /**
