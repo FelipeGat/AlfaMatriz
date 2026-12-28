@@ -753,6 +753,11 @@ const testes = {
         await p.foto('75-cliente-painel');
         await p.locator('[data-corpo-do-cliente]').evaluate((e) => e.scrollTo(0, 700));
         await p.foto('76-cliente-painel-meio');
+        await painel.getByRole('button', { name: 'Incluir telefone' }).click();
+        await painel.getByLabel('Novo telefone').fill('27900000000');
+        await p.foto('76-cliente-incluir-telefone');
+        await p.keyboard.press('Escape');
+        igual([await painel.count(), await painel.getByLabel('Novo telefone').count()], [1, 0], 'o Esc fecha só a caixa de incluir');
         await p.locator('[data-corpo-do-cliente]').evaluate((e) => e.scrollTo(0, 99999));
         await p.foto('77-cliente-painel-fim');
         await p.locator('[data-corpo-do-cliente]').evaluate((e) => e.scrollTo(0, 0));

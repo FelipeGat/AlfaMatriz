@@ -1558,6 +1558,7 @@ const testes = {
         await campo('Valor mensal', 'abc');
         await p.getByText('Escreva o valor assim: 199 ou 199,90.').waitFor();
         igual((await cliente()).valor_mensal, '199.90', 'valor torto não grava');
+        await d.getByRole('button', { name: 'Incluir e-mail' }).click();
         await d.getByLabel('Novo e-mail').fill('contas@nova.exemplo');
         await d.getByLabel('Novo e-mail').press('Enter');
         await d.getByLabel('E-mail 1').waitFor();

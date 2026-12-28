@@ -5,7 +5,6 @@
     import Icone from '../Icone.svelte';
     import Marca from '../Marca.svelte';
     import Modal from '../Modal.svelte';
-    import Propriedade from '../Propriedade.svelte';
     import { quadro } from '../quadro.svelte';
     import { avisar, frase } from '../recados.svelte';
     import Selo from '../Selo.svelte';
@@ -14,8 +13,10 @@
     import Campo from './Campo.svelte';
     import { comoCep, peloCep } from './consultas';
     import Contatos from './Contatos.svelte';
+    import Dado from './Dado.svelte';
     import { carteira, emUso, pagamentoDe } from './estado.svelte';
     import Licenca from './Licenca.svelte';
+    import Quadro from './Quadro.svelte';
     import Secao from './Secao.svelte';
     import type { Ficha } from './tipos';
 
@@ -76,7 +77,6 @@
     }
     let nomeDoTopo = $derived(c?.pessoa_fisica ? 'nome' : c?.fantasia ? 'fantasia' : 'razao_social');
     const DIAS = Array.from({ length: 28 }, (_, i) => [String(i + 1), `Todo dia ${i + 1}`] as const);
-    const grade = 'grid sm:grid-cols-2 gap-x-6';
     const item = 'flex w-full items-center gap-2.5 px-3 py-2.5 max-md:min-h-11 text-left text-[13px] font-medium text-ink-dim transition hover:bg-chip hover:text-ink';
     const mini = 'block h-9 max-md:h-11 w-full px-2.5 py-0 rounded-control bg-input border-line text-[13.5px] max-md:text-[16px]';
 </script>
@@ -107,25 +107,25 @@
                                 <option value="">Escolher</option>{#each faltam as s (s.id)}<option value={String(s.id)}>{s.nome}</option>{/each}</select></span>
                     {/if}
                 {/snippet}
-                {#if usa.length}<ul class="rounded-lg border border-line bg-subtle divide-y divide-[color:var(--rule)]">{#each usa as uso (uso.sistema)}<Licenca cliente={c} {uso} />{/each}</ul>
+                {#if usa.length}<ul class="rounded-lg border border-line bg-panel divide-y divide-[color:var(--rule)]">{#each usa as uso (uso.sistema)}<Licenca cliente={c} {uso} />{/each}</ul>
                 {:else}<p class="rounded-lg border border-dashed border-line px-3.5 py-4 text-[13px] text-ink-mute">Nenhum sistema registrado para este cliente.</p>{/if}
                 {#if deixou.length}<ul class="mt-2.5 flex flex-col gap-1.5 text-[12.5px] text-ink-mute">{#each deixou as u (u.sistema)}<li class="flex items-center gap-2"><Marca sistema={quadro.sistema(u.sistema)} />{quadro.sistema(u.sistema)?.nome}: {u.saiu ? `deixou de usar em ${diaInteiro(u.saiu)}` : 'não usa mais'}</li>{/each}</ul>{/if}
             </Secao>
 
             <Secao titulo="Cobrança">
-                <div class={grade}>
-                    <Campo rotulo="Como paga" valor={c.contrato ? 'contrato' : 'avulso'} opcoes={[['avulso', 'Avulso'], ['contrato', 'Contrato mensal']]} salvar={mudarCobranca} {edita} />
+                <Quadro>
+                    <Campo rotulo="Como paga" valor={c.contrato ? 'contrato' : 'avulso'} opcoes={[['avulso', 'Avulso'], ['contrato', 'Contrato mensal']]} salvar={mudarCobranca} {edita} casas={ficha ? undefined : 'col-span-6'} />
                     {#if ficha}<Campo rotulo="Recebe por" valor={ficha.boleto ? 'boleto' : 'faturado'} opcoes={[['faturado', 'Faturado'], ['boleto', 'Boleto']]} salvar={(v) => salvar({ boleto: v === 'boleto' })} {edita} />{/if}
                     {#if c.contrato}
                         <Campo rotulo="Valor mensal" valor={c.valor === null ? null : reais(c.valor)} salvar={mudarValor} {edita} maximo={20} />
                         <Campo rotulo="Vencimento" valor={c.vence_dia === null ? null : String(c.vence_dia)} opcoes={DIAS} salvar={(v) => salvar({ vence_dia: Number(v) })} {edita} />
                     {/if}
                     {#if ficha}<Campo rotulo="Nota fiscal" valor={ficha.nota_fiscal ? 'sim' : 'nao'} opcoes={[['sim', 'Emite'], ['nao', 'Não emite']]} salvar={(v) => salvar({ nota_fiscal: v === 'sim' })} {edita} />
-                    <Propriedade rotulo="Em aberto" vazio={!ficha.em_aberto}>
+                    <Dado rotulo="Em aberto" vazio={!ficha.em_aberto}>
                         {#if ficha.em_aberto}<span class="min-w-0 truncate">{reais(ficha.valor_em_aberto)} em {plural(ficha.em_aberto, 'cobrança', 'cobranças')}</span>{:else}{ficha.cobrancas ? 'Nada' : 'Nenhuma cobrança'}{/if}
                         {#if cobrancas && ficha.cobrancas}<a href={cobrancas} class="shrink-0 text-[12.5px] font-medium text-brand-text hover:underline max-md:py-3">Ver</a>{/if}
-                    </Propriedade>{/if}
-                </div>
+                    </Dado>{/if}
+                </Quadro>
                 {#if virando}
                     <form onsubmit={virarContrato} class="mt-2 rounded-lg border border-line bg-canvas p-3 grid grid-cols-2 gap-3">
                         <label class="text-[12px] font-medium text-ink-dim">Valor mensal, em reais<input type="text" inputmode="decimal" bind:value={virando.valor} autocomplete="off" {@attach (el) => el.focus()} class="mt-[5px] {mini} tabular"></label>
@@ -140,47 +140,45 @@
             {#if erro}<p role="alert" class="text-[13px] text-ink-dim">{erro} <button type="button" onclick={() => tentativa++} class="ml-1 font-semibold text-brand-text hover:underline">Tentar de novo</button></p>
             {:else if !ficha}<p role="status" class="text-[13px] text-ink-mute">Carregando o cadastro…</p>{/if}
             {#if ficha}
-                <div class="flex flex-col gap-6">
-                    <Secao titulo="E-mails"><Contatos lista={ficha.emails} campo="email" nome="E-mail" exemplo="nome@empresa.com" arrumar={(t) => t.trim()} tipo="email" maximo={255} {edita} salvar={(emails) => salvar({ emails })} /></Secao>
-                    <Secao titulo="Telefones"><Contatos lista={ficha.telefones} campo="telefone" nome="Telefone" exemplo="Com DDD" arrumar={comoTelefone} tipo="tel" maximo={30} {edita} salvar={(telefones) => salvar({ telefones })} /></Secao>
-                </div>
+                <Contatos titulo="E-mails" lista={ficha.emails} campo="email" nome="E-mail" exemplo="nome@empresa.com" arrumar={(t) => t.trim()} tipo="email" maximo={255} {edita} salvar={(emails) => salvar({ emails })} />
+                <Contatos titulo="Telefones" lista={ficha.telefones} campo="telefone" nome="Telefone" exemplo="Com DDD" arrumar={comoTelefone} tipo="tel" maximo={30} {edita} salvar={(telefones) => salvar({ telefones })} />
                 <Secao titulo="Cadastro">
-                    <div class={grade}>
-                        <Campo rotulo="Revenda" valor={c.revenda_nome ? String(c.revenda) : ''} falado="Sem revenda" opcoes={c.revenda_nome ? revendas : [['', 'Escolher'], ...revendas]} salvar={async (v) => !!v && salvar({ revenda: Number(v) })} {edita} />
-                        <Campo rotulo="Pessoa" valor={c.pessoa_fisica ? 'pf' : 'pj'} opcoes={[['pj', 'Jurídica'], ['pf', 'Física']]} salvar={(v) => salvar({ pessoa_fisica: v === 'pf' })} {edita} />
+                    <Quadro>
                         {#if !c.pessoa_fisica}
                             <Campo rotulo="Razão social" valor={c.razao_social} salvar={um('razao_social')} {edita} />
                             <Campo rotulo="Nome fantasia" valor={c.fantasia} salvar={um('fantasia')} {edita} exemplo="Como é conhecida" />
                         {/if}
                         <Campo rotulo={c.pessoa_fisica ? 'CPF' : 'CNPJ'} valor={c.documento} mostrar={comoDocumento} salvar={um('documento')} {edita} exemplo="Só os números" maximo={20} />
+                        <Campo rotulo="Pessoa" valor={c.pessoa_fisica ? 'pf' : 'pj'} opcoes={[['pj', 'Jurídica'], ['pf', 'Física']]} salvar={(v) => salvar({ pessoa_fisica: v === 'pf' })} {edita} />
+                        <Campo rotulo="Inscrição estadual" valor={ficha.inscricao_estadual} salvar={um('inscricao_estadual')} {edita} maximo={30} exemplo="Se tiver" />
+                        <Campo rotulo="Inscrição municipal" valor={ficha.inscricao_municipal} salvar={um('inscricao_municipal')} {edita} maximo={30} exemplo="Se tiver" />
+                        <Campo rotulo="Revenda" valor={c.revenda_nome ? String(c.revenda) : ''} falado="Sem revenda" opcoes={c.revenda_nome ? revendas : [['', 'Escolher'], ...revendas]} salvar={async (v) => !!v && salvar({ revenda: Number(v) })} {edita} />
                         <Campo rotulo="Cliente desde" valor={ficha.desde} mostrar={diaInteiro} tipo="date" salvar={um('desde')} {edita} />
-                        <Campo rotulo="Insc. estadual" valor={ficha.inscricao_estadual} salvar={um('inscricao_estadual')} {edita} maximo={30} exemplo="Se tiver" />
-                        <Campo rotulo="Insc. municipal" valor={ficha.inscricao_municipal} salvar={um('inscricao_municipal')} {edita} maximo={30} exemplo="Se tiver" />
-                    </div>
+                    </Quadro>
                 </Secao>
                 <Secao titulo="Endereço">
-                    <div class={grade}>
-                        <Campo rotulo="CEP" valor={ficha.cep} arrumar={comoCep} salvar={mudarCep} {edita} maximo={10} exemplo="Preenche o resto" />
-                        <Campo rotulo="Logradouro" valor={ficha.logradouro} salvar={um('logradouro')} {edita} exemplo="Rua, avenida" />
-                        <Campo rotulo="Número" valor={ficha.numero} salvar={um('numero')} {edita} maximo={20} exemplo="Nº" />
-                        <Campo rotulo="Complemento" valor={ficha.complemento} salvar={um('complemento')} {edita} maximo={100} exemplo="Sala, bloco" />
-                        <Campo rotulo="Bairro" valor={ficha.bairro} salvar={um('bairro')} {edita} maximo={100} exemplo="Bairro" />
-                        <Campo rotulo="Cidade" valor={c.cidade} salvar={um('cidade')} {edita} maximo={100} exemplo="Cidade" />
-                        <Campo rotulo="UF" valor={c.uf} arrumar={(t) => t.trim().toUpperCase()} salvar={um('uf')} {edita} maximo={2} exemplo="UF" />
-                    </div>
+                    <Quadro>
+                        <Campo rotulo="CEP" valor={ficha.cep} arrumar={comoCep} salvar={mudarCep} {edita} maximo={10} exemplo="Preenche o resto" casas="col-span-6 sm:col-span-2" />
+                        <Campo rotulo="Logradouro" valor={ficha.logradouro} salvar={um('logradouro')} {edita} exemplo="Rua, avenida" casas="col-span-6 sm:col-span-4" />
+                        <Campo rotulo="Número" valor={ficha.numero} salvar={um('numero')} {edita} maximo={20} exemplo="Nº" casas="col-span-3 sm:col-span-2" />
+                        <Campo rotulo="Complemento" valor={ficha.complemento} salvar={um('complemento')} {edita} maximo={100} exemplo="Sala, bloco" casas="col-span-3 sm:col-span-2" />
+                        <Campo rotulo="Bairro" valor={ficha.bairro} salvar={um('bairro')} {edita} maximo={100} exemplo="Bairro" casas="col-span-6 sm:col-span-2" />
+                        <Campo rotulo="Cidade" valor={c.cidade} salvar={um('cidade')} {edita} maximo={100} exemplo="Cidade" casas="col-span-4" />
+                        <Campo rotulo="UF" valor={c.uf} arrumar={(t) => t.trim().toUpperCase()} salvar={um('uf')} {edita} maximo={2} exemplo="UF" casas="col-span-2" />
+                    </Quadro>
                 </Secao>
                 {#if ficha.modulos.length}
                     <Secao titulo="Módulos contratados" nota="Quem contrata e cancela é o painel de cada sistema. Aqui é só para conferir.">
-                        <ul class="divide-y divide-[color:var(--rule)] text-[13px]">
+                        <ul class="rounded-lg border border-line bg-panel divide-y divide-[color:var(--rule)] text-[13px]">
                             {#each ficha.modulos as m, i (i)}
-                                <li class="flex items-center gap-2.5 py-2"><Marca sistema={quadro.sistema(m.sistema)} /><span class="min-w-0 font-medium [overflow-wrap:anywhere]">{m.nome}</span><Selo cor={m.estado === 'ativo' ? 'good' : null}>{m.estado === 'ativo' ? 'Ativo' : m.estado === 'cancelado' ? 'Cancelado' : m.estado}</Selo>
+                                <li class="flex items-center gap-2.5 px-3.5 py-2.5"><Marca sistema={quadro.sistema(m.sistema)} /><span class="min-w-0 font-medium [overflow-wrap:anywhere]">{m.nome}</span><Selo cor={m.estado === 'ativo' ? 'good' : null}>{m.estado === 'ativo' ? 'Ativo' : m.estado === 'cancelado' ? 'Cancelado' : m.estado}</Selo>
                                     <span class="ml-auto shrink-0 text-right tabular text-ink-mute">{m.valor === null ? '' : reais(m.valor)}{m.fim ? ` até ${diaInteiro(m.fim)}` : ''}</span></li>
                             {/each}
                         </ul>
                     </Secao>
                 {/if}
                 <Secao titulo="Observações">
-                    <Texto valor={ficha.observacoes} salvar={um('observacoes')} rotulo="Observações" convite="Escreva o que ajuda a atender este cliente…" maximo={10000} {edita} classe="text-[13.5px] max-md:text-[16px] leading-[1.6] text-ink-dim" />
+                    <div class="rounded-lg border border-line bg-panel px-3.5 py-2"><Texto valor={ficha.observacoes} salvar={um('observacoes')} rotulo="Observações" convite="Escreva o que ajuda a atender este cliente…" maximo={10000} {edita} classe="text-[13.5px] max-md:text-[16px] leading-[1.6] text-ink-dim" /></div>
                 </Secao>
             {/if}
         {/if}
