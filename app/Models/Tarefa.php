@@ -1116,16 +1116,25 @@ class Tarefa extends Model
      */
     public function duracaoDoCiclo(): ?int
     {
+        $encerramento = $this->encerradaEm();
+
+        return $encerramento ? max(0, (int) $this->created_at->diffInSeconds($encerramento)) : null;
+    }
+
+    /**
+     * Quando a tarefa entrou na etapa terminal pela última vez, ou null se
+     * está em curso. Não é o `updated_at`, que anda a cada edição depois.
+     */
+    public function encerradaEm(): ?Carbon
+    {
         if (! in_array($this->status, self::STATUS_TERMINAIS, true)) {
             return null;
         }
 
-        $encerramento = $this->eventos
+        return $this->eventos
             ->filter(fn (TarefaEvento $evento) => in_array($evento->para_status, self::STATUS_TERMINAIS, true))
             ->sortByDesc('entrou_em')
             ->first()?->entrou_em ?? $this->updated_at;
-
-        return max(0, (int) $this->created_at->diffInSeconds($encerramento));
     }
 
     public function relatoriosTeste(): HasMany

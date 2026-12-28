@@ -27,7 +27,7 @@
         no quadro, e sem a coluna Concluída esse caminho deixaria de existir
         (AC-131).
     --}}
-    <x-tabela titulo="Histórico completo" sub="sem recorte de período" min="1040px">
+    <x-tabela titulo="Histórico completo" :sub="$filtros['data'] === '' ? 'sem recorte de período' : \App\Support\FiltroDeData::rotulo($filtros)" min="1040px">
         <thead>
             <tr class="bg-head border-b border-line font-mono text-[11.5px] caixa-frase tracking-caps text-ink-faint">
                 <th class="px-4 py-2.5 font-semibold">Tarefa</th>
@@ -136,8 +136,10 @@
                         {{ ($ciclo = $tarefa->duracaoDoCiclo()) === null ? '—' : \App\Models\Tarefa::duracaoCurta($ciclo) }}
                     </td>
                     <td class="px-4 py-3 font-sans tabular text-[13px] text-ink-dim whitespace-nowrap">
-                        {{ $tarefa->updated_at->format('d/m/Y') }}
-                        <span class="text-ink-faint">{{ $tarefa->updated_at->format('H:i') }}</span>
+                        {{-- A mesma data do filtro "Encerradas": com o
+                             `updated_at`, editar depois mudava o dia. --}}
+                        {{ $tarefa->encerradaEm()?->format('d/m/Y') }}
+                        <span class="text-ink-faint">{{ $tarefa->encerradaEm()?->format('H:i') }}</span>
                     </td>
                     <td class="px-4 py-3 text-right whitespace-nowrap">
                         {{--
