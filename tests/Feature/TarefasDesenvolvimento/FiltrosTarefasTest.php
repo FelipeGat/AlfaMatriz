@@ -735,6 +735,38 @@ class FiltrosTarefasTest extends TestCase
             ->assertSee('Buscar por qualquer texto ou número da tarefa…', false);
     }
 
+    /** O recorte por quem abriu separa as tarefas do vigia de logs das pedidas por gente, nas duas abas. */
+    public function test_filtro_de_origem_separa_o_vigia_de_logs_das_pessoas(): void
+    {
+        $usuario = User::factory()->create();
+        $vigia = User::vigiaDeLogs();
+
+        foreach (['tarefas.index' => 'backlog', 'tarefas.historico' => 'concluida'] as $rota => $status) {
+            Tarefa::factory()->create(['criado_por_id' => $vigia->id, 'titulo' => 'Erro do log', 'status' => $status]);
+            Tarefa::factory()->create(['criado_por_id' => $usuario->id, 'titulo' => 'Pedido de gente', 'status' => $status]);
+
+            $titulos = fn (string $origem) => $this->actingAs($usuario)
+                ->get(route($rota, ['origem' => $origem]))
+                ->assertOk()
+                ->viewData('tarefas')->pluck('titulo')->sort()->values()->all();
+
+            $this->assertSame(['Erro do log'], $titulos('vigia'), $rota);
+            $this->assertSame(['Pedido de gente'], $titulos('pessoas'), $rota);
+            // Valor inventado na URL não filtra.
+            $this->assertSame(['Erro do log', 'Pedido de gente'], $titulos('marte'), $rota);
+        }
+    }
+
+    /** Ligado, o filtro aparece escolhido no campo e vira pílula com saída no quadro. */
+    public function test_filtro_de_origem_se_anuncia_no_quadro(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('tarefas.index', ['origem' => 'vigia']))
+            ->assertOk()
+            ->assertSee('<option value="vigia" selected>Abertas pelo vigia de logs</option>', false)
+            ->assertSee('data-tirar-filtro="origem"', false);
+    }
+
     private static function porPagina(): int
     {
         return Controller::POR_PAGINA;

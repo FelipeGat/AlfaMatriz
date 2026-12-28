@@ -1,0 +1,7 @@
+<b>📋 AlfaMatriz — Changelog 28/12/2026</b>
+<i>Tarefas do vigia de logs separadas no filtro</i>
+
+<b>✨ Novidades</b>
+• <b>Filtro por quem abriu a tarefa.</b> No quadro, no histórico e nas arquivadas, dá para ver só as tarefas abertas pelo vigia de logs ou só as abertas por pessoas.
+
+<i>AlfaMatriz • Alfa Solucoes Tecnologicas</i>

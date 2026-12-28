@@ -258,6 +258,16 @@ class Tarefa extends Model
     ];
 
     /**
+     * Quem abriu, para o filtro do quadro e do histórico.
+     *
+     * Não é coluna: sai da conta que assina a tarefa (`User::EMAIL_DO_VIGIA`).
+     */
+    public const ORIGENS = [
+        'vigia' => 'Abertas pelo vigia de logs',
+        'pessoas' => 'Abertas por pessoas',
+    ];
+
+    /**
      * Os tipos que passam pelos portões — revisão, staging e produção.
      *
      * Bug entrou em 01/10/2026 (tarefa #204, primeiro com o nome "Defeito" e a

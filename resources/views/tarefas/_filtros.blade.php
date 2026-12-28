@@ -78,6 +78,16 @@
         @endforeach
     </select>
 
+    {{-- Quem abriu. O vigia de logs não está em "responsáveis" (ele abre, não
+         faz), e as tarefas dele se misturavam às pedidas por gente. --}}
+    <select name="origem" aria-label="Quem abriu a tarefa"
+            class="h-[34px] py-0 text-[13px] rounded-control bg-input border-line text-ink-dim">
+        <option value="">Abertas por qualquer um</option>
+        @foreach (\App\Models\Tarefa::ORIGENS as $chave => $rotulo)
+            <option value="{{ $chave }}" @selected($filtros['origem'] === $chave)>{{ $rotulo }}</option>
+        @endforeach
+    </select>
+
     {{--
         Prioridade aceita MAIS DE UMA ao mesmo tempo (pedido do dono em
         18/08/2026): "as altas e as críticas" é uma pergunta só, e o select de

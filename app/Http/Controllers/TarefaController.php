@@ -890,6 +890,7 @@ class TarefaController extends Controller
                 ? 'Sem responsável'
                 : (User::find($valor)?->name ?? 'este responsável'),
             'tipo' => fn (string $valor) => Tarefa::TIPOS[$valor] ?? $valor,
+            'origem' => fn (string $valor) => Tarefa::ORIGENS[$valor] ?? $valor,
         ];
 
         $pilulas = collect($rotulos)
@@ -2275,6 +2276,7 @@ class TarefaController extends Controller
     {
         $desfecho = $this->textoDaQuery($request, 'desfecho');
         $tipo = $this->textoDaQuery($request, 'tipo');
+        $origem = $this->textoDaQuery($request, 'origem');
         $situacao = $this->textoDaQuery($request, 'situacao');
 
         return [
@@ -2285,6 +2287,8 @@ class TarefaController extends Controller
             // Com os dois tipos no mesmo quadro, "quero ver só o
             // desenvolvimento" passou a ser uma pergunta que a tela recebe.
             'tipo' => array_key_exists($tipo, Tarefa::TIPOS) ? $tipo : '',
+            // Quem abriu: o vigia de logs ou uma pessoa.
+            'origem' => array_key_exists($origem, Tarefa::ORIGENS) ? $origem : '',
             'desfecho' => in_array($desfecho, Tarefa::STATUS_TERMINAIS, true) ? $desfecho : '',
             // O recorte por SITUAÇÃO, que é o que os chips do cabeçalho do
             // quadro aplicam ao serem clicados. Um campo só para os três, e não
@@ -2434,6 +2438,13 @@ class TarefaController extends Controller
                 fn ($q) => $q->where('responsavel_id', $filtros['responsavel']))
             ->when($filtros['prioridade'] !== [], fn ($q) => $q->whereIn('prioridade', $filtros['prioridade']))
             ->when($filtros['tipo'] !== '', fn ($q) => $q->where('tipo', $filtros['tipo']))
+            // Pela conta que assina, e não por `vigia_erros.tarefa_id`: o erro
+            // que volta aponta para a tarefa nova, e a antiga sairia do filtro.
+            ->when($filtros['origem'] !== '', fn ($q) => $q->whereIn(
+                'criado_por_id',
+                User::withTrashed()->where('email', User::EMAIL_DO_VIGIA)->select('id'),
+                not: $filtros['origem'] === 'pessoas',
+            ))
             ->when(($filtros['situacao'] ?? '') === 'esperando_mim',
                 fn ($q) => $q->esperandoRespostaDe(auth()->id()))
             ->when(($filtros['situacao'] ?? '') === 'travadas',
