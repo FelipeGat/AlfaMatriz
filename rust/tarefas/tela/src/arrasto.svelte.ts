@@ -38,7 +38,10 @@ class Arrasto {
         return !this.tarefa || (faixa === this.#faixa && (etapa === this.tarefa.etapa || this.#aceitas.includes(etapa)));
     }
 
-    /** O ponteiro está em cima de uma coluna. */
+    /**
+     * O ponteiro está em cima de uma coluna. Vale também para a entrada em cada elemento: o vão que abre muda o que
+     * está sob o ponteiro, e sem aceitar ali o navegador recusa quem solta naquele instante.
+     */
     passar(e: DragEvent, faixa: string, etapa: Etapa, cards: Tarefa[]) {
         const t = this.tarefa;
         if (!t || !this.aceita(faixa, etapa)) return;

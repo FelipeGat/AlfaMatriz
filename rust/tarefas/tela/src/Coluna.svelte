@@ -85,6 +85,7 @@
 </script>
 
 <section data-status={etapa.chave} aria-label={etapa.rotulo}
+         ondragenter={(e) => arrasto.passar(e, faixa, etapa.chave, cards)}
          ondragover={(e) => arrasto.passar(e, faixa, etapa.chave, cards)}
          ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) arrasto.sairDe(faixa, etapa.chave); }}
          ondrop={(e) => { e.preventDefault(); arrasto.soltar(faixa, etapa.chave, cards); }}

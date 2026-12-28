@@ -290,7 +290,9 @@ const testes = {
         const ordem = () => p.coluna('aberta').locator('article').evaluateAll((l) => l.map((e) => Number(e.dataset.tarefa)));
         const arrastar = async (de, x, y, foto) => {
             await de.scrollIntoViewIfNeeded();
-            const c = await de.boundingBox();
+            // O card ainda desliza da troca anterior: a mão espera ele parar.
+            let c, estava;
+            do { estava = c?.y; await p.waitForTimeout(60); c = await de.boundingBox(); } while (c.y !== estava);
             await p.mouse.move(c.x + 60, c.y + c.height - 12);
             await p.mouse.down();
             await p.mouse.move(c.x + 70, c.y + c.height - 4, { steps: 3 });
