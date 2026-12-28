@@ -30,6 +30,7 @@
 </script>
 
 <section data-estagio={e.chave} data-aberto={funil.noCelular === e.chave ? '' : undefined} aria-label={e.rotulo}
+         ondragenter={(ev) => arrasto.passar(ev, e.chave)}
          ondragover={(ev) => arrasto.passar(ev, e.chave)}
          ondragleave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null) && arrasto.mirada === e.chave) arrasto.mirada = null; }}
          ondrop={(ev) => { ev.preventDefault(); arrasto.soltar(e.chave); }}
