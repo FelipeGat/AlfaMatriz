@@ -419,6 +419,14 @@ class User extends Authenticatable
         return $this->canPermissao('tarefas', 'editar');
     }
 
+    /** Vê e grava o link da conversa do T3 nas tarefas (T-942). Os outros não veem nem que ele existe. */
+    public function veConversasDoT3(): bool
+    {
+        $conta = mb_strtolower((string) config('services.t3.conta'));
+
+        return $conta !== '' && mb_strtolower($this->email) === $conta;
+    }
+
     /** O tutorial em vigor (`resources/js/tutorial-passos.js`). Trocar o nome o mostra de novo a todos. */
     public const TUTORIAL = 'quadro-2026-12';
 

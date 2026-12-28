@@ -143,6 +143,16 @@
            class="absolute inset-0 h-full w-full cursor-pointer px-2 py-0 text-[13px] opacity-0 focus:opacity-100">
 </x-propriedade>
 
+{{-- O link da conversa do T3 (T-942): para os outros, a linha nem existe. --}}
+@if (auth()->user()?->veConversasDoT3())
+    <x-propriedade rotulo="Conversa T3" editavel dica="Só você vê. O link vira o botão Abrir conversa.">
+        <input type="url" id="conversa_t3-{{ $tarefa->id }}" name="conversa_t3" maxlength="255" aria-label="Link da conversa no T3"
+               value="{{ $tarefa->conversa_t3 }}" placeholder="Colar o link" autocomplete="off"
+               @keydown.enter.prevent="$el.blur()" @change="salvar('conversa_t3')"
+               class="h-[30px] w-full min-w-0 truncate !border-0 !bg-transparent p-0 text-[13px] font-medium focus:!ring-0">
+    </x-propriedade>
+@endif
+
 <x-propriedade rotulo="Nesta etapa" dica="{{ \App\Models\Tarefa::rotuloDaEtapa($tarefa->status) }} desde {{ $entrouEm->format('d/m/Y H:i') }}">
     <span class="font-normal text-ink-dim">{{ $tempoNaEtapa === 'agora' ? 'Desde agora' : 'Há '.$diasNaEtapa }}</span>
 </x-propriedade>

@@ -93,6 +93,12 @@ return [
         'financeiro_desde' => env('EXECUTIVO_FINANCEIRO_DESDE', '2026-10-01'),
     ],
 
+    // As conversas do T3 ligadas às tarefas (T-942): a ÚNICA conta que vê e grava o link. É por e-mail e não por
+    // perfil porque os outros administradores também não veem: a conversa mora no computador desta pessoa.
+    't3' => [
+        'conta' => env('T3_CONTA', 'rossinidesouza06@gmail.com'),
+    ],
+
     'suporte_pedro' => [
         'ligado' => env('SUPORTE_PEDRO_LIGADO', true),
         'conta' => env('SUPORTE_PEDRO_CONTA', 'felipehenriquegat@gmail.com'),

@@ -42,7 +42,8 @@ class Tarefa extends Model
      */
     public function camposForaDaAuditoria(): array
     {
-        return ['ordem'];
+        // `conversa_t3`: a auditoria é lida por quem não pode ver o link (T-942).
+        return ['ordem', 'conversa_t3'];
     }
 
     use SoftDeletes;
@@ -362,8 +363,11 @@ class Tarefa extends Model
         // o relato do bug ficou quem + quando, e o resto vai no resumo. As
         // colunas continuam no banco até a publicação seguinte — ver CLAUDE.md.
         'defeito_quem', 'defeito_quando',
-        'pedido_por', 'combinado_para',
+        'pedido_por', 'combinado_para', 'conversa_t3',
     ];
+
+    /** Só uma pessoa vê (T-942): fora de todo JSON que leve a tarefa inteira. */
+    protected $hidden = ['conversa_t3'];
 
     protected function casts(): array
     {

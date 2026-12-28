@@ -92,6 +92,10 @@ class VerTarefa extends Ferramenta
                 .($tarefa->combinado_para?->format('d/m/Y') ?? 'nenhum').'.';
         }
 
+        if ($tarefa->conversa_t3 && $usuario->veConversasDoT3()) {
+            $blocos[] = 'Conversa no T3: '.$tarefa->conversa_t3;
+        }
+
         if ($tarefa->pai) {
             $blocos[] = 'Subtarefa de '.$tarefa->pai->codigo().' · '.$tarefa->pai->titulo;
         }
