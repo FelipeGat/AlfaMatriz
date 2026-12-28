@@ -176,3 +176,35 @@ async fn a_carteira_da_demonstracao() {
         assert_eq!(r.status().as_u16(), status, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn os_produtos_da_demonstracao() {
+    let app = app();
+    let d = json(&app, "/api/produtos").await;
+    let sistemas = d["sistemas"].as_array().unwrap();
+    assert!(sistemas.iter().any(|s| s["natureza"] == "produto") && sistemas.iter().any(|s| s["natureza"] == "interno"));
+    // A receita de cada um é a soma do que cada revenda paga, mais os módulos.
+    for s in sistemas {
+        let partes: i64 = s["partes"].as_array().unwrap().iter().map(|p| p["valor"].as_i64().unwrap()).sum();
+        assert_eq!(s["mensal"].as_i64().unwrap(), partes + s["mensal_modulos"].as_i64().unwrap(), "{}", s["nome"]);
+        assert!(s.get("token").is_none() && s.get("chave").is_none());
+    }
+    let id = &sistemas[0]["id"];
+    assert!(!json(&app, &format!("/api/produtos/{id}/historico")).await["eventos"].as_array().unwrap().is_empty());
+    for (metodo, uri, corpo) in [
+        ("POST", "/api/produtos".to_owned(), r#"{"nome":"X","natureza":"interno"}"#),
+        ("PUT", format!("/api/produtos/{id}"), r#"{"nome":"X"}"#),
+        ("PUT", format!("/api/produtos/{id}/icone"), "x"),
+        ("DELETE", format!("/api/produtos/{id}/icone"), ""),
+        ("POST", format!("/api/produtos/{id}/precos"), r#"{"nome":"X"}"#),
+        ("DELETE", format!("/api/produtos/{id}/precos/1"), ""),
+    ] {
+        let r = Request::builder().method(metodo).uri(&uri).header("content-type", "application/json").body(Body::from(corpo)).unwrap();
+        let r = app.clone().oneshot(r).await.unwrap();
+        assert!(r.status().is_client_error() && r.status() != 404 && r.status() != 405, "{metodo} {uri}: {}", r.status());
+    }
+    for (uri, status) in [("/produtos", 200), ("/api/produtos/porta", 204)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}

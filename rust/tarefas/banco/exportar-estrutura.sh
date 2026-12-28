@@ -14,7 +14,7 @@ php artisan key:generate --force -q
 php artisan migrate --force -q
 php -r '
 $p = new PDO("mysql:host=".getenv("DB_HOST").";port=".getenv("DB_PORT").";dbname=".getenv("DB_DATABASE"), getenv("DB_USERNAME"), getenv("DB_PASSWORD"));
-$t = ["revendas","users","sistemas","tarefas","tarefa_eventos","tarefa_comentarios","tarefa_itens","tarefa_anexos","tarefa_relatorios_teste","tarefa_entregas",
+$t = ["revendas","users","sistemas","precos_atacado","tarefas","tarefa_eventos","tarefa_comentarios","tarefa_itens","tarefa_anexos","tarefa_relatorios_teste","tarefa_entregas",
   "tarefa_referencias_git","notificacoes","auditorias","sessions","perfis","permissoes","perfil_user","perfil_permissao",
   "chat_leituras","chat_participantes","compromissos","compromisso_participantes","suporte_atendimentos","documento_pastas","documento_pasta_acessos","clientes","cliente_emails","cliente_telefones","cliente_sistema","modulos","cliente_modulo","origens_externas","cobrancas","leads","lead_comentarios","lead_anexos","monitor_alertas","monitor_eventos",
   "vigia_erros","vigia_erros_horas","vigia_ignorados","atualizacoes","atualizacao_tarefa"];

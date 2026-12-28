@@ -74,6 +74,26 @@ CREATE TABLE `sistemas` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `sistemas_slug_unique` (`slug`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `precos_atacado` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `sistema_id` bigint unsigned NOT NULL,
+  `revenda_id` bigint unsigned DEFAULT NULL,
+  `nome` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Único',
+  `preco_base` decimal(10,2) NOT NULL,
+  `unidades_inclusas` int unsigned DEFAULT NULL,
+  `valor_excedente_unidade` decimal(10,2) DEFAULT NULL,
+  `limite_unidades` int unsigned DEFAULT NULL,
+  `ordem` int unsigned NOT NULL DEFAULT '0',
+  `vigencia_inicio` date NOT NULL,
+  `vigencia_fim` date DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `precos_atacado_sistema_id_foreign` (`sistema_id`),
+  KEY `precos_atacado_revenda_id_foreign` (`revenda_id`),
+  CONSTRAINT `precos_atacado_revenda_id_foreign` FOREIGN KEY (`revenda_id`) REFERENCES `revendas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `precos_atacado_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `tarefas` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `titulo` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,

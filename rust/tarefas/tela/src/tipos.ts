@@ -16,7 +16,7 @@ export interface EtapaNaTela {
     encerrada: boolean;
 }
 export interface Pessoa { id: number; nome: string; ativa: boolean; escolhivel: boolean }
-export interface Sistema { id: number; nome: string; slug: string; ativo: boolean; natureza: string; marca: boolean }
+export interface Sistema { id: number; nome: string; slug: string; ativo: boolean; natureza: string; marca: number | null }
 export interface Progresso { feitos: number; total: number }
 export interface Eu {
     id: number;
@@ -37,6 +37,8 @@ export interface Eu {
     revendas: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean };
     /** Liberar e renovar licença, e suspender e reativar, são permissões à parte. */
     clientes: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean; liberar: boolean; suspender: boolean };
+    /** Histórico é de quem vê a Auditoria. */
+    produtos: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean; historico: boolean };
     monitor: { ler: boolean; exportar: boolean; hostinger: boolean };
     /** Editar é mexer no que o vigia ignora. */
     manutencao: { ler: boolean; editar: boolean };
@@ -99,7 +101,7 @@ export interface Completo {
     hoje: number;
 }
 /** As telas que moram aqui; as outras ainda são páginas do AlfaMatriz. */
-export type Tela = 'tarefas' | 'agenda' | 'funil' | 'manutencao' | 'monitor' | 'revendas';
+export type Tela = 'tarefas' | 'agenda' | 'funil' | 'manutencao' | 'monitor' | 'produtos' | 'revendas';
 export interface ItemDoMenu { rotulo: string; caminho?: string; tela?: Tela; icone: string }
 export interface Menu {
     grupos: { nome: string; itens: ItemDoMenu[] }[];

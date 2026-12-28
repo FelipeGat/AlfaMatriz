@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
+use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use chrono::Utc;
@@ -70,6 +70,17 @@ pub struct EmRevendas {
     pub excluir: bool,
 }
 
+/// O que a pessoa pode em Produtos: o catálogo, os preços de atacado e os sistemas internos.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct EmProdutos {
+    pub ler: bool,
+    pub incluir: bool,
+    pub editar: bool,
+    pub excluir: bool,
+    /// Quem mexeu no quê: só para quem vê a Auditoria.
+    pub historico: bool,
+}
+
 /// O que a pessoa pode em Clientes. As licenças têm permissão própria.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct EmClientes {
@@ -104,6 +115,7 @@ pub struct Quem {
     pub funil: NoFunil,
     pub revendas: EmRevendas,
     pub clientes: EmClientes,
+    pub produtos: EmProdutos,
     /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
     #[serde(skip)]
     pub leituras: BTreeSet<String>,
@@ -123,7 +135,7 @@ impl Quem {
 
     /// Tem ao menos uma das telas daqui. A Agenda não conta sozinha: ela mostra prazos de tarefas.
     pub fn entra(&self) -> bool {
-        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler || self.ve_a_carteira()
+        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler || self.produtos.ler || self.ve_a_carteira()
     }
 
     /// Revendas e Clientes são duas abas da mesma tela: uma delas basta para abrir.
@@ -210,6 +222,21 @@ impl Chaveiro {
             .decrypt_padded_vec_mut::<Pkcs7>(&cifrado)
             .ok()?;
         String::from_utf8(claro).ok()
+    }
+
+    /// Fecha como o `Crypt::encryptString` do Laravel, para o PHP abrir com a mesma chave.
+    pub fn cifrar(&self, claro: &str) -> Option<String> {
+        let mut iv = [0u8; 16];
+        crate::certificados::cripto().secure_random.fill(&mut iv).ok()?;
+        self.cifrar_com(claro, iv)
+    }
+
+    fn cifrar_com(&self, claro: &str, iv: [u8; 16]) -> Option<String> {
+        let v = cbc::Encryptor::<aes::Aes256>::new_from_slices(&self.chave, &iv).ok()?.encrypt_padded_vec_mut::<Pkcs7>(claro.as_bytes());
+        let (iv, v) = (B64.encode(iv), B64.encode(v));
+        let mac: String =
+            self.assinatura(format!("{iv}{v}").as_bytes()).finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect();
+        Some(B64.encode(serde_json::json!({"iv": iv, "value": v, "mac": mac, "tag": ""}).to_string()))
     }
 
     /// O número da sessão dentro do cookie, se foi mesmo o AlfaMatriz que o escreveu.
@@ -352,6 +379,12 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
                 quem.clientes.editar |= pode("editar")?;
                 quem.clientes.excluir |= pode("excluir")?;
             }
+            Some("sistemas") => {
+                quem.produtos.ler |= pode("ler")?;
+                quem.produtos.incluir |= pode("incluir")?;
+                quem.produtos.editar |= pode("editar")?;
+                quem.produtos.excluir |= pode("excluir")?;
+            }
             Some("licencas") => {
                 quem.clientes.liberar |= pode("incluir")?;
                 quem.clientes.suspender |= pode("editar")?;
@@ -360,6 +393,7 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
             _ => {}
         }
     }
+    quem.produtos.historico = quem.le("auditoria");
     quem.funil.so_os_meus = !quem.le("dashboard");
     // Sem poder ler as tarefas não há o que fazer nelas, nem na Agenda daqui, que as mostra.
     if !quem.ler {
@@ -408,7 +442,6 @@ fn sem_porcento(t: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use aes::cipher::BlockEncryptMut;
 
     fn chaveiro() -> Chaveiro {
         let chave = format!("base64:{}", B64.encode([7u8; 32]));
@@ -461,14 +494,10 @@ mod testes {
     #[test]
     fn abre_a_chave_de_um_sistema() {
         let c = chaveiro();
-        let fechar = |claro: &str| {
-            let iv = [9u8; 16];
-            let v = cbc::Encryptor::<aes::Aes256>::new_from_slices(&c.chave, &iv).unwrap().encrypt_padded_vec_mut::<Pkcs7>(claro.as_bytes());
-            let (iv, v) = (B64.encode(iv), B64.encode(v));
-            let mac = hex(&c.assinatura(format!("{iv}{v}").as_bytes()).finalize().into_bytes());
-            B64.encode(serde_json::json!({"iv": iv, "value": v, "mac": mac, "tag": ""}).to_string())
-        };
-        assert_eq!(c.decifrar(fechar("chave de mentira")).as_deref(), Some("chave de mentira"));
+        let fechada = c.cifrar("chave de mentira").unwrap();
+        assert_eq!(c.decifrar(&fechada).as_deref(), Some("chave de mentira"));
+        // Cada vez sai diferente: quem lê o banco não sabe que duas chaves são iguais.
+        assert_ne!(c.cifrar("chave de mentira").unwrap(), fechada);
         assert_eq!(c.decifrar("texto solto"), None);
     }
 

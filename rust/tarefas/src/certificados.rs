@@ -52,7 +52,7 @@ impl ServerCertVerifier for Confere {
 
 /// O mesmo que o reqwest já usava. O aviso é por não ter ainda a troca de chaves pós-quântica.
 #[allow(deprecated)]
-fn cripto() -> Arc<CryptoProvider> {
+pub(crate) fn cripto() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 

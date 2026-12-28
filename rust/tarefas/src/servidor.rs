@@ -37,6 +37,8 @@ use crate::demo::Demo;
 use crate::dominio::*;
 use crate::funil::{self, Funil, Historia};
 use crate::funil_demo;
+use crate::produtos::{self, Catalogo};
+use crate::produtos_demo;
 use crate::registro::{self, PESSOA};
 use crate::manutencao::{self, Atualizacoes, Erros, Programada};
 use crate::manutencao_demo;
@@ -344,6 +346,13 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/clientes/{id}", get(ficha_do_cliente).put(mudar_cliente).delete(excluir_cliente))
         .route("/api/clientes/{id}/sistemas/{sistema}", put(trocar_sistema))
         .route("/api/clientes/{id}/licencas/{sistema}", post(operar_licenca))
+        .route("/api/produtos", get(catalogo).post(criar_produto))
+        .route("/api/produtos/porta", get(porta_dos_produtos))
+        .route("/api/produtos/{id}", put(mudar_produto))
+        .route("/api/produtos/{id}/historico", get(historico_do_produto))
+        .route("/api/produtos/{id}/icone", put(trocar_icone).delete(tirar_icone))
+        .route("/api/produtos/{id}/precos", post(criar_preco))
+        .route("/api/produtos/{id}/precos/{preco}", delete(excluir_preco))
         .route("/marcas/{slug}", get(marca));
     if matches!(estado.fonte, Fonte::Demo(_)) {
         rotas = rotas.route("/demo/simular", post(simular));
@@ -508,6 +517,7 @@ async fn transmitir(
     let mut manutencoes = e.publicador.assinar_manutencao();
     let mut funis = e.publicador.assinar_funil();
     let mut carteiras = e.publicador.assinar_carteira();
+    let mut catalogos = e.publicador.assinar_produtos();
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -564,6 +574,12 @@ async fn transmitir(
             _ = carteiras.changed() => {
                 let marca = carteiras.borrow_and_update().clone().unwrap_or_default();
                 if sessao.quem.ve_a_carteira() && tx.send(Ok(Event::default().event("carteira").data(marca))).await.is_err() {
+                    return;
+                }
+            }
+            _ = catalogos.changed() => {
+                let marca = catalogos.borrow_and_update().clone().unwrap_or_default();
+                if sessao.quem.produtos.ler && tx.send(Ok(Event::default().event("produtos").data(marca))).await.is_err() {
                     return;
                 }
             }
@@ -1483,6 +1499,98 @@ async fn operar_licenca(w: Escrita, Path((id, sistema)): Path<(Id, Id)>, Json(o)
     valer_na_carteira(&w, a).await?;
     w.tocar_sinos().await;
     Ok(aviso(frase))
+}
+
+// ---- Produtos -------------------------------------------------------------------------------
+
+async fn porta_dos_produtos(l: Ligado) -> Resposta<StatusCode> {
+    if l.quem().produtos.ler { Ok(StatusCode::NO_CONTENT) } else { Err(sem_permissao()) }
+}
+
+async fn catalogo(State(e): State<Estado>, l: Ligado) -> Resposta<Json<Catalogo>> {
+    if !l.quem().produtos.ler {
+        return Err(sem_permissao());
+    }
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => produtos_demo::catalogo(registro::agora().date(), demo.1),
+        Fonte::Banco { banco, .. } => banco.catalogo().await?,
+    }))
+}
+
+async fn historico_do_produto(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta<Json<produtos::Historico>> {
+    if !(l.quem().produtos.ler && l.quem().produtos.historico) {
+        return Err(sem_permissao());
+    }
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => produtos_demo::historico(id, registro::agora(), demo.1),
+        Fonte::Banco { banco, .. } => banco.historico_do_produto(id).await?,
+    }))
+}
+
+/// Grava e avisa quem mais está olhando. O nome e o ícone aparecem também no quadro de tarefas.
+async fn valer_nos_produtos(w: &Escrita, a: Acao) -> Result<(), Falha> {
+    a.valer().await?;
+    if let Err(e) = w.publicador.atualizar_produtos(&w.banco).await {
+        eprintln!("quadro: não leu os produtos ({e})");
+    }
+    if let Err(e) = w.publicador.atualizar(&w.banco).await {
+        eprintln!("quadro: gravou, mas não releu ({e})");
+    }
+    Ok(())
+}
+
+async fn criar_produto(w: Escrita, Json(d): Json<produtos::Dados>) -> Resposta {
+    w.exige(|q| q.produtos.incluir)?;
+    let mut a = w.acao().await?;
+    let id = a.criar_produto(d, &w.chaveiro).await?;
+    valer_nos_produtos(&w, a).await?;
+    Ok(Json(json!({ "aviso": "Cadastrado.", "id": id })))
+}
+
+async fn mudar_produto(w: Escrita, Path(id): Path<Id>, Json(d): Json<produtos::Dados>) -> Resposta {
+    w.exige(|q| q.produtos.editar)?;
+    let mut a = w.acao().await?;
+    a.mudar_produto(id, d, &w.chaveiro).await?;
+    valer_nos_produtos(&w, a).await?;
+    Ok(feito())
+}
+
+/// Quem cadastra também escolhe o ícone do que acabou de cadastrar.
+async fn trocar_icone(w: Escrita, Path(id): Path<Id>, bytes: axum::body::Bytes) -> Resposta {
+    w.exige(|q| q.produtos.editar || q.produtos.incluir)?;
+    let mut a = w.acao().await?;
+    let slug = a.identificador_do_produto(id).await?;
+    if !w.quem.produtos.editar && produtos::versao_do_icone(&w.casa.pasta, &slug).is_some() {
+        return Err(sem_permissao());
+    }
+    produtos::gravar_icone(&w.casa.pasta, &slug, bytes.to_vec()).await?;
+    valer_nos_produtos(&w, a).await?;
+    Ok(aviso("Ícone trocado."))
+}
+
+async fn tirar_icone(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.produtos.editar)?;
+    let mut a = w.acao().await?;
+    let slug = a.identificador_do_produto(id).await?;
+    produtos::tirar_icone(&w.casa.pasta, &slug).await?;
+    valer_nos_produtos(&w, a).await?;
+    Ok(aviso("Ícone removido."))
+}
+
+async fn criar_preco(w: Escrita, Path(id): Path<Id>, Json(d): Json<produtos::DadosDoPreco>) -> Resposta {
+    w.exige(|q| q.produtos.incluir)?;
+    let mut a = w.acao().await?;
+    a.criar_preco(id, d).await?;
+    valer_nos_produtos(&w, a).await?;
+    Ok(aviso("Preço cadastrado."))
+}
+
+async fn excluir_preco(w: Escrita, Path((id, preco)): Path<(Id, Id)>) -> Resposta {
+    w.exige(|q| q.produtos.excluir)?;
+    let mut a = w.acao().await?;
+    a.excluir_preco(id, preco).await?;
+    valer_nos_produtos(&w, a).await?;
+    Ok(aviso("Preço removido."))
 }
 
 // ---- o Monitor ------------------------------------------------------------------------------

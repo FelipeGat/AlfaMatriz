@@ -30,7 +30,9 @@
             <button type="button" onclick={() => { menu = !menu; removendo = null; }} aria-label="Mais ações" title="Mais ações" aria-expanded={menu} class={botao}><span class="h-[18px] w-[18px]"><Icone nome="reticencias" peso={2} /></span></button>
             {#if menu}
                 <div class="absolute right-0 top-full z-20 mt-1 w-[260px] rounded-panel border border-line bg-panel-raised overflow-hidden shadow-xl">
-                    {@render itens?.()}
+                    <!-- Escolheu, o menu sai da frente. -->
+                    <!-- svelte-ignore a11y_click_events_have_key_events -->
+                    <div onclick={(e) => { if ((e.target as Element).closest('button')) recolher(); }}>{@render itens?.()}</div>
                     {#if remover}
                         <button type="button" onclick={seguir} disabled={removendo === 'indo'} class="flex w-full items-center gap-2.5 px-3 py-2.5 max-md:min-h-11 text-left text-[13px] font-medium transition"
                                 style={removendo ? 'background: rgb(var(--crit)); color: rgb(var(--on-brand))' : 'color: rgb(var(--crit))'}>

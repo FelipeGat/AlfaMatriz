@@ -1619,6 +1619,103 @@ const testes = {
         igual([c.revendas.length, c.clientes.length], [0, 1], 'sem permissão de revendas, elas não vão na resposta');
         await sql('DELETE FROM clientes; DELETE FROM revendas; DELETE FROM perfil_user WHERE user_id=3; INSERT INTO perfil_user (user_id,perfil_id) VALUES (3,2); DELETE FROM perfil_permissao WHERE perfil_id=9; DELETE FROM perfis WHERE id=9; DELETE FROM permissoes WHERE id IN (20,21)');
     },
+    async 'produtos: cadastrar, corrigir, preço, chave, ícone e histórico'() {
+        await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'sistemas','x'),(21,'auditoria','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,20,1,1,1,1),(1,21,1,0,0,0);
+            DELETE FROM clientes; DELETE FROM revendas; INSERT INTO revendas (id,nome,ativo) VALUES (5,'Revenda Sul',1)`);
+        const p = await como(1);
+        await p.getByRole('link', { name: 'Produtos' }).first().click();
+        await p.getByRole('button', { name: 'Novo produto' }).click();
+        const d = p.getByRole('dialog');
+        const s = async () => (await sql("SELECT * FROM sistemas WHERE slug='loja-sao-joao'"))[0];
+        const ate = async (quer, o_que) => { for (let i = 0; !await quer(); i++) { certo(i < 60, o_que); await p.waitForTimeout(50); } };
+        const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+        await d.getByLabel('Nome').fill('Loja São João');
+        await d.getByLabel('O que se conta para cobrar').fill('loja ativa');
+        await d.getByLabel('Arquivo do ícone').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: png });
+        await d.getByRole('button', { name: 'Endereços, chave e identificador' }).click();
+        await d.getByLabel('Endereço da API').fill('https://10.0.0.1');
+        await d.getByLabel('Chave de integração').fill('segredo-um');
+        await d.getByRole('button', { name: 'Cadastrar' }).click();
+        await d.getByText('O endereço não pode apontar').waitFor();
+        await d.getByLabel('Endereço da API').fill('https://api.loja.exemplo');
+        await d.getByRole('button', { name: 'Cadastrar' }).click();
+        await p.getByRole('dialog', { name: 'Loja São João' }).waitFor();
+        const nasceu = await s();
+        igual([nasceu.natureza, nasceu.categoria, nasceu.unidade_cobranca, nasceu.base_url, nasceu.ativo], ['produto', 'saas', 'loja ativa', 'https://api.loja.exemplo', 1], 'gravado');
+        certo(nasceu.token && !nasceu.token.includes('segredo'), 'a chave é guardada fechada');
+        await d.getByRole('button', { name: 'Trocar ícone' }).waitFor();
+        igual((await p.request.get(`${URL_}marcas/loja-sao-joao`)).status(), 200, 'ícone no ar');
+        certo((await d.locator('img').first().getAttribute('src')).startsWith('marcas/loja-sao-joao?v='), 'a ficha mostra o ícone enviado');
+        // Corrigir no lugar: só o que mudou.
+        await d.getByLabel('Versão').fill('v1.0');
+        await d.getByLabel('Versão').press('Enter');
+        await ate(async () => (await s()).versao === 'v1.0', 'versão gravada');
+        await d.getByRole('button', { name: 'Trocar', exact: true }).click();
+        await d.getByLabel('Nova chave de integração').fill('segredo-dois');
+        await d.getByRole('button', { name: 'Gravar', exact: true }).click();
+        await ate(async () => (await s()).token !== nasceu.token, 'chave trocada');
+        // O preço de uma revenda passa na frente do que vale para todas.
+        await d.getByRole('button', { name: '+ Novo preço' }).click();
+        await d.getByLabel('Nome deste preço').fill('Start');
+        await d.getByLabel('Preço por mês, em reais').fill('99,90');
+        await d.getByLabel('Vai até quantas unidades').fill('10');
+        await d.getByRole('button', { name: 'Cadastrar preço' }).click();
+        await d.getByText(/R\$\s99,90 por mês, até 10/).waitFor();
+        await d.getByRole('button', { name: '+ Novo preço' }).click();
+        await d.getByRole('button', { name: 'Por unidade' }).click();
+        await d.getByLabel('Nome deste preço').fill('Especial');
+        await d.getByLabel('Vale para').selectOption({ label: 'Revenda Sul' });
+        await d.getByLabel('Preço por unidade, em reais').fill('7,5');
+        await d.getByRole('button', { name: 'Cadastrar preço' }).click();
+        await d.getByText('Só Revenda Sul').waitFor();
+        const precos = await sql('SELECT nome,revenda_id,preco_base,unidades_inclusas,valor_excedente_unidade,limite_unidades FROM precos_atacado WHERE sistema_id=? ORDER BY ordem,id', [nasceu.id]);
+        igual(precos.map((x) => Object.values(x)), [['Especial', 5, '0.00', 0, '7.50', null], ['Start', null, '99.90', 10, null, 10]], 'preços, na ordem em que valem');
+        // Quem passa a usar aparece na conta, sem recarregar.
+        await sql(`INSERT INTO clientes (id,nome,revenda_id,ativo) VALUES (70,'Loja Um',5,1); INSERT INTO cliente_sistema (cliente_id,sistema_id,ativo) VALUES (70,?,1)`, [nasceu.id]);
+        await d.getByText('1 cliente · preço Especial').waitFor();
+        await p.foto('60-produto');
+        await d.getByRole('button', { name: 'Remover Especial' }).click();
+        igual(await um('SELECT COUNT(*) FROM precos_atacado WHERE sistema_id=?', [nasceu.id]), 2, 'o primeiro clique só pergunta');
+        await d.getByRole('button', { name: 'Confirmar: remover Especial' }).click();
+        await d.getByText('1 cliente · preço Start').waitFor();
+        await d.getByText('removeu o preço Especial').waitFor();
+        const html = await d.innerText();
+        certo(!html.includes('segredo'), 'a chave não aparece no histórico');
+        await d.getByRole('button', { name: 'Remover o enviado' }).click();
+        await d.getByRole('button', { name: 'Enviar ícone' }).waitFor();
+        igual((await p.request.get(`${URL_}marcas/loja-sao-joao`)).status(), 404, 'ícone fora do ar');
+        await d.getByRole('button', { name: 'Mais ações' }).click();
+        await d.getByRole('button', { name: 'Marcar como inativo' }).click();
+        await d.getByText('Inativo', { exact: true }).waitFor();
+        igual((await s()).ativo, 0, 'inativo');
+        await p.keyboard.press('Escape');
+        // Um interno que passa a ser vendido.
+        await p.getByRole('navigation', { name: 'Produtos e sistemas internos' }).getByRole('button', { name: /^Sistemas internos/ }).click();
+        await p.getByRole('button', { name: 'AlfaMatriz', exact: true }).last().click();
+        await d.getByRole('button', { name: 'Mais ações' }).click();
+        await d.getByRole('button', { name: 'Passar para produtos' }).click();
+        await d.getByLabel('O que se conta para cobrar').fill('empresa');
+        await d.getByRole('button', { name: 'Passar para produtos' }).last().click();
+        await d.getByText('Preços de atacado').waitFor();
+        igual(Object.values((await sql('SELECT natureza,categoria,unidade_cobranca FROM sistemas WHERE id=8'))[0]), ['produto', 'saas', 'empresa'], 'virou produto');
+        await sql(`UPDATE sistemas SET natureza='interno',categoria=NULL,unidade_cobranca=NULL WHERE id=8; DELETE FROM precos_atacado; DELETE FROM cliente_sistema; DELETE FROM clientes; DELETE FROM revendas; DELETE FROM sistemas WHERE id=${nasceu.id}; DELETE FROM perfil_permissao WHERE permissao_id IN (20,21); DELETE FROM permissoes WHERE id IN (20,21)`);
+    },
+    async 'produtos: quem só lê e quem não vê'() {
+        await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'sistemas','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (2,20,1); UPDATE sistemas SET capacidades='[]' WHERE id=7;
+            INSERT INTO precos_atacado (id,sistema_id,nome,preco_base,ordem,vigencia_inicio) VALUES (90,7,'Start',99,1,'2026-01-01')`);
+        const p = await como(2);
+        await p.goto(`${URL_}produtos?ver=7`);
+        const d = p.getByRole('dialog');
+        await d.getByText('Preços de atacado').waitFor();
+        igual([await p.getByRole('button', { name: '+ Novo' }).count(), await d.getByRole('button', { name: /Novo preço|Remover|Mais ações|Trocar|Colocar/ }).count(), await d.locator('input, select, textarea').count(), await d.getByText('Quem mexeu').count()], [0, 0, 0, 0], 'só leitura');
+        const q = await (await p.request.get(`${URL_}api/quadro`)).json();
+        const manda = async (metodo, onde, data) => (await p.request.fetch(`${URL_}api/produtos${onde}`, { method: metodo, headers: { 'X-CSRF-TOKEN': q.token }, data })).status();
+        igual([await manda('POST', '', { nome: 'X' }), await manda('PUT', '/7', { nome: 'X' }), await manda('POST', '/7/precos', { nome: 'X' }), await manda('DELETE', '/7/precos/90'), await manda('PUT', '/7/icone', 'x'), await manda('DELETE', '/7/icone')], [403, 403, 403, 403, 403, 403], 'recusas');
+        igual((await p.request.get(`${URL_}api/produtos/7/historico`)).status(), 403, 'histórico');
+        const v = await como(4);
+        igual([(await v.request.get(`${URL_}api/produtos`)).status(), (await v.request.get(`${URL_}api/produtos/porta`)).status()], [403, 403], 'quem não vê');
+        await sql('DELETE FROM precos_atacado; DELETE FROM perfil_permissao WHERE permissao_id=20; DELETE FROM permissoes WHERE id=20');
+    },
     async 'as páginas da lista não ficam debaixo do botão das conversas'() {
         await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'clientes','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,20,1,1,1,1); DELETE FROM clientes; DELETE FROM revendas`);
         for (let i = 100; i < 160; i++) await sql(`INSERT INTO revendas (id,nome,ativo) VALUES (${i},'Revenda ${i}',1); INSERT INTO clientes (id,nome,razao_social,revenda_id) VALUES (${i},'Academia ${i}','Academia ${i}',${i})`);

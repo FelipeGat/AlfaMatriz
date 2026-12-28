@@ -16,7 +16,7 @@ const nunca = new Promise<never>(() => {});
  * Dentro do sistema (`/quadro/`) os links ficam no endereço por onde a pessoa entrou: ele atende
  * pela internet e pela rede interna, e o login de um não vale no outro.
  */
-export const daCasa = (url: string) => (/^\/(agenda|funil|manutencao|monitor|revendas)?$/.test(location.pathname) ? url : url.replace(/^https?:\/\/[^/]+/, ''));
+export const daCasa = (url: string) => (/^\/(agenda|funil|manutencao|monitor|produtos|revendas)?$/.test(location.pathname) ? url : url.replace(/^https?:\/\/[^/]+/, ''));
 
 export function irParaOLogin(endereco?: string) {
     location.assign(daCasa(endereco || `${ligacao.casa}/login`));
@@ -40,17 +40,18 @@ type Metodo = 'GET' | 'POST' | 'PUT' | 'DELETE';
 export async function pedir<T = Record<string, never>>(
     metodo: Metodo, caminho: string, corpo?: object, sinal?: AbortSignal, repetindo = false,
 ): Promise<T> {
-    const formulario = corpo instanceof FormData;
+    // Arquivo e formulário vão como são; o resto vai como JSON.
+    const cru = corpo instanceof FormData || corpo instanceof Blob ? corpo : undefined;
     const cabecalhos: Record<string, string> = { Accept: 'application/json' };
     if (metodo !== 'GET') cabecalhos['X-CSRF-TOKEN'] = ligacao.token;
-    if (corpo && !formulario) cabecalhos['Content-Type'] = 'application/json';
+    if (corpo && !cru) cabecalhos['Content-Type'] = 'application/json';
 
     let r: Response;
     try {
         r = await fetch(caminho, {
             method: metodo,
             headers: cabecalhos,
-            body: formulario ? corpo : corpo && JSON.stringify(corpo),
+            body: cru ?? (corpo && JSON.stringify(corpo)),
             signal: sinal,
         });
     } catch (e) {

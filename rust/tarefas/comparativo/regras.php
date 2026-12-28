@@ -9,8 +9,8 @@ $db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
 const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
     'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes',
     'vigia_erros', 'vigia_ignorados', 'leads', 'lead_comentarios', 'lead_anexos', 'clientes', 'cliente_emails', 'cliente_telefones', 'cliente_sistema',
-    'revendas', 'origens_externas'];
-const COPIA = [...COMPARA, 'users', 'sistemas', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
+    'revendas', 'origens_externas', 'sistemas', 'precos_atacado'];
+const COPIA = [...COMPARA, 'users', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
     'suporte_atendimentos', 'cobrancas', 'modulos', 'cliente_modulo', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
     'vigia_erros_horas', 'atualizacoes', 'atualizacao_tarefa'];
 
@@ -55,7 +55,7 @@ function normal($v, string $campo = '')
 {
     if (is_array($v)) {
         // Campo ausente e campo nulo dizem o mesmo na auditoria.
-        $v = array_filter($v, fn ($x) => ! (is_array($x) && array_key_exists('de', $x) && $x['de'] === null && ($x['para'] ?? null) === null));
+        $v = array_filter($v, fn ($x) => ! (is_array($x) && array_key_exists('de', $x) && (($x['de'] === null && ($x['para'] ?? null) === null) || (normal($x['de']) === 'AGORA' && normal($x['para'] ?? null) === 'AGORA'))));
         ksort($v);
 
         return array_map(fn ($x) => normal($x), $v);
@@ -75,6 +75,13 @@ function normal($v, string $campo = '')
     // O nome sorteado de cada arquivo gravado.
     return preg_replace(['/[0-9a-f]{13,}_\d{10}/', '/\b[A-Za-z0-9]{40}(?=\.\w+$)/'], 'NOME', $v);
 }
+function abrir(string $fechado): string
+{
+    $p = json_decode(base64_decode($fechado), true);
+    $k = base64_decode(substr(getenv('APP_KEY'), 7));
+
+    return hash_equals(hash_hmac('sha256', $p['iv'].$p['value'], $k), $p['mac']) ? openssl_decrypt($p['value'], 'aes-256-cbc', $k, 0, base64_decode($p['iv'])) : 'não abre';
+}
 function linhas(string $banco): array
 {
     global $db, $soEstas;
@@ -82,7 +89,17 @@ function linhas(string $banco): array
     foreach ($soEstas ?? COMPARA as $t) {
         foreach ($db->query("SELECT * FROM $banco.$t ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $l) {
             foreach ($l as $c => $v) {
+                // O PHP guarda a chave, cifrada, na auditoria. Aqui só fica que ela mudou.
+                if ($t === 'auditorias' && $c === 'alteracoes') {
+                    $v = preg_replace('/"eyJpdiI6[^"]+"/', '"(oculto)"', $v ?? 'null');
+                }
                 $j = $t === 'auditorias' && $c === 'alteracoes' ? json_decode($v ?? 'null', true) : $v;
+                if ($t === 'sistemas' && $c === 'token') {
+                    // Cada gravação da chave sai diferente: vale o que ela abre.
+                    $l[$c] = $v === null ? null : abrir($v);
+
+                    continue;
+                }
                 $l[$c] = $c === 'duracao_segundos' && $v !== null ? intdiv((int) $v, 100) : normal($j, $c);
             }
             $tudo["$t#{$l['id']}"] = $l;
@@ -239,7 +256,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -1334,6 +1351,183 @@ foreach ($login as $q => $l) {
         $n = pedir('GET', PHP_."/$t", [$l['cookie']])[0];
         confere("carteira: $q abre $t ($n)", $n === 200, pedir('GET', RUST."/api/$t/porta", [$l['cookie']])[0] < 300);
     }
+}
+
+// ---- produtos -------------------------------------------------------------------------------
+$perfil('catalogo', ['tarefas', 'sistemas']);
+$login['catalogo'] = entrar('catalogo@teste.local', $senha);
+$db->exec('DELETE FROM teste.auditorias');
+foreach (['precos_atacado', 'cliente_modulo', 'modulos', ...$doCliente] as $t) {
+    $db->exec("DELETE FROM teste.$t");
+}
+$db->exec("DELETE FROM teste.revendas WHERE nome <> 'Revenda Sul'");
+$leste = por('revendas', ['nome' => 'Revenda Leste', 'ativo' => 1]);
+$hoje = date('Y-m-d');
+$dias = fn (int $n) => date('Y-m-d', strtotime("$n days"));
+$tier = fn (int $s, ?int $r, string $n, string $base, ?int $inc, ?string $exc, ?int $lim, int $ordem, string $de = '2026-01-01', ?string $ate = null) => por('precos_atacado', ['sistema_id' => $s, 'revenda_id' => $r, 'nome' => $n, 'preco_base' => $base, 'unidades_inclusas' => $inc, 'valor_excedente_unidade' => $exc, 'limite_unidades' => $lim, 'ordem' => $ordem, 'vigencia_inicio' => $de, 'vigencia_fim' => $ate]);
+$tier($gym, null, 'Start', '99.90', 3, null, 3, 1);
+$tier($gym, null, 'Growth', '249.00', 5, null, 5, 2);
+$tier($gym, $leste, 'Por cliente', '0', 0, '33.33', null, 0);
+$tier($control, null, 'Vencido', '10', null, null, null, 1, '2020-01-01', $dias(-1));
+$tier($control, null, 'Até hoje', '80.00', 2, '19.95', null, 2, '2026-01-01', $hoje);
+$tier($control, null, 'Futuro', '1', null, null, null, 0, $dias(1));
+$tier($jornada, null, 'Start', '50', 1, null, 1, 1); // ninguém cabe
+$tier($jornada, null, 'Start', '70', 4, null, 4, 0, '2026-02-01'); // o mesmo nome, antes na fila
+$usos = [[$revenda, 4, $gym], [$leste, 3, $gym], [null, 2, $gym], [$revenda, 7, $control], [$leste, 1, $control], [$revenda, 9, $jornada], [$leste, 2, $jornada], [$revenda, 2, $home]];
+$i = 0;
+foreach ($usos as [$r, $n, $s]) {
+    while ($n--) {
+        $i++;
+        $c = por('clientes', ['nome' => "C$i", 'revenda_id' => $r, 'ativo' => $i % 7 ? 1 : 0, 'deleted_at' => $i % 11 ? null : date('Y-m-d H:i:s')]);
+        por('cliente_sistema', ['cliente_id' => $c, 'sistema_id' => $s, 'ativo' => $i % 5 ? 1 : 0]);
+        if ($s === $control) {
+            $m ??= [por('modulos', ['sistema_id' => $control, 'codigo' => 'a', 'nome' => 'A']), por('modulos', ['sistema_id' => $control, 'codigo' => 'b', 'nome' => 'B']), por('modulos', ['sistema_id' => $control, 'codigo' => 'c', 'nome' => 'C'])];
+            por('cliente_modulo', ['cliente_id' => $c, 'modulo_id' => $m[$i % 2], 'status' => $i % 4 ? 'ativo' : 'cancelado', 'valor_mensal' => 10.55 + $i, 'data_inicio' => $i % 3 ? '2026-01-01' : $dias(40), 'data_fim' => $i % 6 ? null : '2026-02-01']);
+        }
+    }
+}
+copiar([...COPIA, ...COMPARA]);
+$verProdutos = function (string $quando) use ($login, $junto) {
+    $html = pedir('GET', PHP_.'/produtos', [$login['ana']['cookie']])[1];
+    $internos = pedir('GET', PHP_.'/produtos?aba=internos', [$login['ana']['cookie']])[1];
+    $r = json_decode(pedir('GET', RUST.'/api/produtos', [$login['ana']['cookie']])[1], true);
+    $real = fn ($c) => 'R$'.number_format($c / 100, 2, ',', '.');
+    $lista = array_values(array_filter($r['sistemas'], fn ($s) => $s['natureza'] === 'produto'));
+    usort($lista, fn ($a, $b) => [$b['mensal'], $a['nome']] <=> [$a['mensal'], $b['nome']]);
+    $total = array_sum(array_column($lista, 'mensal'));
+    $php = [];
+    foreach (achar($html, '(//table)[1]//tbody/tr') as $tr) {
+        $t = array_map(fn ($td) => $junto($td->textContent), iterator_to_array($tr->getElementsByTagName('td')));
+        // O nome vem com versão e responsável; das outras, só os números que a tela mostra.
+        $php[] = [preg_match('~^R\$[\d.]+,\d\d~', $t[1], $v) ? $v[0] : $t[1], $t[2], (string) (int) str_replace('.', '', $t[3]), $t[4], preg_match('~^[\d,]+%~', $t[5], $v) ? $v[0] : $t[5], str_contains(mb_strtolower($tr->textContent), 'sem tier')];
+    }
+    $rust = array_map(fn ($s) => [$real($s['mensal']), $real($s['mensal'] * 12), (string) $s['clientes'], $real($s['clientes'] ? round($s['mensal'] / $s['clientes'], 0) : 0),
+        number_format($s['clientes'] + $s['cancelados'] ? $s['cancelados'] / ($s['clientes'] + $s['cancelados']) * 100 : 0, 1, ',', '.').'%', $s['sem_preco']], $lista);
+    confere("produtos: a lista $quando", $php, $rust);
+    preg_match_all('~R\$ [\d.,]+~u', $html, $v);
+    $licencas = array_sum(array_column(array_filter($lista, fn ($s) => $s['ativo']), 'clientes'));
+    $texto = $junto(strip_tags(explode('<table', $html)[0]));
+    foreach (['receita' => $real($total), 'preço médio' => $real($licencas ? round($total / $licencas) : 0)] as $n => $q) {
+        confere("produtos: $n de cima $quando ($q)", true, str_contains($texto, $q));
+    }
+    $nomes = [];
+    foreach (achar($internos, '(//table)[1]//tbody/tr') as $tr) {
+        $t = array_map(fn ($td) => $junto($td->textContent), iterator_to_array($tr->getElementsByTagName('td')));
+        if (! isset($t[3]) || ! $tr->getElementsByTagName('span')->length) {
+            continue;
+        }
+        $nomes[] = [$junto($tr->getElementsByTagName('span')[0]->textContent), (int) preg_replace('~\D~', '', $t[3])];
+    }
+    confere("produtos: internos e tarefas em aberto $quando", $nomes, array_map(fn ($s) => [$junto($s['nome']), $s['tarefas']], array_values(array_filter($r['sistemas'], fn ($s) => $s['natureza'] === 'interno'))));
+};
+$verProdutos('com preços de todo jeito');
+
+$sistemaPhp = function (array $d) {
+    foreach (['unidade' => 'unidade_cobranca', 'desde' => 'data_cadastro', 'chave' => 'token'] as $a => $b) {
+        if (array_key_exists($a, $d)) {
+            $d[$b] = $d[$a];
+            unset($d[$a]);
+        }
+    }
+
+    return $d;
+};
+$novoSistema = function (string $nome, string $q, array $d) use ($simples, $sistemaPhp, $ultimoEm) {
+    $simples("produto: cadastrar $nome", $q, 'POST', '/sistemas', $sistemaPhp($d) + ['ativo' => true], '/api/produtos', $d);
+
+    return $ultimoEm('sistemas');
+};
+$mudarSistema = fn (string $nome, string $q, int $id, array $antes, array $muda) => $simples("produto: mudar $nome", $q, 'PUT', "/sistemas/$id", $sistemaPhp($muda + $antes), "/api/produtos/$id", $muda);
+$cheio = ['nome' => 'Álbum & Café São João', 'natureza' => 'produto', 'categoria' => 'saas', 'unidade' => 'loja ativa', 'versao' => 'v1.2', 'responsavel' => 'Léo', 'base_url' => 'https://api.loja.exemplo.com.br', 'url_acesso' => 'http://loja.exemplo.com.br', 'chave' => 'segredo-um', 'desde' => '2026-03-04'];
+$s1 = $novoSistema('com tudo', 'ana', $cheio);
+$s2 = $novoSistema('interno, com o resto do produto preenchido', 'ana', ['natureza' => 'interno'] + $cheio);
+$novoSistema('com identificador escolhido', 'ana', ['slug' => 'Meu_id-1', 'nome' => 'Outro', 'natureza' => 'interno']);
+$novoSistema('com identificador de outro', 'ana', ['slug' => 'alfagym', 'nome' => 'Outro', 'natureza' => 'interno']);
+$novoSistema('com acento no identificador', 'ana', ['slug' => 'café', 'nome' => 'Outro', 'natureza' => 'interno']);
+$novoSistema('só com símbolos no nome', 'ana', ['nome' => '!!!', 'natureza' => 'interno']);
+$novoSistema('sem nome', 'ana', ['nome' => ' '] + $cheio);
+$novoSistema('sem natureza', 'ana', ['nome' => 'X']);
+$novoSistema('com natureza inventada', 'ana', ['natureza' => 'x'] + $cheio);
+$novoSistema('produto sem categoria', 'ana', ['categoria' => null] + $cheio);
+$novoSistema('produto com categoria inventada', 'ana', ['categoria' => 'erp'] + $cheio);
+$novoSistema('produto sem unidade', 'ana', ['unidade' => ''] + $cheio);
+$novoSistema('com nome de 256 letras', 'ana', ['nome' => str_repeat('a', 256)] + $cheio);
+foreach (['http://api.exemplo.com.br', 'https://localhost/x', 'https://127.0.0.1', 'https://10.0.0.8:8080/x', 'https://192.168.0.4', 'https://169.254.1.1', 'nada', 'ftp://x.exemplo'] as $u) {
+    $novoSistema("com a API em $u", 'ana', ['base_url' => $u] + $cheio);
+}
+$novoSistema('com link de acesso torto', 'ana', ['url_acesso' => 'javascript:alert(1)'] + $cheio);
+$novoSistema('com data torta', 'ana', ['desde' => '2026-02-31'] + $cheio);
+$novoSistema('sem poder', 'catalogo', $cheio);
+$novoSistema('sem ver produtos', 'edu', $cheio);
+$base = ['ativo' => true, 'categoria' => 'saas', 'unidade' => 'loja ativa'];
+$mudarSistema('o nome e a versão', 'ana', $s1, $base, ['nome' => 'Café', 'versao' => 'v2']);
+$mudarSistema('sem mudar nada', 'ana', $s1, $base, ['nome' => 'Café']);
+$mudarSistema('esvaziando', 'ana', $s1, $base, ['versao' => null, 'responsavel' => '', 'desde' => null, 'url_acesso' => null]);
+$mudarSistema('categoria e unidade', 'ana', $s1, $base, ['categoria' => 'crm', 'unidade' => 'licença']);
+$base = ['ativo' => true, 'categoria' => 'crm', 'unidade' => 'licença'];
+$mudarSistema('a chave', 'ana', $s1, $base, ['chave' => 'segredo-dois']);
+$mudarSistema('com a chave em branco', 'ana', $s1, $base, ['chave' => '', 'versao' => 'v3']);
+$mudarSistema('para inativo', 'ana', $s1, $base, ['ativo' => false]);
+$mudarSistema('para ativo', 'ana', $s1, $base, ['ativo' => true]);
+$mudarSistema('com nome vazio', 'ana', $s1, $base, ['nome' => '']);
+$mudarSistema('com unidade vazia', 'ana', $s1, $base, ['unidade' => '']);
+$mudarSistema('com API interna', 'ana', $s1, $base, ['base_url' => 'https://127.0.0.1/']);
+$mudarSistema('para interno', 'ana', $s1, $base, ['natureza' => 'interno']);
+$mudarSistema('para produto sem unidade', 'ana', $s1, ['ativo' => true], ['natureza' => 'produto', 'categoria' => 'saas']);
+$mudarSistema('para produto', 'ana', $s1, ['ativo' => true], ['natureza' => 'produto', 'categoria' => 'saas', 'unidade' => 'loja']);
+$mudarSistema('para interno, com cliente e preço', 'ana', $gym, ['ativo' => true, 'categoria' => 'saas', 'unidade' => 'x'], ['natureza' => 'interno']);
+$mudarSistema('sem poder', 'catalogo', $s1, $base, ['nome' => 'Y']);
+$mudarSistema('o que não existe', 'ana', 99999, $base, ['nome' => 'Y']);
+
+$novoTier = function (string $nome, string $q, int $s, array $d) use ($simples, $ultimoEm) {
+    $real = fn ($c) => $c === null ? null : number_format($c / 100, 2, '.', '');
+    // Lá, o preço de uma revenda ia para o fim da fila e nunca valia: aqui ele nasce na frente.
+    $php = ['nome' => $d['nome'] ?? null, 'revenda_id' => $d['revenda'] ?? null, 'preco_base' => $real($d['base'] ?? null), 'unidades_inclusas' => $d['inclusas'] ?? null, 'valor_excedente_unidade' => $real($d['excedente'] ?? null),
+        'limite_unidades' => $d['limite'] ?? null, 'vigencia_inicio' => $d['inicio'] ?? null, 'vigencia_fim' => $d['fim'] ?? null] + (isset($d['revenda']) ? ['ordem' => 0] : []);
+    $simples("preço: cadastrar $nome", $q, 'POST', "/sistemas/$s/precos", $php, "/api/produtos/$s/precos", $d);
+
+    return $ultimoEm('precos_atacado');
+};
+$fechado = ['nome' => 'Start', 'base' => 9990, 'inclusas' => 10, 'limite' => 10, 'inicio' => '2026-01-01'];
+$t1 = $novoTier('fechado', 'ana', $s1, $fechado);
+$t2 = $novoTier('por unidade', 'ana', $s1, ['nome' => 'Unidade', 'base' => 0, 'inclusas' => 0, 'excedente' => 250, 'inicio' => '2026-01-01', 'fim' => '2099-01-01']);
+$novoTier('com excedente', 'ana', $home, ['nome' => 'Misto', 'base' => 10000, 'inclusas' => 1, 'excedente' => 1505, 'inicio' => '2026-01-01']);
+$novoTier('de uma revenda', 'ana', $s1, ['revenda' => $leste] + $fechado);
+$novoTier('de revenda que não existe', 'ana', $s1, ['revenda' => 99999] + $fechado);
+$novoTier('sem nome', 'ana', $s1, ['nome' => ' '] + $fechado);
+$novoTier('sem preço', 'ana', $s1, ['base' => null] + $fechado);
+$novoTier('com preço negativo', 'ana', $s1, ['base' => -1] + $fechado);
+$novoTier('com limite zero', 'ana', $s1, ['limite' => 0] + $fechado);
+$novoTier('sem começo', 'ana', $s1, ['inicio' => null] + $fechado);
+$novoTier('que acaba antes de começar', 'ana', $s1, ['fim' => '2025-12-31'] + $fechado);
+$novoTier('sem poder', 'catalogo', $s1, $fechado);
+$verProdutos('depois de mexer');
+$tirarTier = fn (string $nome, string $q, int $s, int $id) => $simples("preço: remover $nome", $q, 'DELETE', "/precos/$id", [], "/api/produtos/$s/precos/$id", []);
+$tirarTier('sem poder', 'catalogo', $s1, $t1);
+$tirarTier('', 'ana', $s1, $t1);
+$tirarTier('já removido', 'ana', $s1, $t1);
+$verProdutos('depois de tirar um preço');
+// O ícone: o mesmo arquivo, no mesmo lugar.
+$slug = um("SELECT slug FROM teste.sistemas WHERE id=$s1");
+$icone = function (string $nome, ?string $arquivo, string $tipo) use ($login, $s1, $slug, $base) {
+    $cab = [$login['ana']['cookie'], 'X-CSRF-TOKEN: '.$login['ana']['token'], 'Accept: application/json'];
+    $p = pedir('POST', PHP_."/sistemas/$s1", $cab, ['_method' => 'PUT', 'ativo' => 1, 'categoria' => 'saas', 'unidade_cobranca' => 'loja'] + ($arquivo ? ['marca' => new CURLFile($arquivo, $tipo, basename($arquivo))] : ['remover_marca' => 1]));
+    $r = pedir($arquivo ? 'PUT' : 'DELETE', RUST."/api/produtos/$s1/icone", [...$cab, "Content-Type: $tipo"], $arquivo ? file_get_contents($arquivo) : '');
+    $ver = fn (string $raiz) => array_map(fn ($f) => basename($f).' '.md5_file($f), glob("$raiz/marcas/$slug.*"));
+    confere("produto: ícone $nome ({$r[0]})", [$p[0] < 400, $ver('/srv/app/storage/app/public')], [$r[0] < 400, $ver('/srv/anexos-rust')]);
+};
+$i = imagecreatetruecolor(64, 64);
+imagepng($i, '/srv/icone.png');
+imagejpeg($i, '/srv/icone.jpg');
+file_put_contents('/srv/icone.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>');
+$icone('em PNG', '/srv/icone.png', 'image/png');
+$icone('trocado por JPG', '/srv/icone.jpg', 'image/jpeg');
+$icone('em SVG', '/srv/icone.svg', 'image/svg+xml');
+$icone('que mente o tipo', '/srv/falso.png', 'image/png');
+$icone('removido', null, 'image/png');
+foreach ($login as $q => $l) {
+    $n = pedir('GET', PHP_.'/produtos', [$l['cookie']])[0];
+    confere("produtos: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/produtos', [$l['cookie']])[0], pedir('GET', RUST.'/api/produtos/porta', [$l['cookie']])[0] < 300]);
 }
 $lerSessao = null;
 

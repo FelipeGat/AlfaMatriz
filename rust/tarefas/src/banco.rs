@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, MySql, MySqlConnection, MySqlPool, QueryBuilder, Row};
 
 use crate::dominio::*;
+use crate::produtos::versao_do_icone;
 
 /// Quais tarefas ler.
 #[derive(Debug, Clone)]
@@ -89,6 +90,11 @@ impl Banco {
 
     pub fn pool(&self) -> &MySqlPool {
         &self.pool
+    }
+
+    /// Quando o ícone enviado deste sistema mudou, se há um.
+    pub(crate) fn icone(&self, slug: &str) -> Option<i64> {
+        versao_do_icone(&self.pasta, slug)
     }
 
     /// Uma marca que muda quando algo do quadro muda. Barata: só contagens e máximos.
@@ -354,7 +360,7 @@ impl Banco {
                 Ok(Sistema {
                     id: l.try_get("id")?,
                     nome: l.try_get("nome")?,
-                    marca: marca_enviada(&self.pasta, &slug).is_some(),
+                    marca: self.icone(&slug),
                     slug,
                     ativo: l.try_get("ativo")?,
                     natureza: l.try_get("natureza")?,

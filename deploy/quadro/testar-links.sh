@@ -59,6 +59,15 @@ ve 'só vê clientes: revendas'  'php GET /revendas' -b so=clientes $S/revendas
 ve 'só vê clientes: clientes'  '302 /quadro/revendas?aba=clientes' -b so=clientes $S/clientes
 ve 'só vê revendas: clientes'  'php GET /clientes/5/edit' -b so=revendas $S/clientes/5/edit
 ve 'a tela nova'               'novo /revendas?aba=clientes' "$S/quadro/revendas?aba=clientes"
+ve 'produtos'                 '302 /quadro/produtos' $S/produtos
+ve 'sistemas internos'        '302 /quadro/produtos?aba=internos' "$S/produtos?aba=internos"
+ve 'novo produto'             '302 /quadro/produtos' $S/sistemas/create
+ve 'novo sistema interno'     '302 /quadro/produtos?aba=internos' "$S/sistemas/create?natureza=interno"
+ve 'ficha do produto'         '302 /quadro/produtos?ver=4' $S/sistemas/4/edit
+ve 'produtos: cadastrar é do PHP' 'php POST /sistemas' -X POST $S/sistemas
+ve 'produtos: gravar é do PHP'    'php POST /sistemas/4' -X POST $S/sistemas/4
+ve 'produtos: preço é do PHP'     'php POST /sistemas/4/precos' -X POST $S/sistemas/4/precos
+for r in 401 403 500; do ve "produtos com $r fica no PHP" 'php GET /produtos?aba=internos' -b "r=$r" "$S/produtos?aba=internos"; done
 ve 'funil'                     '302 /quadro/funil' $S/leads
 ve 'agenda'                    '302 /quadro/agenda?d=1' "$S/agenda?d=1"
 ve 'monitor'                   '302 /quadro/monitor?ver=incidentes' $S/monitor/incidentes

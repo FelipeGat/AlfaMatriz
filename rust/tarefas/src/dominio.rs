@@ -188,8 +188,8 @@ pub struct Sistema {
     pub slug: String,
     pub ativo: bool,
     pub natureza: String,
-    /// Há um ícone enviado pela tela de Sistemas; vale mais que o que vem no programa.
-    pub marca: bool,
+    /// Há um ícone enviado pela tela de Sistemas; vale mais que o que vem no programa. É quando ele mudou.
+    pub marca: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

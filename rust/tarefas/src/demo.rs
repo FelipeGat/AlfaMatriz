@@ -10,7 +10,7 @@ use crate::ao_vivo::Publicador;
 use crate::banco::Achado;
 use crate::detalhe::{Comentario, Detalhe, Evento, Item};
 use crate::dominio::*;
-use crate::sessao::{EmClientes, EmRevendas, NaAgenda, NaManutencao, NoFunil, NoMonitor, Quem};
+use crate::sessao::{EmClientes, EmProdutos, EmRevendas, NaAgenda, NaManutencao, NoFunil, NoMonitor, Quem};
 
 /// Quem está olhando a tela na demonstração.
 pub const EU: Id = 1;
@@ -32,6 +32,7 @@ pub fn quem() -> Quem {
         funil: NoFunil { ler: true, incluir: true, editar: true, excluir: true, so_os_meus: false },
         revendas: EmRevendas { ler: true, incluir: true, editar: true, excluir: true },
         clientes: EmClientes { ler: true, incluir: true, editar: true, excluir: true, liberar: true, suspender: true },
+        produtos: EmProdutos { ler: true, incluir: true, editar: true, excluir: true, historico: true },
         ..Quem::default()
     }
 }
@@ -349,7 +350,7 @@ impl Dados {
         let sistemas = SISTEMAS
             .iter()
             .zip(1..)
-            .map(|((nome, slug), id)| Sistema { id, nome: (*nome).into(), slug: (*slug).into(), ativo: true, natureza: "produto".into(), marca: false })
+            .map(|((nome, slug), id)| Sistema { id, nome: (*nome).into(), slug: (*slug).into(), ativo: true, natureza: "produto".into(), marca: None })
             .collect();
         Quadro::montar(tarefas, pessoas, sistemas, self.hoje, agora)
     }

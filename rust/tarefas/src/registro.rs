@@ -247,9 +247,33 @@ pub const REVENDA: Modelo = Modelo {
     ],
 };
 
-/// `ordem` é posição na tela, não conteúdo.
-fn fora_da_auditoria(campo: &str) -> bool {
-    matches!(campo, "id" | "created_at" | "updated_at" | "deleted_at" | "ordem")
+/// O catálogo. A chave de integração e os códigos do vigia e do monitor não entram na auditoria.
+pub const SISTEMA: Modelo = Modelo {
+    tabela: "sistemas",
+    classe: "App\\Models\\Sistema",
+    recurso: "sistemas",
+    nome: "nome",
+    corta_o_nome: false,
+    inteiros: &["ativo"],
+    textos: &[
+        "nome", "slug", "natureza", "categoria", "unidade_cobranca", "base_url", "url_acesso", "capacidades", "versao", "responsavel",
+        "data_cadastro",
+    ],
+};
+
+pub const PRECO: Modelo = Modelo {
+    tabela: "precos_atacado",
+    classe: "App\\Models\\PrecoAtacado",
+    recurso: "sistemas",
+    nome: "nome",
+    corta_o_nome: false,
+    inteiros: &["sistema_id", "revenda_id", "unidades_inclusas", "limite_unidades", "ordem"],
+    textos: &["nome", "preco_base", "valor_excedente_unidade", "vigencia_inicio", "vigencia_fim"],
+};
+
+/// `ordem` é posição na tela, não conteúdo. Menos no preço, em que ela decide qual deles vale.
+fn fora_da_auditoria(m: &Modelo, campo: &str) -> bool {
+    matches!(campo, "id" | "created_at" | "updated_at" | "deleted_at") || (campo == "ordem" && !m.inteiros.contains(&campo))
 }
 
 /// A hora que o Laravel gravaria: a de São Paulo, sem fuso e sem fração.
@@ -270,7 +294,7 @@ pub fn encurtar(texto: &str, limite: usize) -> String {
 pub async fn inserir(c: &mut MySqlConnection, quem: &Quem, m: &Modelo, campos: Campos) -> sqlx::Result<Id> {
     let mut mudou = Map::new();
     for (campo, valor) in &campos {
-        if !fora_da_auditoria(campo) {
+        if !fora_da_auditoria(m, campo) {
             mudou.insert((*campo).into(), json!({"de": null, "para": valor.na_auditoria()}));
         }
     }
@@ -327,11 +351,10 @@ pub async fn alterar(
         if antes == valor.no_banco() {
             continue;
         }
-        if !fora_da_auditoria(campo) {
-            mudou.insert(
-                campo.into(),
-                json!({"de": lido(m, campo, antes), "para": valor.na_auditoria()}),
-            );
+        if !fora_da_auditoria(m, campo) {
+            // O que é segredo para entrar também é para sair.
+            let de = if matches!(valor, Valor::Segredo(_)) && antes.is_some() { json!("(oculto)") } else { lido(m, campo, antes) };
+            mudou.insert(campo.into(), json!({"de": de, "para": valor.na_auditoria()}));
         }
         nomes.push(campo);
         q.push(campo).push(" = ");
