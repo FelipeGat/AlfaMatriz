@@ -951,8 +951,10 @@ class TarefaController extends Controller
             // porque apagar o prazo é legítimo — a data combinada pode cair.
             'prazo' => 'nullable|date',
             ...TarefaService::REGRAS_DO_COMBINADO,
+            // Quem não vê o link não recebe nem a recusa: ela contaria que o campo existe.
+            ...($request->user()->veConversasDoT3() ? TarefaService::REGRAS_DA_CONVERSA_T3 : []),
             'comentario' => 'nullable|string|max:4000',
-        ]);
+        ], ['conversa_t3.*' => TarefaService::RECUSA_DA_CONVERSA_T3]);
 
         // O comentário viaja no mesmo envio do cadastro (US-049): um botão só
         // no modal, e nada de decidir entre "Salvar" e "Comentar" para o que,

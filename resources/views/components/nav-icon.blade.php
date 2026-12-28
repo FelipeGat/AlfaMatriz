@@ -91,6 +91,8 @@
         // com ele em 20/08/2026: ícone que ninguém desenha é peso que só se
         // descobre inútil quando alguém vai procurar onde ele aparece.
         'subtarefa' => 'M5.25 4.5v7.5a3 3 0 003 3h10.5m0 0l-3.75-3.75M18.75 15L15 18.75',
+        // Sai do AlfaMatriz: abre outro endereço, em outra aba.
+        'abrir-fora' => 'M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25',
         'paperclip' => 'M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13',
         'upload' => 'M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M7.5 7.5L12 3m0 0l4.5 4.5M12 3v13.5',
         // Moldura com montanha e sol. Nasceu como o selo de imagens do card, na
