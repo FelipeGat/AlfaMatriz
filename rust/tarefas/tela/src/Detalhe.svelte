@@ -110,6 +110,11 @@
                 {#if t}<span class="max-sm:hidden">{quadro.sistema(t.sistema)?.nome ?? 'Sem sistema'} <span class="px-1">/</span></span>{/if}
                 {#if t?.mae}{const mae = $derived(t.mae)}<span class="max-sm:hidden"><button type="button" onclick={() => ui.abrir(mae.id)} title="Subtarefa de #{mae.id} · {mae.titulo}" class="font-mono hover:text-ink">#{mae.id}</button> <span class="px-1">/</span></span>{/if}
                 <span class="font-mono font-medium text-ink">#{id}</span></p>
+            <!-- Onde a tarefa está sendo feita, no T3. A "Conversa" ao lado é o chat do time. -->
+            {#if d?.conversa_t3}
+                <a href={d.conversa_t3} target="_blank" rel="noopener noreferrer" data-conversa-t3 title="Abrir a conversa desta tarefa no T3" class="{botao} px-2 whitespace-nowrap">
+                    <span class="h-4 w-4"><Icone nome="abrir-fora" /></span><span class="max-sm:sr-only">Abrir conversa</span></a>
+            {/if}
             {#if d?.conversa}
                 <button type="button" onclick={() => (ui.parte = ui.parte === 'conversa' ? 'tarefa' : 'conversa')} aria-pressed={ui.parte === 'conversa'} class="{botao} px-2 {ui.parte === 'conversa' ? '!bg-chip !text-ink' : ''}">
                     <span class="h-4 w-4"><Icone nome="chat" /></span>Conversa

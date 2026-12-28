@@ -2,6 +2,7 @@
 //! cookie dele, na mesma tabela `sessions` que o Laravel usa. Não há senha neste programa.
 
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
 use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
 use base64::Engine;
@@ -16,6 +17,11 @@ use sqlx::{MySqlPool, Row};
 use crate::dominio::Id;
 
 type Resultado<T> = Result<T, String>;
+
+/// A única conta que vê e grava o link da conversa do T3 nas tarefas (T-942). Do mesmo `.env`,
+/// com o mesmo valor de fábrica do `config/services.php`.
+static CONTA_DO_T3: LazyLock<String> =
+    LazyLock::new(|| std::env::var("T3_CONTA").unwrap_or_else(|_| "rossinidesouza06@gmail.com".into()).to_lowercase());
 
 /// Como o Laravel guarda a sessão. Vem do mesmo `.env`.
 #[derive(Clone)]
@@ -129,6 +135,11 @@ pub struct Quem {
 }
 
 impl Quem {
+    /// Os outros, administradores inclusive, não veem nem que o link existe.
+    pub fn ve_conversas_do_t3(&self) -> bool {
+        !self.email.is_empty() && self.email.to_lowercase() == *CONTA_DO_T3
+    }
+
     pub fn le(&self, recurso: &str) -> bool {
         self.leituras.contains(recurso)
     }

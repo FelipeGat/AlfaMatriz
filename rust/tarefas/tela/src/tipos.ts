@@ -167,6 +167,8 @@ export interface Detalhe {
     tarefa: Tarefa | null;
     detalhes: string | null;
     pedido_por: string | null;
+    /** Ausente para quem não vê as conversas do T3. */
+    conversa_t3?: string;
     defeito_quem: string | null;
     defeito_quando: string | null;
     duplicada_de: Resumo | null;

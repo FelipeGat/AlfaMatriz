@@ -59,6 +59,7 @@
     let enviando = $state(false);
     let achado = $derived(filtros.achadoEm(t));
     let previa = $derived(conversas.previas[t.id]);
+    let t3 = $derived(conversas.t3[t.id]);
     let novas = $derived(conversas.novas.get(t.id) ?? 0);
 
     function escrever(o: 'resposta' | 'reprovacao' | null) {
@@ -270,6 +271,13 @@
             <span class="line-clamp-2 break-words"><span class="font-semibold">{previa.autor === quadro.eu.id ? 'Você' : primeiroNome(quadro.nome(previa.autor) ?? 'Alguém')}:</span> {previa.texto}</span>
             {#if novas}<span class="tabular font-semibold text-brand-text">{novas} {novas === 1 ? 'nova' : 'novas'}</span>{/if}
         </button>
+    {/if}
+
+    {#if t3}
+        <!-- Arrastar pelo botão levaria o link, e não o card. -->
+        <a href={t3} target="_blank" rel="noopener noreferrer" draggable="false" data-conversa-t3 onclick={parar} title="Abrir a conversa desta tarefa no T3"
+           class="{pequeno} mt-2 flex w-full items-center justify-center gap-1.5 border-btn-line text-ink-dim hover:bg-chip hover:text-ink">
+            <span class="h-3 w-3 shrink-0"><Icone nome="abrir-fora" peso={1.9} /></span>Abrir conversa</a>
     {/if}
 
     <div data-card-rodape class="mt-[9px] pt-[9px] border-t border-rule flex items-center gap-[7px]">

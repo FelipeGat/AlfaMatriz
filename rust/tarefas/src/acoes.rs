@@ -129,9 +129,22 @@ pub struct Campo {
     #[serde(deserialize_with = "presente")]
     pub combinado_para: Option<Option<String>>,
     #[serde(deserialize_with = "presente")]
+    pub conversa_t3: Option<Option<String>>,
+    #[serde(deserialize_with = "presente")]
     pub defeito_quem: Option<Option<String>>,
     #[serde(deserialize_with = "presente")]
     pub defeito_quando: Option<Option<String>>,
+}
+
+impl Campo {
+    /// Ligar a conversa do T3 não é editar a tarefa: não cobra o relato do bug nem troca o card de coluna.
+    fn so_o_link(&self) -> bool {
+        let Campo { titulo, resumo, tipo, prioridade, sistema, responsavel, prazo, pedido_por, combinado_para, conversa_t3, defeito_quem, defeito_quando } = self;
+        conversa_t3.is_some()
+            && titulo.is_none() && resumo.is_none() && tipo.is_none() && prioridade.is_none() && sistema.is_none()
+            && responsavel.is_none() && prazo.is_none() && pedido_por.is_none() && combinado_para.is_none()
+            && defeito_quem.is_none() && defeito_quando.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -219,6 +232,16 @@ impl Aviso {
 /// Texto sem espaço nas pontas; vazio vira nada, como nos formulários do Laravel.
 pub fn limpo(texto: Option<String>) -> Option<String> {
     texto.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())
+}
+
+/// Só o endereço do T3: ele vira o destino de um botão.
+fn link_do_t3(link: &str) -> bool {
+    let parte = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    link.len() <= 255
+        && link
+            .strip_prefix("https://app.t3.codes/threads/")
+            .and_then(|r| r.split_once('/'))
+            .is_some_and(|(ambiente, conversa)| parte(ambiente) && parte(conversa))
 }
 
 pub(crate) fn ate(texto: Option<String>, limite: usize, nome: &str) -> Feito<Option<String>> {
@@ -479,6 +502,7 @@ impl Acao {
 
     /// Confere e traduz os campos do formulário para colunas. Só os que vieram.
     async fn colunas(&mut self, c: Campo, atual: Option<&Ficha>) -> Feito<Campos> {
+        let so_o_link = c.so_o_link();
         let mut campos: Campos = vec![];
         if let Some(titulo) = c.titulo {
             match ate(Some(titulo), 255, "Título")? {
@@ -533,8 +557,18 @@ impl Acao {
             campos.push(("combinado_para", dia(d, "Combinado com o cliente")?.into()));
         }
 
+        if self.quem.ve_conversas_do_t3()
+            && let Some(l) = c.conversa_t3
+        {
+            let link = limpo(l);
+            if link.as_deref().is_some_and(|l| !link_do_t3(l)) {
+                return regra("Use o link da conversa do T3, no formato https://app.t3.codes/threads/<ambiente>/<conversa>.");
+            }
+            campos.push(("conversa_t3", link.into()));
+        }
+
         // Só o bug tem relato, e nele quem e quando são obrigatórios.
-        if tipo == Tipo::Bug {
+        if tipo == Tipo::Bug && !so_o_link {
             let quem = c.defeito_quem.map(|q| ate(q, 255, "Quem foi afetado")).transpose()?;
             let quando = c.defeito_quando.map(|q| hora(q, "Quando aconteceu")).transpose()?;
             if quem.clone().unwrap_or_else(|| atual.and_then(|a| a.defeito_quem.clone())).is_none() {
@@ -701,9 +735,13 @@ impl Acao {
     /// Devolve a etapa nova, se dar ou tirar o responsável levou a tarefa de coluna.
     pub async fn atualizar(&mut self, id: Id, c: Campo) -> Feito<Option<Etapa>> {
         let antes = self.ficha(id).await?;
+        let so_o_link = c.so_o_link();
         let campos = self.colunas(c, Some(&antes)).await?;
         let mudou = self.gravar(id, campos).await?;
         let t = self.ficha(id).await?;
+        if so_o_link {
+            return Ok(None);
+        }
 
         self.avisar_prazo_tarde(&t, &mudou).await?;
 

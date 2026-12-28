@@ -122,6 +122,10 @@ pub struct Lista {
     /// De toda tarefa em curso cuja conversa a pessoa pode ler, e não só daquelas em que ela está.
     /// Vem por aqui, e não no quadro, porque o quadro é o mesmo para todo mundo.
     pub previas: HashMap<Id, Previa>,
+    /// O link da conversa do T3 de cada tarefa, só para quem a vê (T-942). Vem por aqui, e não no
+    /// card, porque o card é o mesmo para todas as telas abertas.
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub t3: HashMap<Id, String>,
     pub som: bool,
 }
 
@@ -282,7 +286,16 @@ impl Banco {
             .fetch_one(&mut *c)
             .await?;
         let previas = previas(&mut c, quem).await?;
-        Ok(Lista { conversas, previas, som })
+        let t3 = if quem.ve_conversas_do_t3() {
+            sqlx::query_as("SELECT id, conversa_t3 FROM tarefas WHERE conversa_t3 IS NOT NULL AND deleted_at IS NULL AND status NOT IN ('concluida','cancelada')")
+                .fetch_all(&mut *c)
+                .await?
+                .into_iter()
+                .collect()
+        } else {
+            HashMap::new()
+        };
+        Ok(Lista { conversas, previas, t3, som })
     }
 
     pub async fn marcar_tudo_lido(&self, eu: Id) -> sqlx::Result<()> {

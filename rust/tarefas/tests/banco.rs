@@ -485,3 +485,53 @@ async fn regra_que_nao_se_entende_nao_solta_o_que_ja_estava_calado() {
     a.valer().await.unwrap();
     assert_eq!(marcas().await, [true, false]);
 }
+
+#[tokio::test]
+async fn o_link_do_t3_e_de_uma_conta_so() {
+    let Some(banco) = preparar("conversa_t3").await else {
+        eprintln!("PULADO: sem MySQL");
+        return;
+    };
+    use tarefas::acoes::{Acao, Campo, Casa};
+    const LINK: &str = "https://app.t3.codes/threads/0a1b-2c3d/e3ba0367";
+    let base = Quem { ler: true, editar: true, triar: true, admin: true, ..Quem::default() };
+    let dono = Quem { id: 1, email: "RossinideSouza06@gmail.com".into(), ..base.clone() };
+    let outro = Quem { id: 2, email: "b@x".into(), ..base };
+    let gravar = async |quem: &Quem, link: Option<&str>| {
+        let mut a = Acao::nova(&banco, quem.clone(), std::sync::Arc::new(Casa::default())).await.unwrap();
+        let campo = Campo { conversa_t3: Some(link.map(str::to_owned)), ..Campo::default() };
+        a.atualizar(2, campo).await.map_err(|_| ())?;
+        a.valer().await.map_err(|_| ())
+    };
+    let gravado = async || sqlx::query_scalar::<_, Option<String>>("SELECT conversa_t3 FROM tarefas WHERE id=2").fetch_one(banco.pool()).await.unwrap();
+
+    // Um bug antigo, sem relato nem responsável: ligar a conversa não cobra nada e não muda de coluna.
+    sqlx::query("UPDATE tarefas SET tipo='bug', status='backlog', responsavel_id=NULL WHERE id=2").execute(banco.pool()).await.unwrap();
+
+    gravar(&outro, Some(LINK)).await.unwrap();
+    assert_eq!(gravado().await, None, "de quem não vê, é ignorado");
+    for ruim in ["javascript:alert(1)", "https://exemplo.com/threads/a/b", "https://app.t3.codes/threads/a", "https://app.t3.codes/threads/a/b?x"] {
+        assert!(gravar(&dono, Some(ruim)).await.is_err(), "{ruim}");
+    }
+    gravar(&dono, Some(LINK)).await.unwrap();
+    assert_eq!(gravado().await.as_deref(), Some(LINK));
+    let etapa: String = sqlx::query_scalar("SELECT status FROM tarefas WHERE id=2").fetch_one(banco.pool()).await.unwrap();
+    assert_eq!(etapa, "backlog");
+
+    let ver = async |q: &Quem| {
+        let d = serde_json::to_string(&banco.detalhe(2, q).await.unwrap().unwrap()).unwrap();
+        let l = serde_json::to_string(&banco.conversas(q).await.unwrap()).unwrap();
+        (d, l)
+    };
+    let (d, l) = ver(&dono).await;
+    assert!(d.contains(LINK) && l.contains(LINK));
+    let (d, l) = ver(&outro).await;
+    assert!(!d.contains("t3") && !l.contains("t3"), "o outro administrador não vê nem o campo");
+    // O quadro é o mesmo para todas as telas, e a auditoria é lida por outros.
+    assert!(!serde_json::to_string(&banco.quadro().await.unwrap().tarefas[&2]).unwrap().contains("t3.codes"));
+    let rastro: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM auditorias WHERE CAST(alteracoes AS CHAR) LIKE '%t3%'").fetch_one(banco.pool()).await.unwrap();
+    assert_eq!(rastro, 0);
+
+    gravar(&dono, None).await.unwrap();
+    assert_eq!(gravado().await, None);
+}

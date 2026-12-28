@@ -130,6 +130,7 @@ CREATE TABLE `tarefas` (
   `prazo` date DEFAULT NULL,
   `pedido_por` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `combinado_para` date DEFAULT NULL,
+  `conversa_t3` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `versao_producao` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,

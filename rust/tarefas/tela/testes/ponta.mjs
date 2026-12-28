@@ -197,6 +197,46 @@ const testes = {
         igual(await um('SELECT COUNT(*) FROM tarefa_anexos WHERE tarefa_id=?', [t.id]), 1, 'anexo');
         await p.card(t.id).waitFor();
     },
+    async 'o botão Abrir conversa do T3 é só de uma conta'() {
+        const link = 'https://app.t3.codes/threads/0a1b-2c3d/e3ba0367';
+        const id = await nasceu('Tarefa ligada', { status: 'aberta', responsavel_id: 2 });
+        const vizinha = await nasceu('Vizinha do T3');
+        await sql("UPDATE users SET email='rossinidesouza06@gmail.com' WHERE id=1");
+        const p = await como(1);
+        await p.card(id).click();
+        const f = p.getByRole('dialog');
+        const campo = f.getByLabel('Link da conversa no T3');
+        await campo.fill(link);
+        await campo.press('Enter');
+        await f.getByRole('link', { name: 'Abrir conversa' }).waitFor();
+        igual((await linha(id)).conversa_t3, link, 'gravado');
+        await p.foto('t3-pagina');
+        await f.getByRole('button', { name: 'Fechar', exact: true }).click();
+        const botao = p.card(id).getByRole('link', { name: 'Abrir conversa' });
+        await botao.waitFor();
+        igual([await botao.getAttribute('href'), await botao.getAttribute('target')], [link, '_blank'], 'leva ao T3');
+        await p.foto('t3-cartao');
+        igual(await p.locator('article [data-conversa-t3]').count(), 1, 'sem link, sem botão');
+        // Puxar o card pelo botão leva o card, e não o link.
+        const [de, para] = [await botao.boundingBox(), await p.coluna('backlog').boundingBox()];
+        await p.mouse.move(de.x + 60, de.y + 12);
+        await p.mouse.down();
+        await p.mouse.move(de.x + 70, de.y + 20, { steps: 3 });
+        await p.waitForTimeout(80);
+        await p.mouse.move(para.x + 90, para.y + 200, { steps: 12 });
+        await p.waitForTimeout(80);
+        await p.mouse.move(para.x + 91, para.y + 200);
+        await p.mouse.up();
+        await chega('arrastou pelo botão', () => etapa(id), 'backlog');
+        const bia = await como(2);
+        igual(await bia.evaluate(async () => 't3' in await (await fetch('api/conversas')).json()), false, 'o link nem chega ao navegador dos outros');
+        await bia.card(id).click();
+        await bia.getByRole('dialog').getByText('Quem pediu').waitFor();
+        igual([await bia.locator('[data-conversa-t3]').count(), await bia.getByText('Conversa T3').count()], [0, 0], 'os outros não veem');
+        await sql("UPDATE users SET email='ana@x' WHERE id=1");
+        await sql('DELETE FROM tarefa_eventos WHERE tarefa_id IN (?)', [[id, vizinha]]);
+        await sql('DELETE FROM tarefas WHERE id IN (?)', [[id, vizinha]]);
+    },
     async 'formulário: bug pede quem e quando, avisa das parecidas e não perde o texto'() {
         const p = await como(2);
         const id = await nasceu('Catraca não libera o aluno');

@@ -19,6 +19,9 @@ pub struct Detalhe {
     pub tarefa: Option<Tarefa>,
     pub detalhes: Option<String>,
     pub pedido_por: Option<String>,
+    /// Só vai para quem vê as conversas do T3; vazio quer dizer que ainda não há link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversa_t3: Option<String>,
     pub defeito_quem: Option<String>,
     pub defeito_quando: Option<NaiveDateTime>,
     pub duplicada_de: Option<Resumo>,
@@ -146,7 +149,7 @@ impl Banco {
         let mut c = self.pool().acquire().await?;
         let Some(tarefa) = Self::cartoes(&mut c, &Recorte::Estas(vec![id])).await?.pop() else { return Ok(None) };
         let linha = sqlx::query(
-            "SELECT detalhes, pedido_por, defeito_quem, defeito_quando, duplicada_de_id,
+            "SELECT detalhes, pedido_por, conversa_t3, defeito_quem, defeito_quando, duplicada_de_id,
                     CAST(retorno_anexo_ids AS CHAR) AS retorno_anexos
                FROM tarefas WHERE id = ?",
         )
@@ -346,6 +349,7 @@ impl Banco {
         Ok(Some(Detalhe {
             detalhes: texto(&linha, "detalhes")?,
             pedido_por: texto(&linha, "pedido_por")?,
+            conversa_t3: if quem.ve_conversas_do_t3() { Some(texto(&linha, "conversa_t3")?.unwrap_or_default()) } else { None },
             defeito_quem: texto(&linha, "defeito_quem")?,
             defeito_quando: linha.try_get("defeito_quando")?,
             duplicada_de,

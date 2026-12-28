@@ -272,8 +272,9 @@ pub const PRECO: Modelo = Modelo {
 };
 
 /// `ordem` é posição na tela, não conteúdo. Menos no preço, em que ela decide qual deles vale.
+/// O link do T3 é de uma pessoa só, e a auditoria não.
 fn fora_da_auditoria(m: &Modelo, campo: &str) -> bool {
-    matches!(campo, "id" | "created_at" | "updated_at" | "deleted_at") || (campo == "ordem" && !m.inteiros.contains(&campo))
+    matches!(campo, "id" | "created_at" | "updated_at" | "deleted_at" | "conversa_t3") || (campo == "ordem" && !m.inteiros.contains(&campo))
 }
 
 /// A hora que o Laravel gravaria: a de São Paulo, sem fuso e sem fração.

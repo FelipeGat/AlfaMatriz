@@ -41,7 +41,7 @@
            onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
            class="absolute inset-0 h-full w-full cursor-pointer px-2 py-0 text-[13px] opacity-0 focus:opacity-100">
 {/snippet}
-{#snippet linha(campo: 'pedido_por' | 'defeito_quem', rotulo: string, exemplo: string)}
+{#snippet linha(campo: 'pedido_por' | 'defeito_quem' | 'conversa_t3', rotulo: string, exemplo: string)}
     {#if ficha.edita}
         <input type="text" value={d?.[campo] ?? ''} maxlength="255" aria-label={rotulo} placeholder={exemplo} title={d?.[campo]} disabled={!d}
                onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
@@ -114,6 +114,9 @@
         {t.combinado_para ? diaInteiro(t.combinado_para) : t.tem_cliente || !ficha.edita ? 'Sem prazo' : 'Informar prazo'}
         {#if ficha.edita}{@render dia('combinado_para', 'Prazo combinado com o cliente')}{/if}
     </Propriedade>
+    {#if d?.conversa_t3 !== undefined}
+        <Propriedade rotulo="Conversa T3" editavel={ficha.edita} dica="Só você vê. O link vira o botão Abrir conversa.">{@render linha('conversa_t3', 'Link da conversa no T3', 'Colar o link')}</Propriedade>
+    {/if}
     <Propriedade rotulo={ficha.encerrada ? 'Encerrada em' : 'Nesta etapa'} dica="{quadro.etapa(t.etapa).rotulo} desde {dataEHora(t.entrou_em)}">
         <span class="font-normal text-ink-dim">{ficha.encerrada ? dataEHora(t.entrou_em) : ha === 'agora' ? 'Desde agora' : `Há ${ha}`}</span>
     </Propriedade>
