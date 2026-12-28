@@ -135,6 +135,32 @@ const testes = {
         await p.getByText('123 em curso', { exact: true }).waitFor();
         igual(p.erros, [], 'erros');
     },
+    async 'filtro separa o que o vigia de logs abriu do que as pessoas abriram'() {
+        const p = await pagina(NORMAL);
+        const q = await (await fetch(NORMAL + 'api/quadro')).json();
+        const doVigia = q.tarefas.filter((t) => t.do_vigia).length;
+        certo(doVigia > 0 && doVigia < 123, 'a demonstração tem dos dois');
+        await filtrar(p, 'origem', 'Vigia de logs');
+        await p.getByText(`${doVigia} de 123 em curso`).waitFor();
+        await p.waitForFunction(() => location.search.includes('origem=vigia'));
+        await p.locator('[data-filtro=mais]').click();
+        await p.locator('[data-secao=origem]').waitFor();
+        igual(await p.locator('div:has(> [data-secao=origem])').evaluate((e) => e.scrollHeight > e.clientHeight), false, 'o menu esconde seção embaixo');
+        await p.foto('04-filtro-vigia');
+        await p.keyboard.press('Escape');
+        await p.reload();
+        await p.getByText(`${doVigia} de 123 em curso`).waitFor();
+        await filtrar(p, 'origem', 'Pessoas');
+        await p.getByText(`${123 - doVigia} de 123 em curso`).waitFor();
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
+        await p.getByText('123 em curso', { exact: true }).waitFor();
+        await p.setViewportSize(CELULAR);
+        await p.locator('[data-filtro=mais]').click();
+        await p.locator('[data-secao=origem]').waitFor();
+        await p.semVazar('filtro no celular');
+        await p.foto('04-filtro-vigia-celular');
+        igual(p.erros, [], 'erros');
+    },
     async 'chip de situação liga e desliga'() {
         const p = await pagina(NORMAL);
         const chip = p.getByRole('button', { name: /^\d+ travadas$/ });

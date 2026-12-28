@@ -52,6 +52,8 @@ export interface Tarefa {
     sistema?: number;
     responsavel?: number;
     criada_por?: number;
+    /** Aberta pelo vigia de logs. */
+    do_vigia?: boolean;
     criada_em: number;
     entrou_em: number;
     prazo?: string;

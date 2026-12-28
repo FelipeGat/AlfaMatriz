@@ -262,6 +262,9 @@ pub struct Tarefa {
     pub responsavel: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub criada_por: Option<Id>,
+    /// Aberta pelo vigia de logs, e não por uma pessoa.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub do_vigia: bool,
     pub criada_em: Instante,
     pub entrou_em: Instante,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -320,6 +323,7 @@ impl Tarefa {
             sistema: None,
             responsavel: None,
             criada_por: None,
+            do_vigia: false,
             criada_em: em,
             entrou_em: em,
             prazo: None,

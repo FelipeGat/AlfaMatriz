@@ -22,7 +22,7 @@
     const abrir = (el: HTMLElement) => {
         const r = el.getBoundingClientRect();
         if (r.right > document.documentElement.clientWidth - 8) { el.style.left = 'auto'; el.style.right = '0'; }
-        el.style.maxHeight = `${Math.min(460, innerHeight - r.top - 12)}px`;
+        el.style.maxHeight = `${Math.min(580, innerHeight - r.top - 12)}px`;
         el.querySelector<HTMLElement>('[data-valor]')?.focus({ preventScroll: true });
         const fora = (e: PointerEvent) => { if (!el.parentElement!.contains(e.target as Node)) fechar(); };
         addEventListener('pointerdown', fora, true);

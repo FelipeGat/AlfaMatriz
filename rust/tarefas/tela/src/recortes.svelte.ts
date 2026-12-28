@@ -1,7 +1,7 @@
-import { filtros, naSituacao, SITUACOES, type Raias, type Situacao } from './filtros.svelte';
+import { filtros, naSituacao, SITUACOES, type Origem, type Raias, type Situacao } from './filtros.svelte';
 import type { Desenho } from './Icone.svelte';
 import { quadro } from './quadro.svelte';
-import { PRIORIDADES, TIPOS } from './texto';
+import { ORIGENS, PRIORIDADES, TIPOS } from './texto';
 import type { Prioridade, Sistema, Tarefa } from './tipos';
 import { ui } from './ui.svelte';
 
@@ -82,6 +82,11 @@ class Recortes {
             chave: 'desfecho', rotulo: 'Desfecho',
             valores: [{ valor: 'concluida', rotulo: 'Concluída', icone: 'certo', n: null }, { valor: 'cancelada', rotulo: 'Cancelada', icone: 'fechar', n: null }],
             escolhidos: um(filtros.desfecho), alternar: (v) => (filtros.desfecho = filtros.desfecho === v ? '' : (v as 'concluida')),
+        });
+        l.push({
+            chave: 'origem', rotulo: 'Aberta por',
+            valores: Object.entries(ORIGENS).map(([k, rotulo]) => ({ valor: k, rotulo, icone: k === 'vigia' ? 'eye' : 'pessoas', n: conta((t) => !!t.do_vigia === (k === 'vigia')) })),
+            escolhidos: um(filtros.origem), alternar: (v) => (filtros.origem = filtros.origem === v ? '' : (v as Origem)),
         });
         l.push({
             chave: 'tipo', rotulo: 'Tipo',

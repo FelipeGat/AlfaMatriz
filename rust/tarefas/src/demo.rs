@@ -183,6 +183,7 @@ impl Demo {
                 if matches!(etapa, Etapa::Backlog | Etapa::EmAndamento) && s.em_cem(12) {
                     t.tipo = Tipo::Operacional;
                 }
+                t.do_vigia = t.tipo == Tipo::Bug && n % 2 == 0;
                 t.prioridade = match s.ate(100) {
                     _ if etapa == Etapa::Aberta => Prioridade::NaoDefinida,
                     0..=3 => Prioridade::Critica,
