@@ -17,6 +17,7 @@ use App\Services\FluxoTarefaService;
 use App\Services\MiniaturaDeAnexo;
 use App\Services\OQueEsperaVoce;
 use App\Services\TarefaService;
+use App\Support\FiltroDeData;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -415,8 +416,11 @@ class TarefaController extends Controller
      */
     private function linkDoQuadro(Request $request, array $trocas): string
     {
+        // Tirar o filtro de data leva as duas pontas do intervalo junto.
+        $fora = array_key_exists('data', $trocas) ? ['assinatura', 'data_de', 'data_ate'] : ['assinatura'];
+
         return route('tarefas.index', array_merge(
-            Arr::except($request->query(), 'assinatura'),
+            Arr::except($request->query(), $fora),
             $trocas,
         ));
     }
@@ -891,6 +895,7 @@ class TarefaController extends Controller
                 : (User::find($valor)?->name ?? 'este responsável'),
             'tipo' => fn (string $valor) => Tarefa::TIPOS[$valor] ?? $valor,
             'origem' => fn (string $valor) => Tarefa::ORIGENS[$valor] ?? $valor,
+            'data' => fn () => FiltroDeData::rotulo($filtros),
         ];
 
         $pilulas = collect($rotulos)
@@ -2226,9 +2231,9 @@ class TarefaController extends Controller
     {
         $this->bloquearVisaoDaMatriz();
 
-        $filtros = $this->filtros($request);
+        $filtros = $this->filtros($request, noHistorico: true);
 
-        // Sem recorte de período (AC-097): é o caminho de auditoria para o
+        // Sem recorte de período por padrão (AC-097): é o caminho de auditoria para o
         // que o quadro enxuto (`index()`) já tirou de vista.
         // `eventos` para a duração do ciclo de cada linha (AC-133).
         //
@@ -2272,7 +2277,7 @@ class TarefaController extends Controller
      *
      * @return array<string, string|list<string>>
      */
-    private function filtros(Request $request): array
+    private function filtros(Request $request, bool $noHistorico = false): array
     {
         $desfecho = $this->textoDaQuery($request, 'desfecho');
         $tipo = $this->textoDaQuery($request, 'tipo');
@@ -2302,7 +2307,12 @@ class TarefaController extends Controller
             // Por que foi arquivada — só a aba do arquivo usa.
             'motivo' => array_key_exists($this->textoDaQuery($request, 'motivo'), Tarefa::MOTIVOS_DE_ARQUIVAMENTO)
                 ? $this->textoDaQuery($request, 'motivo') : '',
-        ];
+        ] + FiltroDeData::ler(
+            $this->textoDaQuery($request, 'data'),
+            $this->textoDaQuery($request, 'data_de'),
+            $this->textoDaQuery($request, 'data_ate'),
+            $noHistorico,
+        );
     }
 
     /**
@@ -2445,6 +2455,7 @@ class TarefaController extends Controller
                 User::withTrashed()->where('email', User::EMAIL_DO_VIGIA)->select('id'),
                 not: $filtros['origem'] === 'pessoas',
             ))
+            ->tap(fn ($q) => FiltroDeData::aplicar($q, $filtros))
             ->when(($filtros['situacao'] ?? '') === 'esperando_mim',
                 fn ($q) => $q->esperandoRespostaDe(auth()->id()))
             ->when(($filtros['situacao'] ?? '') === 'travadas',

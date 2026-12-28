@@ -767,6 +767,97 @@ class FiltrosTarefasTest extends TestCase
             ->assertSee('data-tirar-filtro="origem"', false);
     }
 
+    /** Os títulos que a aba devolve para o filtro, em ordem alfabética. */
+    private function titulosDe(string $rota, array $filtro): array
+    {
+        return $this->actingAs(User::factory()->create())
+            ->get(route($rota, $filtro))
+            ->assertOk()
+            ->viewData('tarefas')->pluck('titulo')->sort()->values()->all();
+    }
+
+    public function test_filtro_por_data_de_criacao(): void
+    {
+        $this->travelTo('2026-12-28 10:00:00');
+        foreach (['2026-12-28 00:00:00' => 'hoje', '2026-12-22 00:00:00' => 'seis dias', '2026-12-21 23:59:59' => 'sete dias', '2026-11-29 08:00:00' => 'mes passado', '2026-11-28 23:00:00' => 'antiga'] as $quando => $titulo) {
+            Tarefa::factory()->create(['titulo' => $titulo, 'status' => 'backlog', 'created_at' => $quando]);
+        }
+
+        $criadas = fn (array $filtro) => $this->titulosDe('tarefas.index', $filtro);
+
+        $this->assertSame(['hoje'], $criadas(['data' => 'criada_hoje']));
+        $this->assertSame(['hoje', 'seis dias'], $criadas(['data' => 'criada_7d']));
+        $this->assertSame(['hoje', 'mes passado', 'seis dias', 'sete dias'], $criadas(['data' => 'criada_30d']));
+        $this->assertSame(['hoje', 'seis dias', 'sete dias'], $criadas(['data' => 'criada_mes']));
+        // As duas pontas entram inteiras; trocadas, dão o mesmo intervalo; uma só também vale.
+        $this->assertSame(['mes passado', 'sete dias'], $criadas(['data' => 'criada_datas', 'data_de' => '2026-11-29', 'data_ate' => '2026-12-21']));
+        $this->assertSame(['mes passado', 'sete dias'], $criadas(['data' => 'criada_datas', 'data_de' => '2026-12-21', 'data_ate' => '2026-11-29']));
+        $this->assertSame(['hoje', 'seis dias'], $criadas(['data' => 'criada_datas', 'data_de' => '2026-12-22']));
+        // Valor inventado, data que não existe e opção da outra aba não filtram.
+        $this->assertCount(5, $criadas(['data' => 'marte']));
+        $this->assertCount(5, $criadas(['data' => 'criada_datas', 'data_de' => '2026-02-31']));
+        $this->assertCount(5, $criadas(['data' => 'encerrada_hoje']));
+    }
+
+    /** Prazo do time ou combinado com o cliente; "Atrasadas" segue o vermelho do card. */
+    public function test_filtro_por_prazo(): void
+    {
+        $this->travelTo('2026-12-28 10:00:00');
+        $criar = fn (string $titulo, array $dados) => Tarefa::factory()->create(['titulo' => $titulo, 'status' => 'backlog', ...$dados]);
+        $criar('venceu ontem', ['prazo' => '2026-12-27']);
+        $criar('cliente ontem', ['combinado_para' => '2026-12-27']);
+        $criar('ja em producao', ['prazo' => '2026-12-27', 'status' => 'em_producao']);
+        $criar('vence hoje', ['prazo' => '2026-12-28']);
+        $criar('cliente domingo', ['combinado_para' => '2027-01-03']);
+        $criar('vence em janeiro', ['prazo' => '2027-01-04']);
+        $criar('sem prazo', []);
+
+        $vencem = fn (array $filtro) => $this->titulosDe('tarefas.index', $filtro);
+
+        $this->assertSame(['cliente ontem', 'venceu ontem'], $vencem(['data' => 'prazo_atrasadas']));
+        $this->assertSame(['vence hoje'], $vencem(['data' => 'prazo_hoje']));
+        $this->assertSame(['cliente domingo', 'vence hoje'], $vencem(['data' => 'prazo_7d']));
+        $this->assertSame(['cliente domingo', 'vence em janeiro', 'vence hoje'], $vencem(['data' => 'prazo_30d']));
+        $this->assertSame(['vence em janeiro'], $vencem(['data' => 'prazo_datas', 'data_de' => '2027-01-04', 'data_ate' => '2027-01-31']));
+    }
+
+    /** Reaberta e encerrada de novo conta no último encerramento, e editar depois não muda o dia. */
+    public function test_historico_filtra_pela_data_de_encerramento(): void
+    {
+        $this->travelTo('2026-12-28 10:00:00');
+        $encerrar = function (string $titulo, array $quando) {
+            $tarefa = Tarefa::factory()->create(['titulo' => $titulo, 'status' => 'concluida']);
+            $tarefa->eventos()->delete();
+            foreach ($quando as $data) {
+                TarefaEvento::create(['tarefa_id' => $tarefa->id, 'de_status' => 'em_producao', 'para_status' => 'concluida', 'entrou_em' => $data]);
+            }
+        };
+        $encerrar('novembro', ['2026-11-10 09:00:00']);
+        $encerrar('reaberta', ['2026-11-12 09:00:00', '2026-12-05 09:00:00']);
+        $encerrar('sem linha do tempo', []);
+
+        $encerradas = fn (array $filtro) => $this->titulosDe('tarefas.historico', $filtro);
+
+        $this->assertSame(['reaberta', 'sem linha do tempo'], $encerradas(['data' => 'encerrada_mes']));
+        $this->assertSame(['novembro'], $encerradas(['data' => 'encerrada_datas', 'data_de' => '2026-11-01', 'data_ate' => '2026-11-30']));
+        $this->assertCount(3, $encerradas(['data' => 'prazo_atrasadas']));
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('tarefas.historico', ['data' => 'encerrada_datas', 'data_ate' => '2026-11-30']))
+            ->assertSee('10/11/2026')
+            ->assertSee('Encerradas até 30/11/2026');
+    }
+
+    /** A pílula diz o intervalo, e o ✕ dela leva as duas datas sem mexer no resto. */
+    public function test_filtro_por_data_se_anuncia_e_sai_inteiro(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('tarefas.index', ['tipo' => 'bug', 'data' => 'criada_datas', 'data_de' => '2026-12-01', 'data_ate' => '2026-12-15']))
+            ->assertOk()
+            ->assertSee('Criadas de 01/12/2026 a 15/12/2026')
+            ->assertSee('href="'.route('tarefas.index', ['tipo' => 'bug']).'"', false);
+    }
+
     private static function porPagina(): int
     {
         return Controller::POR_PAGINA;
