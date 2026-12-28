@@ -216,7 +216,7 @@ export interface Parecida {
     arquivada: boolean;
 }
 
-export interface Encerrada extends Tarefa { ciclo: number; mexida_em: number }
+export interface Encerrada extends Tarefa { ciclo: number; encerrada_em: number }
 export interface PaginaDoHistorico { tarefas: Encerrada[]; total: number; geral: number; pagina: number; paginas: number }
 
 export interface NaLista {

@@ -74,6 +74,10 @@ fn progresso(linha: &MySqlRow) -> sqlx::Result<Progresso> {
 const DO_VIGIA: &str = "CAST(EXISTS (SELECT 1 FROM users v WHERE v.id = t.criado_por_id
     AND v.email = 'vigia-de-logs@alfamatriz.interno') AS SIGNED)";
 
+/// Quando a tarefa `t` foi encerrada pela última vez. A que não tem linha do tempo vale pela última mexida.
+const FIM: &str = "COALESCE((SELECT MAX(e.entrou_em) FROM tarefa_eventos e
+    WHERE e.tarefa_id = t.id AND e.para_status IN ('concluida','cancelada')), t.updated_at)";
+
 impl Banco {
     pub async fn ligar(opcoes: MySqlConnectOptions) -> sqlx::Result<Self> {
         // Sem fuso na conexão, como o PHP: o sqlx pediria UTC, e as colunas `timestamp`
@@ -441,6 +445,20 @@ impl Banco {
                 "pessoas" => q.push(" AND ").push(DO_VIGIA).push(" = 0"),
                 _ => &mut q,
             };
+            let coluna = match f.data.as_str() {
+                "criada" => Some("t.created_at"),
+                "encerrada" => Some(FIM),
+                _ => None,
+            };
+            if let Some(coluna) = coluna {
+                // Os dois dias entram inteiros: até a meia-noite do dia seguinte ao último.
+                if let Ok(de) = f.data_de.parse::<NaiveDate>() {
+                    q.push(" AND ").push(coluna).push(" >= ").push_bind(de);
+                }
+                if let Some(depois) = f.data_ate.parse::<NaiveDate>().ok().and_then(|d| d.succ_opt()) {
+                    q.push(" AND ").push(coluna).push(" < ").push_bind(depois);
+                }
+            }
             let prioridades: Vec<Prioridade> = f.prioridade.split(',').filter_map(Prioridade::da_chave).collect();
             if !prioridades.is_empty() {
                 q.push(" AND t.prioridade IN (");
@@ -477,14 +495,10 @@ impl Banco {
         // O ciclo vai da criação à última vez que a tarefa foi encerrada.
         let mut fins: HashMap<Id, Instante> = HashMap::new();
         for id in &ids {
-            let l = sqlx::query(
-                "SELECT COALESCE((SELECT MAX(e.entrou_em) FROM tarefa_eventos e
-                          WHERE e.tarefa_id = t.id AND e.para_status IN ('concluida','cancelada')), t.updated_at) AS fim
-                   FROM tarefas t WHERE t.id = ?",
-            )
-            .bind(id)
-            .fetch_one(&mut *c)
-            .await?;
+            let l = sqlx::query(AssertSqlSafe(format!("SELECT {FIM} AS fim FROM tarefas t WHERE t.id = ?")))
+                .bind(id)
+                .fetch_one(&mut *c)
+                .await?;
             fins.insert(*id, quando(&l, "fim")?.unwrap_or_default());
         }
         let mut tarefas: Vec<Encerrada> = Self::cartoes(&mut c, &Recorte::Estas(ids.clone()))
@@ -492,7 +506,7 @@ impl Banco {
             .into_iter()
             .map(|t| Encerrada {
                 ciclo: (fins.get(&t.id).copied().unwrap_or(t.criada_em) - t.criada_em).max(0),
-                mexida_em: t.mexida_em,
+                encerrada_em: fins.get(&t.id).copied().unwrap_or(t.mexida_em),
                 tarefa: t,
             })
             .collect();
@@ -565,6 +579,10 @@ pub struct FiltroDoHistorico {
     pub tipo: String,
     /// `vigia` ou `pessoas`: quem abriu.
     pub origem: String,
+    /// `criada` ou `encerrada`, do dia `data_de` ao dia `data_ate`, os dois inclusive.
+    pub data: String,
+    pub data_de: String,
+    pub data_ate: String,
     pub desfecho: String,
     pub pagina: u64,
 }
@@ -575,7 +593,7 @@ pub struct Encerrada {
     pub tarefa: Tarefa,
     /// Segundos da criação ao encerramento.
     pub ciclo: i64,
-    pub mexida_em: Instante,
+    pub encerrada_em: Instante,
 }
 
 #[derive(Debug, Serialize)]

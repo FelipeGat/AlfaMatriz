@@ -81,7 +81,7 @@
             {#each pagina.tarefas as t (t.id)}
                 <li data-encerrada={t.id} class="p-3.5">
                     <button type="button" onclick={() => ui.abrir(t.id)} class="w-full text-left"><span class="block text-[14px] break-words"><span class="font-mono text-[11.5px] font-semibold text-ink-dim">#{t.id}</span> {tituloLegivel(t.titulo)}</span>
-                        <span class="mt-1 block text-[12px] text-ink-mute">{quadro.sistema(t.sistema)?.nome ?? 'Sem sistema'} · {quadro.nome(t.responsavel) ?? 'Sem responsável'} · {data(t.mexida_em)}</span></button>
+                        <span class="mt-1 block text-[12px] text-ink-mute">{quadro.sistema(t.sistema)?.nome ?? 'Sem sistema'} · {quadro.nome(t.responsavel) ?? 'Sem responsável'} · {data(t.encerrada_em)}</span></button>
                     <div class="mt-2 flex items-center gap-2"><div class="flex-1 min-w-0">{@render desfecho(t)}</div>{@render acao(t)}</div>
                 </li>
             {/each}
@@ -104,7 +104,7 @@
                             <td><Selo cor={PRIORIDADES[t.prioridade].cor}>{PRIORIDADES[t.prioridade].rotulo}</Selo></td>
                             <td>{@render desfecho(t)}</td>
                             <td class="text-right tabular whitespace-nowrap" title="Da criação em {dataEHora(t.criada_em)} até o encerramento">{duracao(t.ciclo)}</td>
-                            <td class="tabular whitespace-nowrap">{data(t.mexida_em)} <span class="text-ink-mute">{hora(t.mexida_em)}</span></td>
+                            <td class="tabular whitespace-nowrap">{data(t.encerrada_em)} <span class="text-ink-mute">{hora(t.encerrada_em)}</span></td>
                             <td class="text-right">{@render acao(t)}</td>
                         </tr>
                     {/each}

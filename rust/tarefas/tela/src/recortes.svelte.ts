@@ -1,7 +1,8 @@
+import { camposDaAba, GRUPOS, intervalo, naData, porDatas } from './datas';
 import { filtros, naSituacao, SITUACOES, type Origem, type Raias, type Situacao } from './filtros.svelte';
 import type { Desenho } from './Icone.svelte';
 import { quadro } from './quadro.svelte';
-import { ORIGENS, PRIORIDADES, TIPOS } from './texto';
+import { diaIso, ORIGENS, PRIORIDADES, TIPOS } from './texto';
 import type { Prioridade, Sistema, Tarefa } from './tipos';
 import { ui } from './ui.svelte';
 
@@ -21,6 +22,8 @@ export interface Recorte {
     valores: Valor[];
     escolhidos: string[];
     alternar: (valor: string) => void;
+    /** Uma das seções do filtro por data. */
+    data?: boolean;
 }
 
 const ICONES_DA_SITUACAO: Record<Situacao, Desenho> = { esperando_mim: 'duvida', travadas: 'cadeado', em_curso: 'certo', prontas: 'subir', para_arquivar: 'arquivo' };
@@ -28,6 +31,7 @@ const ICONES_DO_TIPO: Record<string, Desenho> = { desenvolvimento: 'codigo', bug
 
 /** Todos os filtros da aba, no mesmo molde: quem desenha não precisa saber qual é qual. */
 class Recortes {
+    #hoje = $derived(diaIso(quadro.agora));
     lista = $derived.by((): Recorte[] => {
         const historico = ui.aba === 'historico';
         const tarefas: Tarefa[] = ui.aba === 'arquivadas' ? quadro.arquivadas ?? [] : [...quadro.tarefas.values()];
@@ -82,6 +86,15 @@ class Recortes {
             chave: 'desfecho', rotulo: 'Desfecho',
             valores: [{ valor: 'concluida', rotulo: 'Concluída', icone: 'certo', n: null }, { valor: 'cancelada', rotulo: 'Cancelada', icone: 'fechar', n: null }],
             escolhidos: um(filtros.desfecho), alternar: (v) => (filtros.desfecho = filtros.desfecho === v ? '' : (v as 'concluida')),
+        });
+        for (const campo of camposDaAba(ui.aba)) l.push({
+            chave: `data_${campo}`, rotulo: GRUPOS[campo].rotulo, data: true,
+            valores: Object.entries(GRUPOS[campo].opcoes).map(([k, rotulo]) => ({
+                valor: k, rotulo, icone: k === 'prazo_atrasadas' ? 'alerta' : 'calendario',
+                n: porDatas(k) ? null : conta((t) => naData(t, k, intervalo(k, this.#hoje, '', ''))),
+            })),
+            escolhidos: filtros.data in GRUPOS[campo].opcoes ? [filtros.data] : [],
+            alternar: (v) => (filtros.data = filtros.data === v ? '' : v),
         });
         l.push({
             chave: 'origem', rotulo: 'Aberta por',

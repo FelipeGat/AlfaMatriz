@@ -161,6 +161,56 @@ const testes = {
         await p.foto('04-filtro-vigia-celular');
         igual(p.erros, [], 'erros');
     },
+    async 'filtro por data: criação, prazo, atrasadas e entre datas'() {
+        const p = await pagina(NORMAL);
+        const q = await (await fetch(NORMAL + 'api/quadro')).json();
+        const iso = (em) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(em * 1000);
+        const hoje = iso(q.agora);
+        const escolher = async (valor) => { await p.locator('[data-filtro=data]').click(); await p.locator(`[data-valor=${valor}]`).click(); };
+        const ver = (n) => p.getByText(n === 123 ? '123 em curso' : `${n} de 123 em curso`, { exact: true }).waitFor();
+        const quantas = (f) => q.tarefas.filter(f).length;
+
+        const atrasadas = quantas((t) => t.etapa !== 'em_producao' && [t.prazo, t.combinado_para].some((d) => d && d < hoje));
+        certo(atrasadas > 0 && atrasadas < 123, 'a demonstração tem atrasadas');
+        await escolher('prazo_atrasadas');
+        await ver(atrasadas);
+        await p.waitForFunction(() => location.search.includes('data=prazo_atrasadas'));
+        await p.reload();
+        await ver(atrasadas);
+        await p.locator('[data-filtro=data]').click();
+        await p.foto('04-filtro-data');
+        await p.keyboard.press('Escape');
+
+        const semana = iso(q.agora - 6 * 86400);
+        await escolher('criada_7d');
+        await ver(quantas((t) => iso(t.criada_em) >= semana));
+
+        // Sem nenhuma data, "Entre datas" ainda não recorta; o menu fica aberto para preencher.
+        await escolher('criada_datas');
+        await ver(123);
+        const datas = p.locator('[data-secao=data_criada] input[type=date]');
+        await datas.nth(1).fill(semana);
+        await ver(quantas((t) => iso(t.criada_em) <= semana));
+        const mes = iso(q.agora - 30 * 86400);
+        await datas.nth(0).fill(mes);
+        const entre = quantas((t) => iso(t.criada_em) >= mes && iso(t.criada_em) <= semana);
+        await ver(entre);
+        await p.foto('04-filtro-entre-datas');
+        await p.keyboard.press('Escape');
+        await p.semVazar('filtro por data');
+        await p.reload();
+        await ver(entre);
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
+        await ver(123);
+
+        await p.setViewportSize(CELULAR);
+        await p.locator('[data-filtro=mais]').click();
+        await p.locator('[data-valor=prazo_datas]').click();
+        await p.locator('[data-secao=data_prazo] input[type=date]').first().fill(hoje);
+        await p.semVazar('filtro por data no celular');
+        await p.foto('04-filtro-data-celular');
+        igual(p.erros, [], 'erros');
+    },
     async 'chip de situação liga e desliga'() {
         const p = await pagina(NORMAL);
         const chip = p.getByRole('button', { name: /^\d+ travadas$/ });

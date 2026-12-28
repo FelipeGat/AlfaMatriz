@@ -1,6 +1,7 @@
 import { pedir } from './api';
+import { campoDe, camposDaAba, diaValido, existe, intervalo, naData, porDatas } from './datas';
 import { quadro } from './quadro.svelte';
-import { achatar, ORIGENS } from './texto';
+import { achatar, diaIso, ORIGENS } from './texto';
 import type { Etapa, Prioridade, Tarefa } from './tipos';
 import { ui } from './ui.svelte';
 
@@ -65,6 +66,16 @@ class Filtros {
     tipo = $state('');
     /** Quem abriu: o vigia de logs ou uma pessoa. */
     origem = $state<Origem | ''>('');
+    /** A opção escolhida (`criada_7d`) e, no "Entre datas", as duas pontas. */
+    data = $state('');
+    dataDe = $state('');
+    dataAte = $state('');
+    /** Muda uma vez por dia, e não a cada volta do relógio. */
+    #hoje = $derived(diaIso(quadro.agora));
+    intervalo = $derived(this.data ? intervalo(this.data, this.#hoje, this.dataDe, this.dataAte) : { de: '', ate: '' });
+    /** A opção que vale na aba. "Entre datas" sem nenhuma data ainda não filtra. */
+    #dataEm = (aba: string) => (this.data && camposDaAba(aba).includes(campoDe(this.data)) && (this.intervalo.de || this.intervalo.ate) ? this.data : '');
+    dataAtiva = $derived(this.#dataEm(ui.aba));
     prioridades = $state<Prioridade[]>([]);
     situacao = $state<Situacao | ''>('');
     /** Só nas Arquivadas: por que saiu do quadro. */
@@ -91,6 +102,10 @@ class Filtros {
         this.tipo = p.get('tipo') ?? '';
         const origem = p.get('origem') ?? '';
         this.origem = origem in ORIGENS ? (origem as Origem) : '';
+        const data = p.get('data') ?? '';
+        this.data = existe(data) ? data : '';
+        this.dataDe = diaValido(p.get('data_de') ?? '');
+        this.dataAte = diaValido(p.get('data_ate') ?? '');
         this.prioridades = p.getAll('prioridade[]') as Prioridade[];
         const situacao = p.get('situacao') ?? '';
         this.situacao = situacao in SITUACOES ? (situacao as Situacao) : '';
@@ -105,12 +120,12 @@ class Filtros {
 
     /** Quantos recortes valem agora, a busca inclusive. */
     quantos = $derived(
-        [this.termo, this.sistema, this.responsavel, this.tipo, this.origem, ui.aba === 'quadro' && this.situacao,
+        [this.termo, this.sistema, this.responsavel, this.tipo, this.origem, this.dataAtiva, ui.aba === 'quadro' && this.situacao,
             ui.aba === 'arquivadas' && this.motivo, ui.aba === 'historico' && this.desfecho].filter(Boolean).length + this.prioridades.length,
     );
 
     limpar() {
-        this.busca = this.sistema = this.responsavel = this.tipo = this.origem = this.situacao = this.motivo = this.desfecho = '';
+        this.busca = this.sistema = this.responsavel = this.tipo = this.origem = this.data = this.dataDe = this.dataAte = this.situacao = this.motivo = this.desfecho = '';
         this.prioridades = [];
     }
 
@@ -119,6 +134,13 @@ class Filtros {
         if (ui.aba === 'historico') p.set('aba', 'historico');
         for (const campo of ['busca', 'sistema', 'responsavel', 'tipo', 'origem'] as const) {
             if (this[campo].trim()) p.set(campo, this[campo].trim());
+        }
+        if (this.dataAtiva) {
+            p.set('data', this.dataAtiva);
+            if (porDatas(this.dataAtiva)) {
+                if (this.intervalo.de) p.set('data_de', this.intervalo.de);
+                if (this.intervalo.ate) p.set('data_ate', this.intervalo.ate);
+            }
         }
         for (const x of this.prioridades) p.append('prioridade[]', x);
         if (ui.aba === 'arquivadas') {
@@ -141,6 +163,13 @@ class Filtros {
         const p = new URLSearchParams({ pagina: String(this.pagina) });
         for (const campo of ['busca', 'sistema', 'responsavel', 'tipo', 'origem', 'desfecho'] as const) {
             if (this[campo].trim()) p.set(campo, this[campo].trim());
+        }
+        const data = this.#dataEm('historico');
+        if (data) {
+            // O servidor recebe os dias prontos: a conta de "últimos 7 dias" fica num lugar só.
+            p.set('data', campoDe(data));
+            if (this.intervalo.de) p.set('data_de', this.intervalo.de);
+            if (this.intervalo.ate) p.set('data_ate', this.intervalo.ate);
         }
         if (this.prioridades.length) p.set('prioridade', this.prioridades.join(','));
         return p.toString();
@@ -182,6 +211,7 @@ class Filtros {
                 : this.responsavel && String(t.responsavel) !== this.responsavel) return false;
             if (this.tipo && t.tipo !== this.tipo) return false;
             if (this.origem && !!t.do_vigia !== (this.origem === 'vigia')) return false;
+            if (this.dataAtiva && !naData(t, this.dataAtiva, this.intervalo)) return false;
             if (this.prioridades.length && !this.prioridades.includes(t.prioridade)) return false;
             if (this.situacao && ui.aba === 'quadro' && !naSituacao[this.situacao](t)) return false;
             if (this.motivo && ui.aba === 'arquivadas' && t.arquivada?.motivo !== this.motivo) return false;

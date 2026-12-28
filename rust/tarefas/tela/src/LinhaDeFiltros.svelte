@@ -1,5 +1,6 @@
 <script lang="ts">
     import { MediaQuery } from 'svelte/reactivity';
+    import { emPalavras } from './datas';
     import { filtros } from './filtros.svelte';
     import Icone from './Icone.svelte';
     import MenuDoFiltro from './MenuDoFiltro.svelte';
@@ -28,7 +29,7 @@
     });
     let resto = $derived(pessoas.valores.length - fila.length);
     let outros = $derived([
-        ...recortes.lista.filter((r) => r.chave !== 'prioridade' && (!largo.current || (r.chave !== 'responsavel' && r.chave !== 'sistema'))),
+        ...recortes.lista.filter((r) => r.chave !== 'prioridade' && (!largo.current || (r.chave !== 'responsavel' && r.chave !== 'sistema' && !r.data))),
         ...(ui.aba === 'historico' ? [] : [recortes.agrupar]),
     ]);
     let ligadosNoMais = $derived(outros.filter((r) => r.escolhidos.length).length);
@@ -68,6 +69,11 @@
     <button type="button" data-filtro="sistema" onclick={() => (aberto = aberto === 'sistema' ? '' : 'sistema')} aria-expanded={aberto === 'sistema'} class="{botao} {doSistema ? 'border-brand bg-nav-active text-ink' : 'border-line bg-input text-ink-dim hover:text-ink'}">
         {#if doSistema}<Sinal v={doSistema} />{doSistema.rotulo}{:else}<span class="h-4 w-4 text-ink-mute"><Icone nome="grade" peso={1.6} /></span>Sistema{/if}<span class="h-2.5 w-2.5 text-ink-mute"><Icone nome="seta" peso={2.2} /></span></button>
     {#if aberto === 'sistema'}<MenuDoFiltro recortes={[sistema]} fechar={() => (aberto = '')} />{/if}
+</div>
+<div class="relative max-md:hidden">
+    <button type="button" data-filtro="data" onclick={() => (aberto = aberto === 'data' ? '' : 'data')} aria-expanded={aberto === 'data'} class="{botao} {filtros.dataAtiva ? 'border-brand bg-nav-active text-ink' : 'border-line bg-input text-ink-dim hover:text-ink'}">
+        <span class="h-4 w-4 text-ink-mute"><Icone nome="calendario" peso={1.6} /></span>{filtros.dataAtiva ? emPalavras(filtros.dataAtiva, filtros.intervalo) : 'Data'}<span class="h-2.5 w-2.5 text-ink-mute"><Icone nome="seta" peso={2.2} /></span></button>
+    {#if aberto === 'data'}<MenuDoFiltro recortes={recortes.lista.filter((r) => r.data)} fechar={() => (aberto = '')} />{/if}
 </div>
 <div class="relative">
     <button type="button" data-filtro="mais" onclick={() => (aberto = aberto === 'mais' ? '' : 'mais')} aria-expanded={aberto === 'mais'} class="{botao} {ligadosNoMais ? 'border-brand bg-nav-active text-ink' : 'border-line bg-input text-ink-dim hover:text-ink'}">

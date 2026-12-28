@@ -159,6 +159,47 @@ async fn separa_o_que_o_vigia_de_logs_abriu() {
 }
 
 #[tokio::test]
+async fn historico_pela_data() {
+    let Some(banco) = preparar("datas").await else {
+        eprintln!("PULADO: sem MySQL");
+        return;
+    };
+    // A 30 reabriu e encerrou de novo em dezembro; a 31 foi editada depois de encerrada; a 32 não tem linha do tempo.
+    banco
+        .pool()
+        .execute(sqlx::raw_sql(
+            "DELETE FROM tarefas WHERE id = 3;
+             INSERT INTO tarefas (id,titulo,tipo,prioridade,status,criado_por_id,created_at,updated_at) VALUES
+               (30,'Reaberta','bug','media','concluida',1,'2026-10-01 08:00:00','2026-12-05 09:00:00'),
+               (31,'Editada depois','bug','media','cancelada',1,'2026-11-01 00:00:00','2026-12-20 09:00:00'),
+               (32,'Antiga','bug','media','concluida',1,'2026-11-30 23:59:59','2026-12-31 23:59:59');
+             INSERT INTO tarefa_eventos (tarefa_id,para_status,entrou_em) VALUES
+               (30,'concluida','2026-11-12 09:00:00'),(30,'concluida','2026-12-05 09:00:00'),(31,'cancelada','2026-11-30 23:59:59')",
+        ))
+        .await
+        .unwrap();
+    for (data, de, ate, esperadas) in [
+        ("encerrada", "2026-11-01", "2026-11-30", vec![31]),
+        ("encerrada", "2026-12-01", "2026-12-31", vec![30, 32]),
+        ("encerrada", "", "2026-12-05", vec![30, 31]),
+        ("criada", "2026-11-01", "2026-11-30", vec![31, 32]),
+        ("criada", "2026-11-02", "", vec![32]),
+        ("criada", "2026-02-31", "ontem", vec![30, 31, 32]),
+        ("prazo", "2026-11-01", "2026-11-30", vec![30, 31, 32]),
+    ] {
+        let f = tarefas::banco::FiltroDoHistorico { data: data.into(), data_de: de.into(), data_ate: ate.into(), ..Default::default() };
+        let h = banco.historico(&f).await.unwrap();
+        let mut ids: Vec<Id> = h.tarefas.iter().map(|e| e.tarefa.id).collect();
+        ids.sort();
+        assert_eq!((ids, h.total as usize), (esperadas.clone(), esperadas.len()), "{data} {de} {ate}");
+        if let Some(e) = h.tarefas.iter().find(|e| e.tarefa.id == 31) {
+            // A data da coluna é a do encerramento, e não a da última edição.
+            assert_eq!(e.encerrada_em - e.tarefa.criada_em, e.ciclo);
+        }
+    }
+}
+
+#[tokio::test]
 async fn o_sino_de_cada_pessoa() {
     let Some(banco) = preparar("sino").await else {
         eprintln!("PULADO: sem MySQL");
