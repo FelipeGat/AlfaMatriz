@@ -1,7 +1,7 @@
 # O que está em produção no AlfaMatriz
 
 A produção é sempre a tag mais recente desta lista. Quem cria a tag atualiza as duas partes na mesma
-hora (regra no `~/dev/CLAUDE.md`, "Subidas"). Neste sistema a tag sai da própria `main`, então o que
+hora (regra no `~/dev/CLAUDE.md`, "Lista do que está em produção"). Neste sistema a tag sai da própria `main`, então o que
 falta subir também aparece em `git log v2026.12.28..origin/main`; este arquivo diz qual tarefa está pronta.
 
 ## Na main, esperando subir
