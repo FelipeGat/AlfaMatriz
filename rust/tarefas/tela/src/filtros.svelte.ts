@@ -1,6 +1,6 @@
 import { pedir } from './api';
 import { quadro } from './quadro.svelte';
-import { achatar } from './texto';
+import { achatar, ORIGENS } from './texto';
 import type { Etapa, Prioridade, Tarefa } from './tipos';
 import { ui } from './ui.svelte';
 
@@ -12,6 +12,7 @@ export const SITUACOES = {
     para_arquivar: 'Paradas (p/ arquivar)',
 } as const;
 export type Situacao = keyof typeof SITUACOES;
+export type Origem = keyof typeof ORIGENS;
 export type Raias = 'nenhuma' | 'responsavel' | 'sistema';
 
 export const naSituacao: Record<Situacao, (t: Tarefa) => boolean> = {
@@ -62,6 +63,8 @@ class Filtros {
     sistema = $state('');
     responsavel = $state('');
     tipo = $state('');
+    /** Quem abriu: o vigia de logs ou uma pessoa. */
+    origem = $state<Origem | ''>('');
     prioridades = $state<Prioridade[]>([]);
     situacao = $state<Situacao | ''>('');
     /** Só nas Arquivadas: por que saiu do quadro. */
@@ -86,6 +89,8 @@ class Filtros {
         this.sistema = p.get('sistema') ?? '';
         this.responsavel = p.get('responsavel') ?? '';
         this.tipo = p.get('tipo') ?? '';
+        const origem = p.get('origem') ?? '';
+        this.origem = origem in ORIGENS ? (origem as Origem) : '';
         this.prioridades = p.getAll('prioridade[]') as Prioridade[];
         const situacao = p.get('situacao') ?? '';
         this.situacao = situacao in SITUACOES ? (situacao as Situacao) : '';
@@ -100,19 +105,19 @@ class Filtros {
 
     /** Quantos recortes valem agora, a busca inclusive. */
     quantos = $derived(
-        [this.termo, this.sistema, this.responsavel, this.tipo, ui.aba === 'quadro' && this.situacao,
+        [this.termo, this.sistema, this.responsavel, this.tipo, this.origem, ui.aba === 'quadro' && this.situacao,
             ui.aba === 'arquivadas' && this.motivo, ui.aba === 'historico' && this.desfecho].filter(Boolean).length + this.prioridades.length,
     );
 
     limpar() {
-        this.busca = this.sistema = this.responsavel = this.tipo = this.situacao = this.motivo = this.desfecho = '';
+        this.busca = this.sistema = this.responsavel = this.tipo = this.origem = this.situacao = this.motivo = this.desfecho = '';
         this.prioridades = [];
     }
 
     guardarNoEndereco() {
         const p = new URLSearchParams();
         if (ui.aba === 'historico') p.set('aba', 'historico');
-        for (const campo of ['busca', 'sistema', 'responsavel', 'tipo'] as const) {
+        for (const campo of ['busca', 'sistema', 'responsavel', 'tipo', 'origem'] as const) {
             if (this[campo].trim()) p.set(campo, this[campo].trim());
         }
         for (const x of this.prioridades) p.append('prioridade[]', x);
@@ -134,7 +139,7 @@ class Filtros {
     /** O que vai na pergunta ao Histórico, que é paginado no servidor. */
     get paraOHistorico(): string {
         const p = new URLSearchParams({ pagina: String(this.pagina) });
-        for (const campo of ['busca', 'sistema', 'responsavel', 'tipo', 'desfecho'] as const) {
+        for (const campo of ['busca', 'sistema', 'responsavel', 'tipo', 'origem', 'desfecho'] as const) {
             if (this[campo].trim()) p.set(campo, this[campo].trim());
         }
         if (this.prioridades.length) p.set('prioridade', this.prioridades.join(','));
@@ -176,6 +181,7 @@ class Filtros {
                 ? t.responsavel
                 : this.responsavel && String(t.responsavel) !== this.responsavel) return false;
             if (this.tipo && t.tipo !== this.tipo) return false;
+            if (this.origem && !!t.do_vigia !== (this.origem === 'vigia')) return false;
             if (this.prioridades.length && !this.prioridades.includes(t.prioridade)) return false;
             if (this.situacao && ui.aba === 'quadro' && !naSituacao[this.situacao](t)) return false;
             if (this.motivo && ui.aba === 'arquivadas' && t.arquivada?.motivo !== this.motivo) return false;

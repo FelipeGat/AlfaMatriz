@@ -69,6 +69,10 @@ fn progresso(linha: &MySqlRow) -> sqlx::Result<Progresso> {
     })
 }
 
+/// 1 se a tarefa `t` foi aberta pela conta do vigia de logs (`User::EMAIL_DO_VIGIA`, no PHP).
+const DO_VIGIA: &str = "CAST(EXISTS (SELECT 1 FROM users v WHERE v.id = t.criado_por_id
+    AND v.email = 'vigia-de-logs@alfamatriz.interno') AS SIGNED)";
+
 impl Banco {
     pub async fn ligar(opcoes: MySqlConnectOptions) -> sqlx::Result<Self> {
         // Sem fuso na conexão, como o PHP: o sqlx pediria UTC, e as colunas `timestamp`
@@ -107,7 +111,7 @@ impl Banco {
     pub async fn cartoes(c: &mut MySqlConnection, recorte: &Recorte) -> sqlx::Result<Vec<Tarefa>> {
         let recorte = recorte.sql();
         let linhas = sqlx::query(AssertSqlSafe(format!("SELECT t.id, t.titulo, t.resumo, t.tipo, t.prioridade, t.status, t.ordem, t.sistema_id,
-                    t.responsavel_id, t.criado_por_id, t.created_at, t.updated_at, t.prazo, t.combinado_para,
+                    t.responsavel_id, t.criado_por_id, {DO_VIGIA} AS do_vigia, t.created_at, t.updated_at, t.prazo, t.combinado_para,
                     t.pedido_por, t.bloqueado_em, t.bloqueio_motivo, t.retorno_de, t.retorno_motivo,
                     t.pergunta_em, t.pergunta_para_id, t.rodadas, t.versao_producao,
                     t.tarefa_pai_id, pai.titulo AS pai_titulo, t.interlocutor_id, t.pergunta_de_id,
@@ -141,6 +145,7 @@ impl Banco {
             t.sistema = l.try_get("sistema_id")?;
             t.responsavel = l.try_get("responsavel_id")?;
             t.criada_por = l.try_get("criado_por_id")?;
+            t.do_vigia = l.try_get::<i64, _>("do_vigia")? == 1;
             t.prazo = l.try_get::<Option<NaiveDate>, _>("prazo")?;
             t.combinado_para = l.try_get::<Option<NaiveDate>, _>("combinado_para")?;
             t.tem_cliente = texto(l, "pedido_por")?.is_some();
@@ -425,6 +430,11 @@ impl Banco {
             if Tipo::da_chave(&f.tipo).is_some() {
                 q.push(" AND t.tipo = ").push_bind(f.tipo.clone());
             }
+            match f.origem.as_str() {
+                "vigia" => q.push(" AND ").push(DO_VIGIA).push(" = 1"),
+                "pessoas" => q.push(" AND ").push(DO_VIGIA).push(" = 0"),
+                _ => &mut q,
+            };
             let prioridades: Vec<Prioridade> = f.prioridade.split(',').filter_map(Prioridade::da_chave).collect();
             if !prioridades.is_empty() {
                 q.push(" AND t.prioridade IN (");
@@ -547,6 +557,8 @@ pub struct FiltroDoHistorico {
     pub responsavel: String,
     pub prioridade: String,
     pub tipo: String,
+    /// `vigia` ou `pessoas`: quem abriu.
+    pub origem: String,
     pub desfecho: String,
     pub pagina: u64,
 }

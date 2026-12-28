@@ -13,6 +13,9 @@ export const TIPOS: Record<Tipo, string> = {
     operacional: 'Operacional',
 };
 
+/** Quem abriu a tarefa. */
+export const ORIGENS = { vigia: 'Vigia de logs', pessoas: 'Pessoas' } as const;
+
 /** "3h" quer dizer a mesma coisa em todas as telas: arredonda sempre para baixo. */
 export function duracao(segundos: number): string {
     if (segundos < 60) return 'agora';

@@ -133,6 +133,32 @@ async fn le_do_banco_o_mesmo_que_a_tela_do_php_mostra() {
 }
 
 #[tokio::test]
+async fn separa_o_que_o_vigia_de_logs_abriu() {
+    let Some(banco) = preparar("origem").await else {
+        eprintln!("PULADO: sem MySQL");
+        return;
+    };
+    banco
+        .pool()
+        .execute(sqlx::raw_sql(
+            "INSERT INTO users (id,name,email,password,deleted_at) VALUES (9,'Vigia de logs','vigia-de-logs@alfamatriz.interno','x',NOW());
+             INSERT INTO tarefas (id,titulo,tipo,prioridade,status,criado_por_id,created_at,updated_at) VALUES
+               (20,'Erro do log','bug','media','backlog',9,NOW(),NOW()),(21,'Erro resolvido','bug','media','concluida',9,NOW(),NOW())",
+        ))
+        .await
+        .unwrap();
+    let q = banco.quadro().await.unwrap();
+    assert!(q.tarefas[&20].do_vigia && !q.tarefas[&1].do_vigia && !q.tarefas[&2].do_vigia);
+
+    for (origem, esperadas) in [("vigia", vec![21]), ("pessoas", vec![3]), ("marte", vec![3, 21])] {
+        let f = tarefas::banco::FiltroDoHistorico { origem: origem.into(), ..Default::default() };
+        let mut ids: Vec<Id> = banco.historico(&f).await.unwrap().tarefas.iter().map(|e| e.tarefa.id).collect();
+        ids.sort();
+        assert_eq!(ids, esperadas, "{origem}");
+    }
+}
+
+#[tokio::test]
 async fn o_sino_de_cada_pessoa() {
     let Some(banco) = preparar("sino").await else {
         eprintln!("PULADO: sem MySQL");
