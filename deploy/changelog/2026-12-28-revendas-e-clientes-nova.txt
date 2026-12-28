@@ -1,0 +1,23 @@
+<b>📋 AlfaMatriz — Changelog 28/12/2026</b>
+<i>Revendas e clientes refeita</i>
+
+<b>🏢 Revendas e clientes</b>
+• <b>Tecnologia nova:</b> a tela saiu do PHP e roda em Rust. Cadastros, login e permissões são os mesmos.
+• Revendas e clientes ficam na mesma tela, cada um na sua aba.
+• Fichas organizadas em quadros: cada assunto no seu lugar, com o nome do campo em cima do valor.
+
+<b>🔑 Licenças</b>
+• Ficam no alto da ficha do cliente, em "Sistemas e licenças": liberar, renovar, suspender e reativar.
+• <b>Cliente suspenso</b> continua na ficha e pode ser reativado ali mesmo.
+• Renovar duas vezes sem querer não é mais possível: o sistema avisa que já há renovação agendada.
+
+<b>🛠️ Correção</b>
+• Quem já tinha renovação agendada podia receber erro ao suspender ou renovar. Agora vale sempre a licença de hoje.
+
+<b>✅ Cadastro</b>
+• Avisa quando o CPF ou CNPJ já existe, mesmo digitado com pontuação diferente.
+
+<b>🔗 Acesso</b>
+• O menu e os links antigos já abrem a tela nova. Se ela sair do ar, a antiga abre no lugar.
+
+<i>Alfa Soluções Tecnológicas</i>
