@@ -562,7 +562,7 @@ impl Acao {
         {
             let link = limpo(l);
             if link.as_deref().is_some_and(|l| !link_do_t3(l)) {
-                return regra("Use o link da conversa do T3, no formato https://app.t3.codes/threads/<ambiente>/<conversa>.");
+                return regra("Use o link do T3, no formato https://app.t3.codes/threads/<ambiente>/<conversa>.");
             }
             campos.push(("conversa_t3", link.into()));
         }

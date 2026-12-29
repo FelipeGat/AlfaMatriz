@@ -112,8 +112,8 @@
                 <span class="font-mono font-medium text-ink">#{id}</span></p>
             <!-- Onde a tarefa está sendo feita, no T3. A "Conversa" ao lado é o chat do time. -->
             {#if d?.conversa_t3}
-                <a href={d.conversa_t3} target="_blank" rel="noopener noreferrer" data-conversa-t3 title="Abrir a conversa desta tarefa no T3" class="{botao} px-2 whitespace-nowrap">
-                    <span class="h-4 w-4"><Icone nome="abrir-fora" /></span><span class="max-sm:sr-only">Abrir conversa</span></a>
+                <a href={d.conversa_t3} target="_blank" rel="noopener noreferrer" data-conversa-t3 title="Abrir esta tarefa no T3" class="{botao} px-2 whitespace-nowrap">
+                    <span class="h-4 w-4"><Icone nome="abrir-fora" /></span><span class="max-sm:sr-only">Abrir no T3</span></a>
             {/if}
             {#if d?.conversa}
                 <button type="button" onclick={() => (ui.parte = ui.parte === 'conversa' ? 'tarefa' : 'conversa')} aria-pressed={ui.parte === 'conversa'} class="{botao} px-2 {ui.parte === 'conversa' ? '!bg-chip !text-ink' : ''}">

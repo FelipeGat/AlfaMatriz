@@ -197,7 +197,7 @@ const testes = {
         igual(await um('SELECT COUNT(*) FROM tarefa_anexos WHERE tarefa_id=?', [t.id]), 1, 'anexo');
         await p.card(t.id).waitFor();
     },
-    async 'o botão Abrir conversa do T3 é só de uma conta'() {
+    async 'o botão Abrir no T3 é só de uma conta'() {
         const link = 'https://app.t3.codes/threads/0a1b-2c3d/e3ba0367';
         const id = await nasceu('Tarefa ligada', { status: 'aberta', responsavel_id: 2 });
         const vizinha = await nasceu('Vizinha do T3');
@@ -205,14 +205,14 @@ const testes = {
         const p = await como(1);
         await p.card(id).click();
         const f = p.getByRole('dialog');
-        const campo = f.getByLabel('Link da conversa no T3');
+        const campo = f.getByLabel('Link do T3 desta tarefa');
         await campo.fill(link);
         await campo.press('Enter');
-        await f.getByRole('link', { name: 'Abrir conversa' }).waitFor();
+        await f.getByRole('link', { name: 'Abrir no T3' }).waitFor();
         igual((await linha(id)).conversa_t3, link, 'gravado');
         await p.foto('t3-pagina');
         await f.getByRole('button', { name: 'Fechar', exact: true }).click();
-        const botao = p.card(id).getByRole('link', { name: 'Abrir conversa' });
+        const botao = p.card(id).getByRole('link', { name: 'Abrir no T3' });
         await botao.waitFor();
         igual([await botao.getAttribute('href'), await botao.getAttribute('target')], [link, '_blank'], 'leva ao T3');
         await p.foto('t3-cartao');
@@ -232,7 +232,7 @@ const testes = {
         igual(await bia.evaluate(async () => 't3' in await (await fetch('api/conversas')).json()), false, 'o link nem chega ao navegador dos outros');
         await bia.card(id).click();
         await bia.getByRole('dialog').getByText('Quem pediu').waitFor();
-        igual([await bia.locator('[data-conversa-t3]').count(), await bia.getByText('Conversa T3').count()], [0, 0], 'os outros não veem');
+        igual([await bia.locator('[data-conversa-t3]').count(), await bia.getByText('Link do T3').count()], [0, 0], 'os outros não veem');
         await sql("UPDATE users SET email='ana@x' WHERE id=1");
         await sql('DELETE FROM tarefa_eventos WHERE tarefa_id IN (?)', [[id, vizinha]]);
         await sql('DELETE FROM tarefas WHERE id IN (?)', [[id, vizinha]]);

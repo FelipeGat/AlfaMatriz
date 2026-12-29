@@ -115,7 +115,7 @@
         {#if ficha.edita}{@render dia('combinado_para', 'Prazo combinado com o cliente')}{/if}
     </Propriedade>
     {#if d?.conversa_t3 !== undefined}
-        <Propriedade rotulo="Conversa T3" editavel={ficha.edita} dica="Só você vê. O link vira o botão Abrir conversa.">{@render linha('conversa_t3', 'Link da conversa no T3', 'Colar o link')}</Propriedade>
+        <Propriedade rotulo="Link do T3" editavel={ficha.edita} dica="Só você vê. O link vira o botão Abrir no T3.">{@render linha('conversa_t3', 'Link do T3 desta tarefa', 'Colar o link')}</Propriedade>
     {/if}
     <Propriedade rotulo={ficha.encerrada ? 'Encerrada em' : 'Nesta etapa'} dica="{quadro.etapa(t.etapa).rotulo} desde {dataEHora(t.entrou_em)}">
         <span class="font-normal text-ink-dim">{ficha.encerrada ? dataEHora(t.entrou_em) : ha === 'agora' ? 'Desde agora' : `Há ${ha}`}</span>

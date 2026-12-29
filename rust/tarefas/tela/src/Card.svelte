@@ -275,9 +275,9 @@
 
     {#if t3}
         <!-- Arrastar pelo botão levaria o link, e não o card. -->
-        <a href={t3} target="_blank" rel="noopener noreferrer" draggable="false" data-conversa-t3 onclick={parar} title="Abrir a conversa desta tarefa no T3"
+        <a href={t3} target="_blank" rel="noopener noreferrer" draggable="false" data-conversa-t3 onclick={parar} title="Abrir esta tarefa no T3"
            class="{pequeno} mt-2 flex w-full items-center justify-center gap-1.5 border-btn-line text-ink-dim hover:bg-chip hover:text-ink">
-            <span class="h-3 w-3 shrink-0"><Icone nome="abrir-fora" peso={1.9} /></span>Abrir conversa</a>
+            <span class="h-3 w-3 shrink-0"><Icone nome="abrir-fora" peso={1.9} /></span>Abrir no T3</a>
     {/if}
 
     <div data-card-rodape class="mt-[9px] pt-[9px] border-t border-rule flex items-center gap-[7px]">
