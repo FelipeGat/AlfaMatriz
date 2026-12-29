@@ -42,6 +42,8 @@ use crate::funil_demo;
 use crate::produtos::{self, Catalogo};
 use crate::projetos::{Historia as HistoriaDoProjeto, Projetos};
 use crate::projetos_demo;
+use crate::receitas::{self, Receitas};
+use crate::receitas_demo;
 use crate::produtos_demo;
 use crate::registro::{self, PESSOA};
 use crate::manutencao::{self, Atualizacoes, Erros, Programada};
@@ -363,6 +365,17 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/projetos", get(os_projetos))
         .route("/api/projetos/porta", get(porta_dos_projetos))
         .route("/api/projetos/{id}", get(historia_do_projeto))
+        .route("/api/receitas", get(as_receitas).post(criar_receita))
+        .route("/api/receitas/porta", get(porta_das_receitas))
+        .route("/api/receitas/listas", get(listas_da_receita))
+        .route("/api/receitas/baixar", post(baixar_receitas))
+        .route("/api/receitas/{id}", get(ficha_da_receita).put(mudar_receita).delete(excluir_receita))
+        .route("/api/receitas/{id}/baixar", post(baixar_receita))
+        .route("/api/receitas/{id}/desfazer", post(desfazer_recebimento))
+        .route("/api/receitas/{id}/cancelar", post(cancelar_receita))
+        .route("/api/receitas/{id}/reabrir", post(reabrir_receita))
+        .route("/api/receitas/{id}/anexos", post(anexar_a_receita).layer(DefaultBodyLimit::max(40 << 20)))
+        .route("/api/receitas/anexos/{id}", get(ver_anexo_da_receita).delete(excluir_anexo_da_receita))
         .route("/marcas/{slug}", get(marca));
     if matches!(estado.fonte, Fonte::Demo(_)) {
         rotas = rotas.route("/demo/simular", post(simular));
@@ -529,6 +542,7 @@ async fn transmitir(
     let mut carteiras = e.publicador.assinar_carteira();
     let mut catalogos = e.publicador.assinar_produtos();
     let mut faturamentos = e.publicador.assinar_faturamento();
+    let mut recebimentos = e.publicador.assinar_receitas();
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -597,6 +611,12 @@ async fn transmitir(
             _ = faturamentos.changed() => {
                 let marca = faturamentos.borrow_and_update().clone().unwrap_or_default();
                 if sessao.quem.faturamento.ler && tx.send(Ok(Event::default().event("faturamento").data(marca))).await.is_err() {
+                    return;
+                }
+            }
+            _ = recebimentos.changed() => {
+                let marca = recebimentos.borrow_and_update().clone().unwrap_or_default();
+                if sessao.quem.receitas.ler && tx.send(Ok(Event::default().event("receitas").data(marca))).await.is_err() {
                     return;
                 }
             }
@@ -1662,6 +1682,9 @@ async fn gerar_faturamento(w: Escrita, Json(p): Json<faturamento::Pedido>) -> Re
     if let Err(e) = w.publicador.atualizar_faturamento(&w.banco).await {
         eprintln!("quadro: não leu o faturamento ({e})");
     }
+    if let Err(e) = w.publicador.atualizar_receitas(&w.banco).await {
+        eprintln!("quadro: não leu as receitas ({e})");
+    }
     w.tocar_sinos().await;
     Ok(aviso(frase))
 }
@@ -1685,6 +1708,173 @@ async fn historia_do_projeto(State(e): State<Estado>, l: Leitor, Path(id): Path<
         Fonte::Banco { banco, .. } => banco.historia_do_projeto(id, l.quem()).await?,
     };
     historia.map(Json).ok_or(Falha::Acao(Erro::NaoAchou("Este projeto não existe mais.")))
+}
+
+// ---- Receitas -------------------------------------------------------------------------------
+
+fn ve_as_receitas(l: &Ligado) -> Result<(), Falha> {
+    if l.quem().receitas.ler { Ok(()) } else { Err(sem_permissao()) }
+}
+
+async fn porta_das_receitas(l: Ligado) -> Resposta<StatusCode> {
+    ve_as_receitas(&l)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn as_receitas(State(e): State<Estado>, l: Ligado, Query(q): Query<receitas::Quando>) -> Resposta<Json<Receitas>> {
+    ve_as_receitas(&l)?;
+    let periodo = q.periodo(registro::agora().date());
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => receitas_demo::receitas(periodo, registro::agora().date(), demo.1),
+        Fonte::Banco { banco, .. } => banco.receitas(periodo).await?,
+    }))
+}
+
+async fn ficha_da_receita(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta<Json<receitas::Ficha>> {
+    ve_as_receitas(&l)?;
+    let ficha = match &e.fonte {
+        Fonte::Demo(demo) => receitas_demo::ficha(id, registro::agora(), demo.1),
+        Fonte::Banco { banco, .. } => banco.ficha_da_receita(id, l.quem()).await?,
+    };
+    ficha.map(Json).ok_or(Falha::Acao(Erro::NaoAchou("Esta receita não existe mais.")))
+}
+
+/// Revendas, clientes e produtos, para o formulário. Só quem lança ou muda precisa deles.
+async fn listas_da_receita(State(e): State<Estado>, l: Ligado) -> Resposta<Json<receitas::Listas>> {
+    if !(l.quem().receitas.incluir || l.quem().receitas.editar) {
+        return Err(sem_permissao());
+    }
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => receitas_demo::listas(demo.1),
+        Fonte::Banco { banco, .. } => banco.listas_da_receita().await?,
+    }))
+}
+
+/// Grava e avisa quem mais está olhando. A cobrança da revenda aparece também no Faturamento.
+async fn valer_nas_receitas(w: &Escrita, a: Acao) -> Result<(), Falha> {
+    a.valer().await?;
+    if let Err(e) = w.publicador.atualizar_faturamento(&w.banco).await {
+        eprintln!("quadro: não leu o faturamento ({e})");
+    }
+    if let Err(e) = w.publicador.atualizar_receitas(&w.banco).await {
+        eprintln!("quadro: não leu as receitas ({e})");
+    }
+    Ok(())
+}
+
+async fn criar_receita(w: Escrita, Json(d): Json<receitas::Dados>) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.incluir)?;
+    let mut a = w.acao().await?;
+    let id = a.criar_receita(d).await?;
+    valer_nas_receitas(&w, a).await?;
+    Ok(Json(json!({ "aviso": "Receita lançada.", "id": id })))
+}
+
+async fn mudar_receita(w: Escrita, Path(id): Path<Id>, Json(d): Json<receitas::Dados>) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.editar)?;
+    let mut a = w.acao().await?;
+    a.mudar_receita(id, d).await?;
+    valer_nas_receitas(&w, a).await?;
+    Ok(aviso("Receita atualizada."))
+}
+
+async fn excluir_receita(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.excluir)?;
+    let mut a = w.acao().await?;
+    let caminhos = a.excluir_receita(id).await?;
+    valer_nas_receitas(&w, a).await?;
+    anexos::apagar(&w.casa.pasta, &caminhos).await;
+    Ok(aviso("Receita removida."))
+}
+
+async fn baixar_receita(w: Escrita, Path(id): Path<Id>, Json(b): Json<receitas::Baixa>) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.editar)?;
+    let mut a = w.acao().await?;
+    a.baixar_receita(id, b).await?;
+    valer_nas_receitas(&w, a).await?;
+    Ok(aviso("Recebida. A entrada está no Caixa."))
+}
+
+async fn baixar_receitas(w: Escrita, Json(b): Json<receitas::BaixaDeVarias>) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.editar)?;
+    let mut a = w.acao().await?;
+    let n = a.baixar_receitas(b).await?;
+    valer_nas_receitas(&w, a).await?;
+    Ok(aviso(if n == 1 { "Recebida. A entrada está no Caixa.".into() } else { format!("{n} receitas recebidas. As entradas estão no Caixa.") }))
+}
+
+async fn desfazer_recebimento(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.editar)?;
+    let mut a = w.acao().await?;
+    a.desfazer_recebimento(id).await?;
+    valer_nas_receitas(&w, a).await?;
+    Ok(aviso("Recebimento desfeito. A entrada saiu do Caixa."))
+}
+
+async fn cancelar_receita(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.editar)?;
+    let mut a = w.acao().await?;
+    a.cancelar_receita(id, true).await?;
+    valer_nas_receitas(&w, a).await?;
+    Ok(aviso("Receita cancelada."))
+}
+
+async fn reabrir_receita(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.editar)?;
+    let mut a = w.acao().await?;
+    a.cancelar_receita(id, false).await?;
+    valer_nas_receitas(&w, a).await?;
+    Ok(aviso("Receita em aberto de novo."))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DoAnexo {
+    tipo: String,
+}
+
+async fn anexar_a_receita(w: Escrita, Path(id): Path<Id>, corpo: Multipart) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.incluir)?;
+    let (d, arquivos) = formulario::<DoAnexo>(corpo).await?;
+    if arquivos.is_empty() {
+        return regra("Escolha um arquivo.")?;
+    }
+    anexos::conferir(&arquivos, false, Dono::Receita)?;
+    let mut a = w.acao().await?;
+    let prontos = anexos::gravar(&w.casa.pasta, arquivos, Dono::Receita).await?;
+    let gravou = match a.anexar_a_receita(id, &d.tipo, &prontos).await {
+        Ok(()) => valer_nas_receitas(&w, a).await,
+        Err(e) => Err(e.into()),
+    };
+    if gravou.is_err() {
+        anexos::apagar_prontos(&w.casa.pasta, &prontos).await;
+    }
+    gravou.map(|()| feito())
+}
+
+async fn ver_anexo_da_receita(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta<Response> {
+    if !(l.quem().receitas.ler && l.quem().receitas.baixar) {
+        return Err(sem_permissao());
+    }
+    let sumiu = || Erro::NaoAchou("Anexo não encontrado no servidor.");
+    let Fonte::Banco { banco, casa, .. } = &e.fonte else { return Err(sumiu().into()) };
+    let (receita, caminho, nome) = banco.arquivo_da_receita(id).await?.ok_or_else(sumiu)?;
+    let arquivo = anexos::dentro(&casa.pasta, &caminho).ok_or_else(sumiu)?;
+    let bytes = tokio::fs::read(arquivo).await.map_err(|_| sumiu())?;
+    banco.anotar_download_da_receita(l.quem(), receita, &nome).await?;
+    let mut r = entregar(bytes, "application/pdf".into(), "application/pdf", nome);
+    // Guardado no navegador, o segundo download não passaria por aqui e ninguém saberia dele.
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(r)
+}
+
+async fn excluir_anexo_da_receita(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.receitas.ler && q.receitas.excluir)?;
+    let mut a = w.acao().await?;
+    let caminhos = a.excluir_anexo_da_receita(id).await?;
+    valer_nas_receitas(&w, a).await?;
+    anexos::apagar(&w.casa.pasta, &caminhos).await;
+    Ok(feito())
 }
 
 // ---- o Monitor ------------------------------------------------------------------------------

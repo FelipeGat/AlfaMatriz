@@ -253,3 +253,40 @@ async fn os_projetos_da_demonstracao() {
         assert_eq!(r.status().as_u16(), status, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn as_receitas_da_demonstracao() {
+    let app = app();
+    let d = json(&app, "/api/receitas").await;
+    let (hoje, de, ate) = (d["hoje"].as_str().unwrap(), d["periodo"]["de"].as_str().unwrap(), d["periodo"]["ate"].as_str().unwrap());
+    assert!(de <= hoje && hoje <= ate);
+    for r in d["itens"].as_array().unwrap() {
+        let f = json(&app, &format!("/api/receitas/{}", r["id"])).await;
+        assert_eq!(&f["receita"], r);
+        let linhas = f["linhas"].as_array().unwrap();
+        assert!(linhas.is_empty() || linhas.iter().map(|l| l["valor"].as_i64().unwrap()).sum::<i64>() == r["valor"].as_i64().unwrap());
+    }
+    // Endereço torto abre o mês de hoje, em vez de quebrar.
+    assert_eq!(json(&app, "/api/receitas?mes=2026-99&de=x").await["periodo"], d["periodo"]);
+    assert!(json(&app, "/api/receitas?mes=todos").await["periodo"]["de"].is_null());
+    assert!(!json(&app, "/api/receitas/listas").await["revendas"].as_array().unwrap().is_empty());
+    for (metodo, uri, corpo) in [
+        ("POST", "/api/receitas", r#"{"descricao":"X"}"#),
+        ("POST", "/api/receitas/baixar", r#"{"ids":[401]}"#),
+        ("PUT", "/api/receitas/401", r#"{"valor":1}"#),
+        ("DELETE", "/api/receitas/401", ""),
+        ("POST", "/api/receitas/401/baixar", "{}"),
+        ("POST", "/api/receitas/401/desfazer", ""),
+        ("POST", "/api/receitas/401/cancelar", ""),
+        ("POST", "/api/receitas/401/reabrir", ""),
+        ("DELETE", "/api/receitas/anexos/1", ""),
+    ] {
+        let r = Request::builder().method(metodo).uri(uri).header("content-type", "application/json").body(Body::from(corpo)).unwrap();
+        let r = app.clone().oneshot(r).await.unwrap();
+        assert!(r.status().is_client_error() && r.status() != 404 && r.status() != 405, "{metodo} {uri}: {}", r.status());
+    }
+    for (uri, status) in [("/receitas", 200), ("/api/receitas/porta", 204), ("/api/receitas/999", 404)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}

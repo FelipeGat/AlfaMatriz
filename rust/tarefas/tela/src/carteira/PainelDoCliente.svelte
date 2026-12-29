@@ -6,9 +6,11 @@
     import Marca from '../Marca.svelte';
     import Modal from '../Modal.svelte';
     import { quadro } from '../quadro.svelte';
+    import { receitas } from '../receitas/estado.svelte';
     import { avisar, frase } from '../recados.svelte';
     import Selo from '../Selo.svelte';
     import { diaInteiro, plural } from '../texto';
+    import { ui } from '../ui.svelte';
     import Cabeca from './Cabeca.svelte';
     import Campo from './Campo.svelte';
     import { comoCep, peloCep } from './consultas';
@@ -48,7 +50,11 @@
         const l = carteira.dados!.escolhiveis.map((r) => [String(r.id), r.nome] as const);
         return c?.revenda && c.revenda_nome && !l.some((r) => r[0] === String(c.revenda)) ? [...l, [String(c.revenda), c.revenda_nome] as const] : l;
     });
-    let cobrancas = $derived(quadro.menu?.grupos.some((g) => g.itens.some((i) => i.caminho === '/cobrancas')) ? `${quadro.casa}/cobrancas?cliente=${id}` : null);
+    let cobrancas = $derived(quadro.eu.receitas.ler);
+    function verCobrancas() {
+        receitas.ir({ cliente: String(id) });
+        ui.tela = 'receitas';
+    }
 
     // Contrato pede valor e dia juntos: enquanto faltam, a escolha fica só na tela.
     let virando = $state<{ valor: string; dia: string } | null>(null);
@@ -82,7 +88,7 @@
 </script>
 
 {#snippet itens()}
-    {#if cobrancas}<a href={cobrancas} class={item}><span class="h-4 w-4 shrink-0 text-ink-mute"><Icone nome="documento" peso={1.7} /></span>Ver as cobranças</a>{/if}
+    {#if cobrancas}<button type="button" onclick={verCobrancas} class={item}><span class="h-4 w-4 shrink-0 text-ink-mute"><Icone nome="documento" peso={1.7} /></span>Ver as cobranças</button>{/if}
     {#if edita}<button type="button" onclick={() => salvar({ ativo: !c!.ativo })} class={item}><span class="h-4 w-4 shrink-0 text-ink-mute"><Icone nome={c!.ativo ? 'arquivo' : 'voltou'} peso={1.7} /></span>{c!.ativo ? 'Marcar como inativo' : 'Marcar como ativo'}</button>{/if}
 {/snippet}
 
@@ -123,7 +129,7 @@
                     {#if ficha}<Campo rotulo="Nota fiscal" valor={ficha.nota_fiscal ? 'sim' : 'nao'} opcoes={[['sim', 'Emite'], ['nao', 'Não emite']]} salvar={(v) => salvar({ nota_fiscal: v === 'sim' })} {edita} />
                     <Dado rotulo="Em aberto" vazio={!ficha.em_aberto}>
                         {#if ficha.em_aberto}<span class="min-w-0 truncate">{reais(ficha.valor_em_aberto)} em {plural(ficha.em_aberto, 'cobrança', 'cobranças')}</span>{:else}{ficha.cobrancas ? 'Nada' : 'Nenhuma cobrança'}{/if}
-                        {#if cobrancas && ficha.cobrancas}<a href={cobrancas} class="shrink-0 text-[12.5px] font-medium text-brand-text hover:underline max-md:py-3">Ver</a>{/if}
+                        {#if cobrancas && ficha.cobrancas}<button type="button" onclick={verCobrancas} class="shrink-0 text-[12.5px] font-medium text-brand-text hover:underline max-md:py-3">Ver</button>{/if}
                     </Dado>{/if}
                 </Quadro>
                 {#if virando}

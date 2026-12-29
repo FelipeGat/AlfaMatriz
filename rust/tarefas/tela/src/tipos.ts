@@ -38,6 +38,7 @@ export interface Eu {
     /** Liberar e renovar licença, e suspender e reativar, são permissões à parte. */
     clientes: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean; liberar: boolean; suspender: boolean };
     /** Histórico é de quem vê a Auditoria. */
+    receitas: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean; baixar: boolean; historico: boolean; boletos: boolean };
     faturamento: { ler: boolean; gerar: boolean; exportar: boolean; cobrancas: boolean; regras: boolean };
     produtos: { ler: boolean; incluir: boolean; editar: boolean; excluir: boolean; historico: boolean };
     monitor: { ler: boolean; exportar: boolean; hostinger: boolean };
@@ -102,7 +103,7 @@ export interface Completo {
     hoje: number;
 }
 /** As telas que moram aqui; as outras ainda são páginas do AlfaMatriz. */
-export type Tela = 'tarefas' | 'agenda' | 'faturamento' | 'funil' | 'manutencao' | 'monitor' | 'produtos' | 'projetos' | 'revendas';
+export type Tela = 'tarefas' | 'agenda' | 'faturamento' | 'funil' | 'manutencao' | 'monitor' | 'produtos' | 'projetos' | 'receitas' | 'revendas';
 export interface ItemDoMenu { rotulo: string; caminho?: string; tela?: Tela; icone: string }
 export interface Menu {
     grupos: { nome: string; itens: ItemDoMenu[] }[];

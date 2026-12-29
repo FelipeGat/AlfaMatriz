@@ -6,13 +6,19 @@
     import Tabela from '../monitor/Tabela.svelte';
     import { inteiro } from '../produtos/estado.svelte';
     import { quadro } from '../quadro.svelte';
+    import { receitas } from '../receitas/estado.svelte';
     import Selo from '../Selo.svelte';
     import { diaInteiro, plural } from '../texto';
+    import { ui } from '../ui.svelte';
     import { chaveDe, faturamento } from './estado.svelte';
     import type { Linha, Revenda } from './tipos';
 
     let { r }: { r: Revenda } = $props();
     let vendo = $state(false);
+    function verCobranca(id: number) {
+        receitas.ir({ ver: String(id) });
+        ui.tela = 'receitas';
+    }
     let c = $derived(r.cobranca);
     let marcavel = $derived(!c && r.total > 0 && quadro.eu.faturamento.gerar);
     let marcada = $derived(!faturamento.tiradas.has(r.id!));
@@ -79,7 +85,7 @@
     {#if quantos || (c && quadro.eu.faturamento.cobrancas)}
         <footer class="flex flex-wrap items-center gap-x-5 border-t border-line px-4 py-2 max-md:py-0.5 text-[12.5px]">
             {#if quantos}<button type="button" onclick={() => (vendo = !vendo)} aria-expanded={vendo} class={link}>{vendo ? 'Esconder os clientes' : `Ver ${quantos === 1 ? 'o cliente' : `os ${inteiro(quantos)} clientes`}`}</button>{/if}
-            {#if c && quadro.eu.faturamento.cobrancas}<a href="{quadro.casa}/cobrancas/{c.id}" class={link}>Abrir a cobrança</a>{/if}
+            {#if c && quadro.eu.faturamento.cobrancas}<button type="button" onclick={() => verCobranca(c!.id)} class={link}>Abrir a cobrança</button>{/if}
             {#if r.por_cliente && !c && quadro.eu.faturamento.regras}<a href="{quadro.casa}/financeiro/cobranca-revendas" class={link}>Escolher quem é cobrado</a>{/if}
         </footer>
     {/if}

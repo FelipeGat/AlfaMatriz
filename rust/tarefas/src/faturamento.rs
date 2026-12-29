@@ -38,10 +38,13 @@ impl Mes {
     pub fn chave(self) -> String {
         self.0.format("%Y-%m").to_string()
     }
+    pub fn comeco(self) -> NaiveDate {
+        self.0
+    }
     fn seguinte(self) -> NaiveDate {
         self.0 + Months::new(1)
     }
-    fn fim(self) -> NaiveDate {
+    pub fn fim(self) -> NaiveDate {
         self.seguinte().pred_opt().unwrap_or(self.0)
     }
     /// O dia que a revenda escolheu, no mês seguinte. Sem ele, cinco dias depois do fim do mês.
@@ -401,8 +404,25 @@ async fn calcular(c: &mut MySqlConnection, mes: Mes) -> sqlx::Result<Vec<Revenda
     .collect()
 }
 
+/// Quem ainda vai ser cobrado neste mês: a revenda, quando vence e quanto.
+pub(crate) async fn por_cobrar(c: &mut MySqlConnection, mes: Mes) -> sqlx::Result<Vec<(Id, String, NaiveDate, i64)>> {
+    let mut contas = calcular(&mut *c, mes).await?;
+    let fechadas = fechadas(&mut *c, mes).await?;
+    let cobradas: Vec<Id> = cobradas(c, mes).await?;
+    contas.iter_mut().for_each(|r| r.fechar(&fechadas));
+    Ok(contas.into_iter().filter(|r| r.total > 0).filter_map(|r| Some((r.id.filter(|id| !cobradas.contains(id))?, r.nome, r.vencimento, r.total))).collect())
+}
+
+/// As revendas que já têm a cobrança deste mês, mesmo cancelada.
+async fn cobradas(c: &mut MySqlConnection, mes: Mes) -> sqlx::Result<Vec<Id>> {
+    sqlx::query_scalar("SELECT revenda_id FROM cobrancas WHERE tipo = 'locacao_sistema' AND competencia = ? AND revenda_id IS NOT NULL")
+        .bind(mes.chave())
+        .fetch_all(c)
+        .await
+}
+
 /// O que ficou escrito dentro da cobrança quando ela saiu. Cobrança lançada à mão não tem nada.
-fn do_detalhamento(json: Option<String>, conhecidos: &HashMap<String, (Id, String, Option<String>)>) -> Vec<Linha> {
+pub(crate) fn do_detalhamento(json: Option<String>, conhecidos: &HashMap<String, (Id, String, Option<String>)>) -> Vec<Linha> {
     let Some(Value::Array(itens)) = json.and_then(|j| serde_json::from_str(&j).ok()) else { return vec![] };
     let centavos = |v: &Value| (v.as_f64().or_else(|| v.as_str()?.parse().ok()).unwrap_or(0.0) * 100.0).round() as i64;
     let escrito = |v: &Value| v.as_str().map(str::to_owned);
@@ -642,13 +662,7 @@ impl Acao {
         let mut contas = calcular(self.conexao(), mes).await?;
         let fechadas = fechadas(self.conexao(), mes).await?;
         contas.iter_mut().for_each(|r| r.fechar(&fechadas));
-        let cobradas: HashSet<Id> =
-            sqlx::query_scalar("SELECT revenda_id FROM cobrancas WHERE tipo = 'locacao_sistema' AND competencia = ? AND revenda_id IS NOT NULL")
-                .bind(&chave)
-                .fetch_all(self.conexao())
-                .await?
-                .into_iter()
-                .collect();
+        let cobradas = cobradas(self.conexao(), mes).await?;
 
         let mut feitas = HashSet::new();
         let mut soma = 0;

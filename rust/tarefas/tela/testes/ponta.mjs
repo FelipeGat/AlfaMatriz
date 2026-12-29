@@ -175,6 +175,12 @@ const cenarioDoFaturamento = `DELETE FROM cobrancas; DELETE FROM faturamento_sna
     INSERT INTO precos_atacado (sistema_id,revenda_id,nome,preco_base,unidades_inclusas,valor_excedente_unidade,limite_unidades,ordem,vigencia_inicio) VALUES (7,NULL,'Start',99.90,2,NULL,2,1,'2026-01-01'),(7,NULL,'Growth',249,9,NULL,9,2,'2026-01-01'),(7,6,'Por cliente',0,0,89.90,NULL,0,'2026-01-01');
     INSERT INTO clientes (id,nome,revenda_id,ativo) VALUES (70,'Loja Um',5,1),(71,'Loja Dois',5,1),(72,'Loja Três',6,1),(73,'Loja Cortesia',6,1);
     INSERT INTO cliente_sistema (cliente_id,sistema_id,ativo,faturavel) VALUES (70,7,1,1),(71,7,1,1),(72,7,1,1),(73,7,1,0)`;
+const cenarioDasReceitas = `DELETE FROM cobranca_anexos; DELETE FROM movimentacoes_financeiras; DELETE FROM contas_financeiras; ${cenarioDoFaturamento};
+    INSERT INTO contas_financeiras (id,nome,tipo,saldo) VALUES (1,'Banco','corrente',100),(2,'Gaveta','caixa',0);
+    INSERT INTO movimentacoes_financeiras (conta_financeira_id,tipo,descricao,valor,saldo_resultante,data) VALUES (1,'entrada','Antes',100,100,'2026-01-01');
+    INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo,conta_financeira_id,cliente_id,revenda_id) VALUES (1,'Mensalidade',50,'2026-02-10','pendente','locacao_cliente',1,70,5),(2,'Aula',20,DATE(${AGORA}),'pendente','avulsa',NULL,NULL,NULL),(3,'Velha',9,'2026-03-01','cancelado','avulsa',1,70,5)`;
+const semReceitas = `DELETE FROM cobranca_anexos; DELETE FROM movimentacoes_financeiras; DELETE FROM contas_financeiras; DELETE FROM cobrancas; DELETE FROM precos_atacado; DELETE FROM cliente_sistema; DELETE FROM clientes; DELETE FROM revendas; DELETE FROM perfil_permissao WHERE permissao_id IN (22,23) OR (permissao_id=9 AND perfil_id=2); DELETE FROM permissoes WHERE id IN (22,23); UPDATE perfil_permissao SET incluir=0, editar=0, excluir=0, imprimir=0 WHERE permissao_id=9`;
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
 const semFaturamento = `DELETE FROM cobrancas; DELETE FROM faturamento_snapshot; DELETE FROM precos_atacado; DELETE FROM cliente_sistema; DELETE FROM clientes; DELETE FROM revendas; DELETE FROM notificacoes WHERE tipo='faturamento'; DELETE FROM perfil_permissao WHERE permissao_id IN (20,21); DELETE FROM permissoes WHERE id IN (20,21)`;
 const testes = {
     async 'criar pelo formulário, com anexo e checklist'() {
@@ -1837,7 +1843,11 @@ const testes = {
         igual(JSON.parse(c.detalhamento)[0].clientes, ['Loja Cortesia', 'Loja Três'], 'os clientes ficam escritos nela');
         igual(await um('SELECT cobranca_id FROM faturamento_snapshot'), c.id, 'fechamento ligado à cobrança');
         igual(await um("SELECT CONCAT(recurso,' ',acao) FROM auditorias WHERE recurso='faturamento'"), 'faturamento gerou', 'histórico');
-        igual(await norte.getByRole('link', { name: 'Abrir a cobrança' }).getAttribute('href'), `http://127.0.0.1:${8190 + parte}/cobrancas/${c.id}`, 'abrir a cobrança');
+        await norte.getByRole('button', { name: 'Abrir a cobrança' }).click();
+        await p.locator('[data-corpo-da-receita]').getByText('De que é feito o valor').waitFor();
+        igual(new URL(p.url()).search.includes(`ver=${c.id}`), true, 'abrir a cobrança');
+        await p.goBack();
+        await norte.waitFor();
         // Pedir de novo é recusado, mesmo por fora da tela.
         const q = await (await p.request.get(`${URL_}api/quadro`)).json();
         const manda = (revendas, competencia = c.competencia) => p.request.post(`${URL_}api/faturamento`, { headers: { 'X-CSRF-TOKEN': q.token }, data: { competencia, revendas } });
@@ -1911,6 +1921,146 @@ const testes = {
         for (const c of ['api/projetos', 'api/projetos/porta', 'api/projetos/7']) status.push((await v.request.get(`${URL_}${c}`)).status());
         igual(status, [403, 403, 403], 'quem não vê as tarefas');
         await sql('UPDATE perfil_permissao SET ler=1 WHERE perfil_id=2 AND permissao_id=1; DELETE FROM compromissos; DELETE FROM secretario_reunioes; DELETE FROM secretario_reuniao_participantes');
+    },
+    async 'receitas: lançar, receber, desfazer, várias juntas, anexo e quem mexeu'() {
+        await sql(`${cenarioDasReceitas}; UPDATE perfil_permissao SET incluir=1, editar=1, excluir=1, imprimir=1 WHERE perfil_id=1 AND permissao_id=9; INSERT INTO permissoes (id,recurso,descricao) VALUES (22,'auditoria','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (1,22,1)`);
+        const p = await como(1);
+        await p.getByRole('navigation', { name: 'Menu principal' }).getByRole('link', { name: 'Receitas' }).click();
+        const linha = (id) => p.locator(`tr[data-receita="${id}"]`);
+        const painel = p.locator('[data-corpo-da-receita]');
+        const saldo = (c) => um('SELECT saldo FROM contas_financeiras WHERE id=?', [c]);
+        const situacao = (id) => um('SELECT status FROM cobrancas WHERE id=?', [id]);
+        await linha(1).waitFor();
+        await p.foto('80-receitas');
+        // Lançar: com o cliente vem a revenda dele.
+        await p.getByRole('button', { name: 'Nova receita' }).click();
+        const nova = p.getByRole('dialog', { name: 'Nova receita' });
+        await nova.getByLabel('Do que é').fill('Implantação');
+        await nova.getByLabel('Valor, em reais').fill('1.250,50');
+        await nova.getByLabel('Vence em').fill('2027-01-15');
+        await nova.getByLabel('Cliente').selectOption({ label: 'Loja Um' });
+        igual(await nova.getByLabel('Revenda').inputValue(), '5', 'a revenda do cliente');
+        await nova.getByRole('button', { name: 'Lançar receita' }).click();
+        await painel.getByText('Implantação').first().waitFor();
+        const id = await um('SELECT MAX(id) FROM cobrancas');
+        const c = (await sql('SELECT * FROM cobrancas WHERE id=?', [id]))[0];
+        igual([c.valor, c.status, c.tipo, c.revenda_id, c.cliente_id, c.conta_financeira_id], ['1250.50', 'pendente', 'avulsa', 5, 70, null], 'gravada');
+        // Mudar no lugar.
+        await painel.getByRole('textbox', { name: 'Valor', exact: true }).fill('300');
+        await p.keyboard.press('Enter');
+        await chega('valor novo', () => um('SELECT valor FROM cobrancas WHERE id=?', [id]), '300.00');
+        // O anexo: só PDF.
+        const arquivo = painel.locator('input[type=file]').first();
+        await arquivo.setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: png });
+        await painel.getByRole('alert').getByText('não é PDF').waitFor();
+        await arquivo.setInputFiles({ name: 'nota de janeiro.pdf', mimeType: 'application/pdf', buffer: PDF });
+        const link = painel.getByRole('link', { name: /nota.de.janeiro\.pdf/ });
+        await link.waitFor();
+        const baixado = await p.request.get(new URL(await link.getAttribute('href'), URL_).href);
+        igual([baixado.status(), baixado.headers()['cache-control'], (await baixado.body()).equals(PDF)], [200, 'no-store', true], 'baixar o anexo');
+        // E pela porta, sem passar pela tela: PNG, e PNG que se diz PDF.
+        const chaveiro = (await (await p.request.get(`${URL_}api/quadro`)).json()).token;
+        for (const [name, mimeType] of [['x.png', 'image/png'], ['x.pdf', 'application/pdf']]) {
+            const r = await p.request.post(`${URL_}api/receitas/${id}/anexos`, { headers: { 'X-CSRF-TOKEN': chaveiro }, multipart: { dados: JSON.stringify({ tipo: 'nf' }), anexos: { name, mimeType, buffer: png } } });
+            igual(r.status(), 422, `${name} pela porta`);
+        }
+        igual(await um('SELECT COUNT(*) FROM cobranca_anexos'), 1, 'só o PDF ficou');
+        // Boleto que ainda pode ser pago: nem cancelar, nem remover.
+        await sql("UPDATE cobrancas SET mp_payment_id='9', mp_status='pending' WHERE id=?", [id]);
+        await painel.getByText('Boleto a pagar').waitFor();
+        await p.getByRole('button', { name: 'Mais ações' }).click();
+        await p.getByRole('button', { name: 'Lançar outra igual' }).waitFor();
+        igual(await p.getByRole('button', { name: /Cancelar receita|Remover receita/ }).count(), 0, 'boleto vivo prende a receita');
+        await p.keyboard.press('Escape');
+        await sql('UPDATE cobrancas SET mp_payment_id=NULL, mp_status=NULL WHERE id=?', [id]);
+        await painel.getByText('Boleto a pagar').waitFor({ state: 'detached' });
+        // Receber menos do que o valor, com a conta escolhida na hora.
+        await painel.getByRole('button', { name: 'Dar baixa' }).click();
+        const baixa = p.getByRole('dialog', { name: 'Dar baixa' });
+        await baixa.getByLabel('Quanto entrou, em reais').fill('280');
+        await baixa.getByLabel('Em que conta').selectOption({ label: 'Banco' });
+        await baixa.getByRole('button', { name: 'Confirmar recebimento' }).click();
+        await painel.getByText('Recebida', { exact: true }).first().waitFor();
+        igual([await situacao(id), await saldo(1)], ['pago', '380.00'], 'recebida, e o saldo');
+        await painel.getByText(/baixou o arquivo/).waitFor();
+        await p.foto('81-receita-recebida');
+        const q = await (await p.request.get(`${URL_}api/quadro`)).json();
+        const manda = (metodo, onde, data) => p.request.fetch(`${URL_}api/receitas/${onde}`, { method: metodo, headers: { 'X-CSRF-TOKEN': q.token }, data });
+        for (const [m, o, d] of [['PUT', id, { valor: 1 }], ['DELETE', id], ['POST', `${id}/baixar`, {}], ['POST', `${id}/cancelar`]]) certo(!(await manda(m, o, d)).ok(), `recebida recusa ${m} ${o}`);
+        await painel.getByRole('button', { name: 'Desfazer recebimento' }).click();
+        await painel.getByRole('button', { name: 'Confirmar' }).click();
+        await painel.getByRole('button', { name: 'Dar baixa' }).waitFor();
+        igual([await situacao(id), await saldo(1), await um('SELECT COUNT(*) FROM movimentacoes_financeiras')], ['pendente', '100.00', 1], 'a entrada saiu do Caixa');
+        // Cancelar, reabrir e remover.
+        await p.getByRole('button', { name: 'Mais ações' }).click();
+        await p.getByRole('button', { name: 'Cancelar receita' }).click();
+        await painel.getByText('Cancelada', { exact: true }).first().waitFor();
+        await painel.getByRole('button', { name: 'Reabrir' }).click();
+        await painel.getByText('Em aberto', { exact: true }).first().waitFor();
+        await p.getByRole('button', { name: 'Mais ações' }).click();
+        await p.getByRole('button', { name: 'Remover receita' }).click();
+        await p.getByRole('button', { name: 'Confirmar' }).click();
+        await painel.waitFor({ state: 'detached' });
+        igual([await um('SELECT COUNT(*) FROM cobrancas WHERE id=?', [id]), await um('SELECT COUNT(*) FROM cobranca_anexos')], [0, 0], 'removida com o anexo');
+        // Duas juntas. No meio, outra pessoa cancela uma: não entra nenhuma, e a janela diz por quê.
+        await linha(1).getByRole('checkbox').check();
+        await linha(2).getByRole('checkbox').check();
+        await p.getByRole('region', { name: 'Receitas escolhidas' }).getByRole('button', { name: 'Dar baixa' }).click();
+        const varias = p.getByRole('dialog', { name: 'Dar baixa em 2 receitas' });
+        await sql("UPDATE cobrancas SET status='cancelado' WHERE id=2");
+        await varias.getByLabel('Conta da que está sem').selectOption({ label: 'Gaveta' });
+        await varias.getByRole('button', { name: 'Confirmar recebimento' }).click();
+        await varias.getByRole('alert').getByText('não está mais em aberto').waitFor();
+        igual([await situacao(1), await saldo(1), await saldo(2)], ['pendente', '100.00', '0.00'], 'nada pela metade');
+        await p.foto('82-receitas-recusa');
+        await sql("UPDATE cobrancas SET status='pendente' WHERE id=2");
+        await varias.getByRole('button', { name: 'Confirmar recebimento' }).click();
+        await varias.waitFor({ state: 'detached' });
+        igual([await situacao(1), await situacao(2), await saldo(1), await saldo(2)], ['pago', 'pago', '150.00', '20.00'], 'as duas, cada uma na sua conta');
+        await p.locator('tr[data-grupo=recebidas]').waitFor();
+        // O que muda por fora chega sozinho.
+        await sql("INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo) VALUES (90,'Chegou agora',7,'2026-01-01','pendente','avulsa')");
+        await linha(90).waitFor();
+        await sql(semReceitas);
+    },
+    async 'receitas: quem só lê, quem não vê, e os caminhos de Faturamento e Clientes'() {
+        await sql(`${cenarioDasReceitas}; INSERT INTO cobranca_anexos (id,cobranca_id,tipo,nome_original,nome_arquivo,caminho,tamanho) VALUES (5,1,'nf','a.pdf','a.pdf','anexos/cobrancas/a.pdf',9); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (2,9,1); INSERT INTO permissoes (id,recurso,descricao) VALUES (23,'clientes','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (1,23,1)`);
+        const p = await como(2);
+        await p.goto(`${URL_}receitas?ver=1`);
+        const painel = p.locator('[data-corpo-da-receita]');
+        await painel.getByText('a.pdf').waitFor();
+        await p.locator('tr[data-receita="1"]').waitFor();
+        igual([await p.getByRole('checkbox').count(), await p.getByRole('button', { name: /Dar baixa|Nova receita|Mais ações/ }).count(), await painel.getByRole('link').count(), await painel.locator('input').count(), await painel.getByText('Quem mexeu').count()], [0, 0, 0, 0, 0], 'quem só lê');
+        await p.foto('83-receita-so-ler');
+        const tentar = async (q) => {
+            const token = (await (await q.request.get(`${URL_}api/quadro`)).json()).token;
+            const r = [];
+            for (const [m, o, data] of [['POST', '', { descricao: 'x', tipo: 'avulsa', valor: 1, vencimento: '2027-01-01' }], ['PUT', '/1', { valor: 1 }], ['DELETE', '/1'], ['POST', '/1/baixar', {}], ['POST', '/baixar', { ids: [1] }], ['POST', '/1/desfazer'], ['POST', '/1/cancelar'], ['POST', '/1/reabrir'], ['DELETE', '/anexos/5'], ['GET', '/anexos/5'], ['GET', '/listas']])
+                r.push((await q.request.fetch(`${URL_}api/receitas${o}`, { method: m, headers: { 'X-CSRF-TOKEN': token }, data })).status());
+            return r;
+        };
+        igual(await tentar(p), Array(11).fill(403), 'e a porta também recusa');
+        const v = await como(4);
+        igual([(await v.request.get(`${URL_}api/receitas`)).status(), (await v.request.get(`${URL_}api/receitas/1`)).status(), (await v.request.get(`${URL_}api/receitas/porta`)).status()], [403, 403, 403], 'quem não vê');
+        igual(await tentar(v), Array(11).fill(403), 'nem mexe');
+        igual(await v.getByRole('link', { name: 'Receitas' }).count(), 0, 'nem no menu');
+        // Da ficha do cliente, a tela abre com todas as dele, de qualquer mês.
+        const a = await como(1);
+        await a.goto(`${URL_}receitas?cliente=70`);
+        await a.locator('tr[data-receita="1"]').waitFor();
+        igual([await a.locator('tr[data-receita]').count(), await a.getByRole('combobox', { name: 'Mês das receitas' }).inputValue()], [2, 'todos'], 'as do cliente');
+        await a.getByRole('button', { name: 'Loja Um' }).and(a.getByTitle('Tirar o filtro de cliente')).click();
+        await a.locator('tr[data-receita="2"]').waitFor();
+        // No celular, tudo cabe e a barra não fica embaixo do "Conversas".
+        await sql('UPDATE perfil_permissao SET editar=1 WHERE perfil_id=1 AND permissao_id=9');
+        const m = await como(1, { viewport: CELULAR });
+        await m.goto(`${URL_}receitas`);
+        await m.locator('li[data-receita="1"]').getByRole('checkbox').check();
+        const caixa = (l) => l.boundingBox();
+        const [barra, conversas] = [await caixa(m.getByRole('region', { name: 'Receitas escolhidas' })), await caixa(m.getByRole('button', { name: /conversas/i }).last())];
+        certo(barra.y + barra.height <= conversas.y && barra.y > 0, `a barra (${JSON.stringify(barra)}) e o Conversas (${JSON.stringify(conversas)})`);
+        await m.foto('84-receitas-celular');
+        await sql(semReceitas);
     },
     async 'faturamento: quem só lê e quem não vê, e o aviso de quem gerou'() {
         await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'faturamento','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir) VALUES (1,20,1,1),(2,20,1,0); DELETE FROM perfil_permissao WHERE perfil_id=2 AND permissao_id IN (9); ${cenarioDoFaturamento}`);

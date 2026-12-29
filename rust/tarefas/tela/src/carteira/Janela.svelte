@@ -3,9 +3,9 @@
     import Icone from '../Icone.svelte';
     import Modal from '../Modal.svelte';
 
-    /** A janela de cadastrar. Fechar com algo escrito avisa antes. */
-    let { titulo, mexido, indo, erro = '', largura = 560, fechar, salvar, children }: {
-        titulo: string; mexido: boolean; indo: boolean; erro?: string; largura?: number; fechar: () => void; salvar: () => void; children: Snippet;
+    /** A janela de cadastrar e de confirmar com dados. Fechar com algo escrito avisa antes. */
+    let { titulo, mexido, indo, erro = '', largura = 560, verbo = ['Cadastrar', 'Cadastrando…'], fechar, salvar, children }: {
+        titulo: string; mexido: boolean; indo: boolean; erro?: string; largura?: number; verbo?: [string, string]; fechar: () => void; salvar: () => void; children: Snippet;
     } = $props();
     let descartar = $state(false);
     function sair() {
@@ -27,7 +27,7 @@
         <footer class="shrink-0 flex flex-wrap items-center justify-end gap-2.5 px-4 py-3 border-t border-line bg-head max-md:pb-[calc(12px+env(safe-area-inset-bottom))]">
             {#if descartar}<p role="alert" class="min-w-0 flex-1 text-[12.5px] text-ink-dim">Fechar perde o que você escreveu.</p>{/if}
             <button type="button" onclick={sair} class="{botao} border {descartar ? 'border-crit text-crit hover:bg-crit-tint' : 'border-btn-line text-ink-dim hover:text-ink'}">{descartar ? 'Descartar' : 'Cancelar'}</button>
-            <button type="submit" disabled={indo} class="{botao} bg-brand text-on-brand hover:bg-brand-bright disabled:opacity-60">{indo ? 'Cadastrando…' : 'Cadastrar'}</button>
+            <button type="submit" disabled={indo} class="{botao} bg-brand text-on-brand hover:bg-brand-bright disabled:opacity-60">{verbo[indo ? 1 : 0]}</button>
         </footer>
     </form>
 </Modal>

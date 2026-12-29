@@ -10,7 +10,7 @@ use crate::ao_vivo::Publicador;
 use crate::banco::Achado;
 use crate::detalhe::{Comentario, Detalhe, Evento, Item};
 use crate::dominio::*;
-use crate::sessao::{EmClientes, EmProdutos, EmRevendas, NaAgenda, NaManutencao, NoFaturamento, NoFunil, NoMonitor, Quem};
+use crate::sessao::{EmClientes, EmProdutos, EmRevendas, NaAgenda, EmReceitas, NaManutencao, NoFaturamento, NoFunil, NoMonitor, Quem};
 
 /// Quem está olhando a tela na demonstração.
 pub const EU: Id = 1;
@@ -34,6 +34,7 @@ pub fn quem() -> Quem {
         clientes: EmClientes { ler: true, incluir: true, editar: true, excluir: true, liberar: true, suspender: true },
         produtos: EmProdutos { ler: true, incluir: true, editar: true, excluir: true, historico: true },
         faturamento: NoFaturamento { ler: true, gerar: true, exportar: true, cobrancas: true, regras: true },
+        receitas: EmReceitas { ler: true, incluir: true, editar: true, excluir: true, baixar: true, historico: true, boletos: true },
         ..Quem::default()
     }
 }

@@ -1,4 +1,4 @@
-//! Os arquivos das tarefas e dos leads, na mesma pasta pública do Laravel. O tipo é decidido pelo
+//! Os arquivos das tarefas, dos leads e das receitas, na mesma pasta pública do Laravel. O tipo é decidido pelo
 //! conteúdo, nunca pelo nome que a pessoa mandou.
 
 use std::path::{Component, Path, PathBuf};
@@ -18,6 +18,7 @@ const LADO: u32 = 320;
 pub enum Dono {
     Tarefa,
     Lead,
+    Receita,
 }
 
 impl Dono {
@@ -25,12 +26,14 @@ impl Dono {
         match self {
             Dono::Tarefa => "imagens/tarefas",
             Dono::Lead => "lead-anexos",
+            Dono::Receita => "anexos/cobrancas",
         }
     }
     fn recusa(self) -> &'static str {
         match self {
             Dono::Tarefa => "A tarefa aceita imagem, PDF, texto ou log, CSV e planilha do Excel.",
             Dono::Lead => "O lead aceita imagem, PDF, texto, CSV e planilha do Excel.",
+            Dono::Receita => "A receita aceita só PDF.",
         }
     }
 }
@@ -78,14 +81,14 @@ fn reconhecer(nome: &str, b: &[u8]) -> Option<(&'static str, &'static str)> {
 }
 
 /// Print colado chega sem nome de verdade; o resto perde o que não cabe num nome de arquivo.
-/// No lead o nome fica como veio: é uma proposta ou um contrato, e o acento faz falta.
+/// No lead e na receita o nome fica como veio: é uma proposta ou uma nota, e o acento faz falta.
 fn nome_de_exibicao(original: &str, extensao: &str, dono: Dono) -> String {
     let base = original.rsplit(['/', '\\']).next().unwrap_or_default();
     let sem_extensao = base.rsplit_once('.').map_or(base, |(n, _)| n);
     if matches!(sem_extensao, "" | "image" | "blob") {
         return format!("captura-{}.{extensao}", agora().format("%Y-%m-%d-%H%M%S"));
     }
-    if dono == Dono::Lead {
+    if dono != Dono::Tarefa {
         let nome: Vec<char> = base.chars().filter(|c| !c.is_control()).collect();
         return nome[nome.len().saturating_sub(200)..].iter().collect();
     }
@@ -135,6 +138,7 @@ pub fn conferir(arquivos: &[Recebido], so_imagem: bool, dono: Dono) -> Feito<()>
             return regra("Cada arquivo precisa ter até 12 MB.");
         }
         match reconhecer(&a.nome, &a.bytes) {
+            Some((_, mime)) if dono == Dono::Receita && mime != "application/pdf" => return regra(dono.recusa()),
             Some((_, mime)) if !so_imagem || mime.starts_with("image/") => {}
             _ if so_imagem => return regra("A devolução aceita imagem — JPG, PNG, GIF ou WebP."),
             _ => return regra(dono.recusa()),

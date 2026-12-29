@@ -595,3 +595,302 @@ async fn projetos_ritmo_e_historia() {
         assert!(banco.historia_do_projeto(fora, &bia).await.unwrap().is_none());
     }
 }
+
+#[tokio::test]
+async fn receitas_baixa_caixa_e_o_caminho_de_volta() {
+    let Some(banco) = preparar("receitas").await else { return };
+    use tarefas::acoes::{Acao, Casa, Erro};
+    use tarefas::receitas::{Baixa, BaixaDeVarias, Dados, Quando};
+    banco
+        .pool()
+        .execute(sqlx::raw_sql(
+            "SET FOREIGN_KEY_CHECKS=0; SET @hoje = DATE(UTC_TIMESTAMP() - INTERVAL 3 HOUR);
+             INSERT INTO contas_financeiras (id,nome,tipo,saldo,ativo) VALUES (1,'Banco','corrente',80,1),(2,'Caixa','caixa',0,1),(3,'Fechada','caixa',0,0);
+             INSERT INTO movimentacoes_financeiras (id,conta_financeira_id,tipo,descricao,valor,saldo_resultante,data) VALUES
+               (1,1,'entrada','Antes',100,100,'2026-01-10'),(2,1,'saida','Aluguel',20,80,'2099-01-01'),(3,1,'entrada','Antiga',55.5,0,'2026-02-02');
+             INSERT INTO revendas (id,nome,ativo) VALUES (5,'Sul',1);
+             INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo,conta_financeira_id,revenda_id,data_pagamento,valor_pago,mp_payment_id,mp_status) VALUES
+               (1,'Uma',10.10,@hoje,'pendente','avulsa',1,5,NULL,NULL,NULL,NULL),
+               (2,'Sem conta',20,'2020-01-01','pendente','avulsa',NULL,NULL,NULL,NULL,NULL,NULL),
+               (3,'Cancelada',30,@hoje,'cancelado','avulsa',1,NULL,NULL,NULL,NULL,NULL),
+               (4,'Antiga',55.5,'2026-02-01','pago','avulsa',1,NULL,'2026-02-02',55.5,NULL,NULL),
+               (5,'Do boleto',70,'2026-02-01','pago','locacao_sistema',1,5,@hoje,70,'99','approved'),
+               (6,'Paga sem entrada',9,'2026-02-01','pago','avulsa',1,NULL,'2026-02-09',9,NULL,NULL),
+               (7,'Outra',5,'2027-06-01','pendente','avulsa',2,NULL,NULL,NULL,NULL,NULL);
+             INSERT INTO cobranca_anexos (id,cobranca_id,tipo,nome_original,nome_arquivo,caminho,tamanho) VALUES (1,2,'nf','a.pdf','x.pdf','anexos/cobrancas/x.pdf',9);",
+        ))
+        .await
+        .unwrap();
+    let ana = Quem { id: 1, nome: "Ana".into(), ..Quem::default() };
+    let nova = async || Acao::nova(&banco, ana.clone(), std::sync::Arc::new(Casa::default())).await.unwrap();
+    let recusa = |r: Result<(), Erro>| assert!(r.is_err());
+    let receita = async |id: Id| -> (String, Option<String>, Option<Id>) {
+        sqlx::query_as("SELECT CAST(status AS CHAR), CAST(valor_pago AS CHAR), conta_financeira_id FROM cobrancas WHERE id=?").bind(id).fetch_one(banco.pool()).await.unwrap()
+    };
+    let caixa = async |conta: Id| -> (String, Vec<String>) {
+        let saldo = sqlx::query_scalar("SELECT CAST(saldo AS CHAR) FROM contas_financeiras WHERE id=?").bind(conta).fetch_one(banco.pool()).await.unwrap();
+        let linhas = sqlx::query_scalar("SELECT CONCAT(descricao,' ',saldo_resultante) FROM movimentacoes_financeiras WHERE conta_financeira_id=? ORDER BY data,id").bind(conta);
+        (saldo, linhas.fetch_all(banco.pool()).await.unwrap())
+    };
+    let itens = async |mes: &str| {
+        let hoje = tarefas::registro::agora().date();
+        let r = banco.receitas(Quando { mes: mes.into(), ..Quando::default() }.periodo(hoje)).await.unwrap();
+        let mut ids: Vec<Id> = r.itens.iter().map(|x| x.id).collect();
+        ids.sort_unstable();
+        (ids, r.marca)
+    };
+    let hoje = tarefas::registro::agora().format("%Y-%m-%d").to_string();
+    // O que está em aberto vem sempre, de qualquer mês; o resto, pelo mês em que venceu ou foi recebido.
+    let (ids, marca) = itens("").await;
+    assert_eq!(ids, [1, 2, 3, 5, 7]);
+    assert_eq!(itens("2026-02").await.0, [1, 2, 4, 5, 6, 7]);
+    assert_eq!(itens("todos").await.0, [1, 2, 3, 4, 5, 6, 7]);
+
+    // Receber menos: vale o que entrou, no dia que entrou, e os saldos seguintes se acertam.
+    let mut a = nova().await;
+    a.baixar_receita(1, Baixa { valor: Some(1000), data: Some("2026-02-01".into()), conta: None }).await.unwrap();
+    a.valer().await.unwrap();
+    assert_eq!(receita(1).await, ("pago".into(), Some("10.00".into()), Some(1)));
+    assert_eq!(caixa(1).await, ("145.50".into(), vec!["Antes 100.00".into(), "Uma 110.00".into(), "Antiga 165.50".into(), "Aluguel 145.50".into()]));
+    assert_ne!(itens("").await.1, marca);
+
+    // Várias: uma que não pode derruba todas.
+    for ids in [vec![2, 7, 3], vec![2, 7, 1], vec![2, 7, 999], vec![]] {
+        let mut a = nova().await;
+        assert!(a.baixar_receitas(BaixaDeVarias { ids, data: None, conta: Some(1) }).await.is_err());
+        drop(a);
+        assert_eq!((receita(2).await.0.as_str(), receita(7).await.0.as_str()), ("pendente", "pendente"));
+    }
+    let mut a = nova().await;
+    assert!(a.baixar_receitas(BaixaDeVarias { ids: vec![2, 7], data: None, conta: None }).await.is_err(), "falta dizer a conta");
+    drop(a);
+    let mut a = nova().await;
+    assert_eq!(a.baixar_receitas(BaixaDeVarias { ids: vec![2, 7, 2], data: None, conta: Some(1) }).await.ok(), Some(2));
+    a.valer().await.unwrap();
+    assert_eq!((receita(2).await.2, receita(7).await.2), (Some(1), Some(2)), "a conta de cada uma vale mais que a escolhida");
+    assert_eq!((caixa(1).await.0.as_str(), caixa(2).await.0.as_str()), ("165.50", "5.00"));
+
+    // Recusas: nada muda.
+    let ontem_que_vem = "2099-01-01";
+    for (id, b) in [
+        (3, Baixa::default()),
+        (1, Baixa::default()),
+        (999, Baixa::default()),
+        (7, Baixa { data: Some(ontem_que_vem.into()), ..Baixa::default() }),
+    ] {
+        recusa(nova().await.baixar_receita(id, b).await);
+    }
+    recusa(nova().await.excluir_receita(1).await.map(|_| ()));
+    recusa(nova().await.cancelar_receita(1, true).await);
+    recusa(nova().await.cancelar_receita(1, false).await);
+    recusa(nova().await.mudar_receita(1, Dados { valor: Some(1), ..Dados::default() }).await);
+    recusa(nova().await.mudar_receita(1, Dados { conta: Some(Some(2)), ..Dados::default() }).await);
+    recusa(nova().await.desfazer_recebimento(5).await);
+    recusa(nova().await.desfazer_recebimento(6).await);
+    recusa(nova().await.desfazer_recebimento(3).await);
+
+    // Desfazer: a nova se acha pela origem; a antiga, pelo que foi escrito.
+    for id in [1, 4] {
+        let mut a = nova().await;
+        a.desfazer_recebimento(id).await.unwrap();
+        a.valer().await.unwrap();
+        assert_eq!(receita(id).await, ("pendente".into(), None, Some(1)));
+    }
+    assert_eq!(caixa(1).await, ("100.00".into(), vec!["Antes 100.00".into(), "Sem conta 120.00".into(), "Aluguel 100.00".into()]));
+    recusa(nova().await.desfazer_recebimento(1).await);
+
+    // Em aberto de novo, tudo se muda; a conta desativada só não entra numa receita nova.
+    let mut a = nova().await;
+    a.mudar_receita(1, Dados { valor: Some(1234), conta: Some(None), competencia: Some(Some("2026-11".into())), ..Dados::default() }).await.unwrap();
+    a.cancelar_receita(1, true).await.unwrap();
+    a.valer().await.unwrap();
+    recusa(nova().await.baixar_receita(1, Baixa { conta: Some(1), ..Baixa::default() }).await);
+    let mut a = nova().await;
+    a.cancelar_receita(1, false).await.unwrap();
+    a.valer().await.unwrap();
+    recusa(nova().await.baixar_receita(1, Baixa::default()).await);
+    recusa(nova().await.baixar_receita(1, Baixa { conta: Some(3), ..Baixa::default() }).await);
+    recusa(nova().await.baixar_receita(1, Baixa { conta: Some(1), valor: Some(0), ..Baixa::default() }).await);
+    let certa = Dados { descricao: Some(" Nova ".into()), tipo: Some("avulsa".into()), valor: Some(500), vencimento: Some(hoje), ..Dados::default() };
+    for ruim in [
+        Dados { descricao: Some(" ".into()), ..certa.clone() },
+        Dados { valor: Some(0), ..certa.clone() },
+        Dados { valor: Some(-5), ..certa.clone() },
+        Dados { vencimento: Some("2026-02-30".into()), ..certa.clone() },
+        Dados { tipo: Some("outro".into()), ..certa.clone() },
+        Dados { tipo: None, ..certa.clone() },
+        Dados { competencia: Some(Some("2026-13".into())), ..certa.clone() },
+        Dados { conta: Some(Some(3)), ..certa.clone() },
+        Dados { revenda: Some(Some(999)), ..certa.clone() },
+        Dados { cliente: Some(Some(999)), ..certa.clone() },
+    ] {
+        assert!(nova().await.criar_receita(ruim.clone()).await.is_err(), "{ruim:?}");
+    }
+    let mut a = nova().await;
+    let id = a.criar_receita(certa).await.unwrap();
+    a.valer().await.unwrap();
+    let mut a = nova().await;
+    a.excluir_receita(id).await.unwrap();
+    a.valer().await.unwrap();
+
+    // Remover leva junto os arquivos. A de número 2 está recebida: antes, volta a ficar em aberto.
+    let mut a = nova().await;
+    a.desfazer_recebimento(2).await.unwrap();
+    assert_eq!(a.excluir_receita(2).await.unwrap(), ["anexos/cobrancas/x.pdf"]);
+    a.valer().await.unwrap();
+    assert_eq!(caixa(1).await.0, "80.00");
+
+    // Pagas em duas janelas ao mesmo tempo: uma entra, a outra é recusada.
+    let juntas = async || {
+        let mut a = nova().await;
+        a.baixar_receita(1, Baixa { conta: Some(2), ..Baixa::default() }).await.map_err(|_| ())?;
+        a.valer().await.map_err(|_| ())
+    };
+    let (x, y) = tokio::join!(juntas(), juntas());
+    assert!(x.is_ok() != y.is_ok());
+    assert_eq!(caixa(2).await.0, "17.34");
+
+    // A ficha com todas as horas preenchidas, como na vida real.
+    sqlx::query("UPDATE cobrancas SET created_at=NOW(), mp_emitido_em=NOW(), mp_conferido_em=NOW() WHERE id=5").execute(banco.pool()).await.unwrap();
+    sqlx::query("INSERT INTO cobranca_anexos (cobranca_id,tipo,nome_original,nome_arquivo,caminho,tamanho,created_at) VALUES (5,'nf','b.pdf','b','b',9,NOW())").execute(banco.pool()).await.unwrap();
+    let f = banco.ficha_da_receita(5, &ana).await.unwrap().unwrap();
+    assert!(f.criada_em.is_some() && f.boleto_emitido_em.is_some() && f.boleto_conferido_em.is_some() && f.anexos[0].em.is_some());
+
+    // O histórico só para quem vê a Auditoria, sem a conferência automática do boleto.
+    sqlx::query("INSERT INTO auditorias (usuario_nome,recurso,acao,auditavel_type,auditavel_id,alteracoes,created_at) VALUES ('Sistema','cobrancas','alterou',?,1,'{\"mp_conferido_em\":{\"de\":null,\"para\":\"x\"}}',NOW())")
+        .bind("App\\Models\\Cobranca")
+        .execute(banco.pool())
+        .await
+        .unwrap();
+    assert!(banco.ficha_da_receita(1, &ana).await.unwrap().unwrap().historico.is_none());
+    let mut auditora = ana.clone();
+    auditora.receitas.historico = true;
+    let h = banco.ficha_da_receita(1, &auditora).await.unwrap().unwrap().historico.unwrap();
+    assert!(h.len() >= 5 && h.iter().all(|e| !e.mudou.is_empty()), "{h:?}");
+    assert!(banco.ficha_da_receita(999, &ana).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn receitas_previstas_vem_do_faturamento() {
+    let Some(banco) = preparar("previstas").await else { return };
+    use chrono::Datelike;
+    use tarefas::receitas::Quando;
+    banco
+        .pool()
+        .execute(sqlx::raw_sql(
+            "SET FOREIGN_KEY_CHECKS=0;
+             UPDATE sistemas SET natureza='produto', ativo=1 WHERE id=7;
+             INSERT INTO revendas (id,nome,ativo,dia_vencimento,cobranca_por_cliente) VALUES (5,'Sul',1,11,0),(6,'Norte',1,20,1);
+             INSERT INTO precos_atacado (sistema_id,revenda_id,nome,preco_base,unidades_inclusas,valor_excedente_unidade,limite_unidades,ordem,vigencia_inicio) VALUES
+               (7,NULL,'Start',99.90,2,NULL,2,1,'2020-01-01'),(7,6,'Por cliente',0,0,50,NULL,0,'2020-01-01');
+             INSERT INTO clientes (id,nome,revenda_id,ativo) VALUES (70,'Um',5,1),(71,'Dois',6,1),(72,'Três',6,1);
+             INSERT INTO cliente_sistema (cliente_id,sistema_id,ativo,faturavel) VALUES (70,7,1,1),(71,7,1,1),(72,7,1,1);",
+        ))
+        .await
+        .unwrap();
+    let hoje = tarefas::registro::agora().date();
+    let ler = async |mes: &str| banco.receitas(Quando { mes: mes.into(), ..Quando::default() }.periodo(hoje)).await.unwrap().previstas;
+    let chave = |n: i32| {
+        let m = hoje.year() * 12 + hoje.month0() as i32 + n;
+        format!("{}-{:02}", m / 12, m % 12 + 1)
+    };
+    let ver = |l: Vec<tarefas::receitas::Prevista>| l.into_iter().map(|p| (p.revenda.nome, p.competencia, p.vencimento.day(), p.valor)).collect::<Vec<_>>();
+    // Os dois jeitos de cobrar entram; a competência é a do mês anterior ao vencimento.
+    let vem = |de: i32| vec![("Sul".to_owned(), chave(de), 11, 9_990), ("Norte".to_owned(), chave(de), 20, 10_000)];
+    assert_eq!(ver(ler(&chave(0)).await), vem(-1));
+    assert_eq!(ver(ler(&chave(1)).await), vem(0));
+    assert_eq!(ver(ler(&chave(-1)).await), [], "o mês que passou não tem previsão");
+    assert_eq!(ver(ler("todos").await), [vem(-1), vem(0), vem(1)].concat());
+    // Cobrada, sai da previsão; cancelada também, porque o fechamento não gera outra.
+    for status in ["pendente", "cancelado"] {
+        sqlx::query("DELETE FROM cobrancas").execute(banco.pool()).await.unwrap();
+        sqlx::query("INSERT INTO cobrancas (revenda_id,descricao,valor,data_vencimento,status,tipo,competencia) VALUES (6,'x',1,'2026-01-01',?,'locacao_sistema',?)")
+            .bind(status)
+            .bind(chave(0))
+            .execute(banco.pool())
+            .await
+            .unwrap();
+        assert_eq!(ver(ler(&chave(1)).await), vem(0)[..1], "{status}");
+    }
+}
+
+#[tokio::test]
+async fn receitas_o_dinheiro_nao_se_perde_de_vista() {
+    let Some(banco) = preparar("receitas_dinheiro").await else { return };
+    use tarefas::acoes::{Acao, Casa};
+    use tarefas::receitas::{Baixa, BaixaDeVarias, Dados};
+    banco
+        .pool()
+        .execute(sqlx::raw_sql(
+            "SET FOREIGN_KEY_CHECKS=0;
+             INSERT INTO contas_financeiras (id,nome,tipo,saldo,ativo) VALUES (1,'Banco','corrente',0,1),(2,'Caixa','caixa',0,1);
+             INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo,conta_financeira_id,mp_payment_id,mp_status) VALUES
+               (1,'Vivo',10,'2026-12-01','pendente','locacao_sistema',1,'1','pending'),(2,'Sem notícia',10,'2026-12-01','pendente','locacao_sistema',1,'2',NULL),
+               (3,'Pago sem conta',10,'2026-12-01','pendente','locacao_sistema',NULL,'3','approved'),(4,'Recusado',10,'2026-12-01','pendente','locacao_sistema',1,'4','rejected'),
+               (5,'Cancelado',10,'2026-12-01','pendente','locacao_sistema',1,'5','cancelled');
+             INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo,conta_financeira_id,valor_pago,data_pagamento) VALUES
+               (6,'Paga lá',7,'2026-12-01','pago','avulsa',1,7,'2026-12-02');
+             INSERT INTO movimentacoes_financeiras (id,conta_financeira_id,tipo,descricao,valor,saldo_resultante,data) VALUES (50,1,'entrada','Paga lá',7,7,'2026-12-02');",
+        ))
+        .await
+        .unwrap();
+    let ana = Quem { id: 1, nome: "Ana".into(), ..Quem::default() };
+    let nova = async || Acao::nova(&banco, ana.clone(), std::sync::Arc::new(Casa::default())).await.unwrap();
+    // Boleto que ainda pode ser pago, ou que já foi: a receita não some nem deixa de ser esperada.
+    for id in [1, 2, 3] {
+        assert!(nova().await.cancelar_receita(id, true).await.is_err(), "cancelar {id}");
+        assert!(nova().await.excluir_receita(id).await.is_err(), "remover {id}");
+    }
+    for id in [1, 3] {
+        assert!(nova().await.mudar_receita(id, Dados { tipo: Some("avulsa".into()), ..Dados::default() }).await.is_err());
+    }
+    nova().await.cancelar_receita(4, true).await.unwrap();
+    nova().await.excluir_receita(5).await.unwrap();
+    nova().await.baixar_receita(3, Baixa { conta: Some(1), ..Baixa::default() }).await.unwrap();
+
+    // Recebida pelo PHP, que não guarda a origem: mudar o nome não pode esconder a entrada.
+    let mut a = nova().await;
+    a.mudar_receita(6, Dados { descricao: Some("Outro nome".into()), ..Dados::default() }).await.unwrap();
+    a.desfazer_recebimento(6).await.unwrap();
+    a.valer().await.unwrap();
+    let sobrou = async || sqlx::query_scalar::<_, Id>("SELECT origem_id FROM movimentacoes_financeiras ORDER BY id").fetch_all(banco.pool()).await.unwrap();
+    assert!(sobrou().await.is_empty());
+
+    // Gêmeas: sai a entrada daquela, e não a da outra.
+    sqlx::query("INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo,conta_financeira_id) VALUES (7,'Igual',5,'2026-12-01','pendente','avulsa',1),(8,'Igual',5,'2026-12-01','pendente','avulsa',1)")
+        .execute(banco.pool())
+        .await
+        .unwrap();
+    let mut a = nova().await;
+    a.baixar_receitas(BaixaDeVarias { ids: vec![7, 8], ..BaixaDeVarias::default() }).await.unwrap();
+    a.desfazer_recebimento(7).await.unwrap();
+    a.valer().await.unwrap();
+    assert_eq!(sobrou().await, [8]);
+
+    // Muitas baixas no mesmo instante, em duas contas e em ordens trocadas: todas entram e o saldo é a soma.
+    for volta in 0..8u64 {
+        sqlx::query("DELETE FROM movimentacoes_financeiras").execute(banco.pool()).await.unwrap();
+        for n in 0..8u64 {
+            sqlx::query("INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo,conta_financeira_id) VALUES (?,'Junta',?,'2026-12-01','pendente','avulsa',?)")
+                .bind(100 + volta * 10 + n)
+                .bind(n + 1)
+                .bind(if n < 6 { n % 2 + 1 } else { 2 - n % 2 })
+                .execute(banco.pool())
+                .await
+                .unwrap();
+        }
+        let baixar = async |n: u64| {
+            let id = (100 + volta * 10 + n) as Id;
+            let mut a = nova().await;
+            if n < 4 {
+                a.baixar_receita(id, Baixa::default()).await.unwrap();
+            } else {
+                a.baixar_receitas(BaixaDeVarias { ids: vec![id, id + 1], ..BaixaDeVarias::default() }).await.unwrap();
+            }
+            a.valer().await.unwrap();
+        };
+        tokio::join!(baixar(0), baixar(1), baixar(2), baixar(3), baixar(4), baixar(6));
+        let saldos: Vec<String> = sqlx::query_scalar("SELECT CAST(saldo AS CHAR) FROM contas_financeiras ORDER BY id").fetch_all(banco.pool()).await.unwrap();
+        assert_eq!(saldos, ["17.00", "19.00"], "volta {volta}");
+    }
+}

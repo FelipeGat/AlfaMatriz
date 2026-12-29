@@ -628,6 +628,21 @@ CREATE TABLE `origens_externas` (
   KEY `origens_externas_sistema_id_foreign` (`sistema_id`),
   CONSTRAINT `origens_externas_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `contas_financeiras` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `nome` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `tipo` enum('corrente','poupanca','cartao','caixa') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'corrente',
+  `banco_codigo` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `agencia` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `numero_conta` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `saldo` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `limite_cartao` decimal(12,2) DEFAULT NULL,
+  `dia_fechamento_cartao` tinyint unsigned DEFAULT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `cobrancas` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `revenda_id` bigint unsigned DEFAULT NULL,
@@ -667,6 +682,38 @@ CREATE TABLE `cobrancas` (
   CONSTRAINT `cobrancas_conta_financeira_id_foreign` FOREIGN KEY (`conta_financeira_id`) REFERENCES `contas_financeiras` (`id`) ON DELETE SET NULL,
   CONSTRAINT `cobrancas_revenda_id_foreign` FOREIGN KEY (`revenda_id`) REFERENCES `revendas` (`id`) ON DELETE SET NULL,
   CONSTRAINT `cobrancas_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `cobranca_anexos` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `cobranca_id` bigint unsigned NOT NULL,
+  `tipo` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nome_original` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nome_arquivo` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `caminho` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `tamanho` int unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `cobranca_anexos_cobranca_id_foreign` (`cobranca_id`),
+  CONSTRAINT `cobranca_anexos_cobranca_id_foreign` FOREIGN KEY (`cobranca_id`) REFERENCES `cobrancas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `movimentacoes_financeiras` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `conta_financeira_id` bigint unsigned NOT NULL,
+  `tipo` enum('entrada','saida','transferencia','ajuste') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `descricao` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `valor` decimal(12,2) NOT NULL,
+  `saldo_resultante` decimal(12,2) NOT NULL,
+  `data` date NOT NULL,
+  `origem_type` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `origem_id` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `movimentacoes_financeiras_conta_financeira_id_foreign` (`conta_financeira_id`),
+  KEY `movimentacoes_financeiras_origem_type_origem_id_index` (`origem_type`,`origem_id`),
+  KEY `movimentacoes_financeiras_data_index` (`data`),
+  CONSTRAINT `movimentacoes_financeiras_conta_financeira_id_foreign` FOREIGN KEY (`conta_financeira_id`) REFERENCES `contas_financeiras` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `cliente_contratos` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,

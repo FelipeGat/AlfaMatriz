@@ -9,9 +9,10 @@ $db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
 const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
     'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes',
     'vigia_erros', 'vigia_ignorados', 'leads', 'lead_comentarios', 'lead_anexos', 'clientes', 'cliente_emails', 'cliente_telefones', 'cliente_sistema',
-    'revendas', 'origens_externas', 'sistemas', 'precos_atacado', 'cobrancas', 'faturamento_snapshot'];
+    'revendas', 'origens_externas', 'sistemas', 'precos_atacado', 'cobrancas', 'faturamento_snapshot',
+    'contas_financeiras', 'movimentacoes_financeiras'];
 const COPIA = [...COMPARA, 'users', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
-    'suporte_atendimentos', 'cliente_contratos', 'contas_financeiras', 'modulos', 'cliente_modulo', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
+    'suporte_atendimentos', 'cliente_contratos', 'modulos', 'cliente_modulo', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
     'vigia_erros_horas', 'atualizacoes', 'atualizacao_tarefa'];
 
 function copiar(array $tabelas): void
@@ -107,6 +108,25 @@ function linhas(string $banco): array
                     $j['detalhamento']['para'] = porNome(json_decode($j['detalhamento']['para'], true));
                     // O histórico de lá escreve 449.5; o daqui, 449.50.
                     $j['valor']['para'] = (float) $j['valor']['para'];
+                }
+                // De qual receita veio a entrada: o PHP pede para gravar e o modelo dele joga fora.
+                if ($t === 'movimentacoes_financeiras' && str_starts_with($c, 'origem_')) {
+                    unset($l[$c]);
+
+                    continue;
+                }
+                if (is_array($j) && ($l['auditavel_type'] ?? '') === 'App\\Models\\MovimentacaoFinanceira') {
+                    unset($j['origem_type'], $j['origem_id']);
+                }
+                // O histórico de lá escreve 10.1 e 0; o daqui, 10.10 e 0.00. O dinheiro é o mesmo.
+                if (is_array($j) && in_array($l['auditavel_type'] ?? '', ['App\\Models\\Cobranca', 'App\\Models\\MovimentacaoFinanceira'], true)) {
+                    foreach (['valor', 'valor_pago', 'saldo_resultante'] as $x) {
+                        foreach (['de', 'para'] as $lado) {
+                            if (isset($j[$x][$lado])) {
+                                $j[$x][$lado] = number_format((float) $j[$x][$lado], 2, '.', '');
+                            }
+                        }
+                    }
                 }
                 if ("$t.$c" === 'cobrancas.detalhamento') {
                     $j = porNome($j);
@@ -273,7 +293,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', 'projetos' => '/vixcard/projetos', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', 'receitas' => '/cobrancas', 'projetos' => '/vixcard/projetos', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -414,6 +434,9 @@ if (getenv('SO') === 'faturamento') {
 }
 if (getenv('SO') === 'projetos') {
     goto projetos;
+}
+if (getenv('SO') === 'receitas') {
+    goto receitas;
 }
 
 // Arquivos de verdade.
@@ -1715,6 +1738,84 @@ confere('faturamento: a planilha, '.count($php).' linhas', $php, $rust);
 foreach ($login as $q => $l) {
     [$n, $e] = [pedir('GET', PHP_.'/faturamento', [$l['cookie']])[0], pedir('GET', PHP_.'/faturamento?exportar=csv', [$l['cookie']])[0]];
     confere("faturamento: $q abre ($n) e exporta ($e)", [$n, $n === 200, $e], [pedir('GET', RUST.'/api/faturamento', [$l['cookie']])[0], pedir('GET', RUST.'/api/faturamento/porta', [$l['cookie']])[0] < 300, pedir('GET', RUST.'/api/faturamento/planilha', [$l['cookie']])[0]]);
+}
+
+
+// ---- receitas -------------------------------------------------------------------------------
+receitas:
+$lerSessao = $lerDaSessao;
+foreach (['auditorias', 'cobrancas', 'faturamento_snapshot', 'movimentacoes_financeiras', 'contas_financeiras', 'precos_atacado', 'cliente_modulo', 'cliente_contratos', 'revendas', ...$doCliente] as $t) {
+    $db->exec("DELETE FROM teste.$t");
+}
+$banco = por('contas_financeiras', ['nome' => 'Banco', 'tipo' => 'corrente', 'saldo' => 80]);
+$gaveta = por('contas_financeiras', ['nome' => 'Gaveta', 'tipo' => 'caixa']);
+// O saldo de antes, com uma saída lá na frente: a baixa entra no meio e acerta o que vem depois.
+foreach ([['entrada', '100.10', '2026-01-10'], ['saida', '20.05', '2027-12-01'], ['ajuste', '0.33', '2026-03-01']] as [$x, $v, $quando]) {
+    por('movimentacoes_financeiras', ['conta_financeira_id' => $banco, 'tipo' => $x, 'descricao' => $x, 'valor' => $v, 'saldo_resultante' => 0, 'data' => $quando]);
+}
+$norte = por('revendas', ['nome' => 'Norte', 'ativo' => 1, 'cobranca_por_cliente' => 1, 'dia_vencimento' => 11]);
+$loja = por('clientes', ['nome' => 'Loja', 'revenda_id' => $norte, 'ativo' => 1]);
+por('cliente_sistema', ['cliente_id' => $loja, 'sistema_id' => $gym, 'ativo' => 1, 'faturavel' => 1]);
+$tier($gym, $norte, 'Por cliente', '0', 0, '89.90', null, 0);
+copiar([...COPIA, ...COMPARA]);
+
+const DA_RECEITA = ['revenda' => 'revenda_id', 'cliente' => 'cliente_id', 'sistema' => 'sistema_id', 'conta' => 'conta_financeira_id', 'vencimento' => 'data_vencimento', 'forma' => 'forma_pagamento'];
+$paraPhp = function (array $d): array {
+    $p = [];
+    foreach ($d as $k => $v) {
+        $p[DA_RECEITA[$k] ?? $k] = $k === 'valor' ? $v / 100 : $v;
+    }
+
+    return $p;
+};
+$cheia = ['descricao' => 'Implantação', 'tipo' => 'avulsa', 'valor' => 120050, 'vencimento' => '2026-12-10', 'competencia' => '2026-12', 'revenda' => $norte, 'cliente' => $loja, 'sistema' => $gym, 'conta' => $banco, 'forma' => 'PIX'];
+$lancar = function (string $nome, string $q, array $d) use ($simples, $paraPhp, $ultimoEm) {
+    $simples("receitas: lançar $nome", $q, 'POST', '/cobrancas', $paraPhp($d), '/api/receitas', $d);
+
+    return $ultimoEm('cobrancas');
+};
+$r1 = $lancar('completa', 'ana', $cheia);
+$r2 = $lancar('só o preciso', 'ana', ['descricao' => 'Aula', 'tipo' => 'direta', 'valor' => 9990, 'vencimento' => '2026-11-30']);
+$lancar('sem descrição', 'ana', ['descricao' => ''] + $cheia);
+$lancar('com descrição grande demais', 'ana', ['descricao' => str_repeat('a', 256)] + $cheia);
+$lancar('com vencimento que não existe', 'ana', ['vencimento' => '2026-02-30'] + $cheia);
+$lancar('com tipo que não existe', 'ana', ['tipo' => 'outro'] + $cheia);
+$lancar('de revenda que não existe', 'ana', ['revenda' => 99999] + $cheia);
+$lancar('sem poder', 'tudo', $cheia);
+// O PHP recebe o formulário inteiro; aqui vai só o que mudou.
+$mudar = fn (string $nome, string $q, int $id, array $antes, array $d) => $simples("receitas: mudar $nome", $q, 'PUT', "/cobrancas/$id", $paraPhp($d + $antes), "/api/receitas/$id", $d);
+$mudar('valor e vencimento', 'ana', $r1, $cheia, ['valor' => 99999, 'vencimento' => '2027-01-05']);
+$mudar('nada', 'ana', $r1, ['valor' => 99999, 'vencimento' => '2027-01-05'] + $cheia, ['descricao' => 'Implantação']);
+$mudar('tirando cliente, mês e forma', 'ana', $r1, ['valor' => 99999, 'vencimento' => '2027-01-05'] + $cheia, ['cliente' => null, 'competencia' => null, 'forma' => null]);
+$mudar('sem poder', 'tudo', $r1, $cheia, ['valor' => 1]);
+$baixar = fn (string $nome, string $q, int $id, array $d = []) => $simples("receitas: baixa $nome", $q, 'POST', "/cobrancas/$id/baixar", array_filter(['valor_pago' => isset($d['valor']) ? $d['valor'] / 100 : null, 'data_pagamento' => $d['data'] ?? null]), "/api/receitas/$id/baixar", $d);
+$baixar('sem conta', 'ana', $r2);
+$baixar('sem poder', 'tudo', $r1);
+$baixar('com desconto, em dia passado', 'ana', $r1, ['valor' => 95037, 'data' => '2026-02-15']);
+$baixar('da que não existe', 'ana', 99999);
+$varias = [];
+foreach ([[$banco, 1010], [$gaveta, 2020], [$banco, 3033]] as $i => [$c, $v]) {
+    $varias[] = $lancar("para receber junto, $i", 'ana', ['descricao' => "Junto $i", 'valor' => $v, 'conta' => $c] + $cheia);
+}
+$simples('receitas: baixa de várias, sem poder', 'tudo', 'POST', '/cobrancas/baixar-em-massa', ['ids' => $varias], '/api/receitas/baixar', ['ids' => $varias]);
+$simples('receitas: baixa de várias, de duas contas', 'ana', 'POST', '/cobrancas/baixar-em-massa', ['ids' => $varias], '/api/receitas/baixar', ['ids' => $varias]);
+confere('receitas: o saldo é a soma do que passou', $db->query('SELECT SUM(IF(tipo="saida",-valor,valor)) FROM teste.movimentacoes_financeiras GROUP BY conta_financeira_id ORDER BY conta_financeira_id')->fetchAll(PDO::FETCH_COLUMN), $db->query('SELECT saldo FROM rust.contas_financeiras ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+$simples('receitas: remover, sem poder', 'tudo', 'DELETE', "/cobrancas/$r2", [], "/api/receitas/$r2", []);
+$simples('receitas: remover', 'ana', 'DELETE', "/cobrancas/$r2", [], "/api/receitas/$r2", []);
+$simples('receitas: remover a que não existe', 'ana', 'DELETE', "/cobrancas/$r2", [], "/api/receitas/$r2", []);
+// O que a tela mostra: os números e as previstas da revenda "por cliente", a única que as duas preveem.
+$html = pedir('GET', PHP_.'/cobrancas', [$login['ana']['cookie']])[1];
+$d = json_decode(pedir('GET', RUST.'/api/receitas', [$login['ana']['cookie']])[1], true);
+exec("cd /srv/app && DB_DATABASE=teste php artisan tinker --execute='foreach (app(App\\Services\\ProjecaoFinanceira::class)->receitas(null, null) as \$p) { echo \"P|\".\$p[\"revenda\"].\"|\".\$p[\"competencia\"].\"|\".\$p[\"vencimento\"]->format(\"Y-m-d\").\"|\".round(\$p[\"valor\"] * 100).PHP_EOL; }' 2>&1", $projecao);
+$todas = json_decode(pedir('GET', RUST.'/api/receitas?mes=todos', [$login['ana']['cookie']])[1], true);
+confere('receitas: previstas ('.count($todas['previstas']).')', array_values(preg_grep('/^P\|/', $projecao)), array_map(fn ($p) => "P|{$p['revenda']['nome']}|{$p['competencia']}|{$p['vencimento']}|{$p['valor']}", $todas['previstas']));
+confere('receitas: quantas de todos os meses', [(int) um('SELECT COUNT(*) FROM teste.cobrancas'), true], [count($todas['itens']), count($d['itens']) > 0 && str_contains($html, 'Junto 1')]);
+foreach ($login as $q => $l) {
+    $n = pedir('GET', PHP_.'/cobrancas', [$l['cookie']])[0];
+    confere("receitas: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/receitas', [$l['cookie']])[0], pedir('GET', RUST.'/api/receitas/porta', [$l['cookie']])[0] < 300]);
+}
+if (getenv('SO') === 'receitas') {
+    exit($falhas ? 1 : 0);
 }
 
 $lerSessao = null;

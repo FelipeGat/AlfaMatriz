@@ -73,6 +73,17 @@ ve 'faturamento de um mês'    '302 /quadro/faturamento?competencia=2026-11' "$S
 ve 'faturamento: a planilha antiga é do PHP' 'php GET /faturamento?exportar=csv' "$S/faturamento?exportar=csv"
 ve 'faturamento: gerar é do PHP'  'php POST /faturamento/gerar' -X POST $S/faturamento/gerar
 for r in 401 403 500; do ve "faturamento com $r fica no PHP" 'php GET /faturamento?competencia=2026-11' -b "r=$r" "$S/faturamento?competencia=2026-11"; done
+ve 'receitas'                 '302 /quadro/receitas' $S/cobrancas
+ve 'receitas de um cliente'   '302 /quadro/receitas?cliente=5' "$S/cobrancas?cliente=5"
+ve 'receitas: o link do painel antigo' '302 /quadro/receitas?status=pendente' "$S/cobrancas?status=pendente"
+ve 'uma receita'              '302 /quadro/receitas?ver=16' $S/cobrancas/16
+ve 'editar uma receita'       '302 /quadro/receitas?ver=16' "$S/cobrancas/16/edit?volta=1"
+ve 'nova receita'             '302 /quadro/receitas' $S/cobrancas/create
+ve 'receitas: lançar é do PHP'  'php POST /cobrancas' -X POST $S/cobrancas
+ve 'receitas: baixa é do PHP'   'php POST /cobrancas/16/baixar' -X POST $S/cobrancas/16/baixar
+ve 'receitas: gravar é do PHP'  'php POST /cobrancas/16' -X POST $S/cobrancas/16
+ve 'receitas: anexo é do PHP'   'php GET /cobrancas/anexos/3/download' $S/cobrancas/anexos/3/download
+for r in 401 403 500; do ve "receitas com $r fica no PHP" 'php GET /cobrancas/16' -b "r=$r" $S/cobrancas/16; done
 ve 'projetos'                 '302 /quadro/projetos' $S/vixcard/projetos
 ve 'projetos: a pasta antiga' '302 /quadro/projetos' "$S/vixcard/projetos?pasta=alfa"
 for r in 401 403 500; do ve "projetos com $r fica no PHP" 'php GET /vixcard/projetos?pasta=alfa' -b "r=$r" "$S/vixcard/projetos?pasta=alfa"; done

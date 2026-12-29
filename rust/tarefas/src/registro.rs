@@ -283,6 +283,27 @@ pub const COBRANCA: Modelo = Modelo {
     ],
 };
 
+pub const COBRANCA_ANEXO: Modelo = Modelo {
+    tabela: "cobranca_anexos",
+    classe: "App\\Models\\CobrancaAnexo",
+    recurso: "cobrancas",
+    nome: "nome_original",
+    corta_o_nome: false,
+    inteiros: &["cobranca_id", "tamanho"],
+    textos: &["tipo", "nome_original", "nome_arquivo", "caminho"],
+};
+
+/// O que entrou e saiu do Caixa.
+pub const MOVIMENTACAO: Modelo = Modelo {
+    tabela: "movimentacoes_financeiras",
+    classe: "App\\Models\\MovimentacaoFinanceira",
+    recurso: "financeiro",
+    nome: "descricao",
+    corta_o_nome: false,
+    inteiros: &["conta_financeira_id", "origem_id"],
+    textos: &["tipo", "descricao", "valor", "saldo_resultante", "data", "origem_type"],
+};
+
 /// `ordem` é posição na tela, não conteúdo. Menos no preço, em que ela decide qual deles vale.
 /// O link do T3 é de uma pessoa só, e a auditoria não.
 fn fora_da_auditoria(m: &Modelo, campo: &str) -> bool {

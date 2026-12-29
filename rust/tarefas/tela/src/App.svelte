@@ -40,6 +40,8 @@
     import Produtos from './produtos/Produtos.svelte';
     import { projetos } from './projetos/estado.svelte';
     import Projetos from './projetos/Projetos.svelte';
+    import { receitas } from './receitas/estado.svelte';
+    import Receitas from './receitas/Receitas.svelte';
     import { quadro } from './quadro.svelte';
     import Sessao from './Sessao.svelte';
     import SinoBotao from './SinoBotao.svelte';
@@ -59,8 +61,9 @@
     let naCarteira = $derived(ui.tela === 'revendas' && (quadro.eu.revendas.ler || quadro.eu.clientes.ler));
     let nosProdutos = $derived(ui.tela === 'produtos' && quadro.eu.produtos.ler);
     let noFaturamento = $derived(ui.tela === 'faturamento' && quadro.eu.faturamento.ler);
+    let nasReceitas = $derived(ui.tela === 'receitas' && quadro.eu.receitas.ler);
     let nosProjetos = $derived(ui.tela === 'projetos' && quadro.eu.ler);
-    let noQuadro = $derived(!naAgenda && !noMonitor && !naManutencao && !noFunil && !naCarteira && !nosProdutos && !noFaturamento && !nosProjetos);
+    let noQuadro = $derived(!naAgenda && !noMonitor && !naManutencao && !noFunil && !naCarteira && !nosProdutos && !noFaturamento && !nasReceitas && !nosProjetos);
     /** As que buscam os próprios dados: têm hora e botão de atualizar. */
     let retrato = $derived(noMonitor ? monitor : naManutencao ? manutencao : null);
     let cheia = $derived(noFunil ? funil.telaCheia : ui.telaCheia && ui.aba !== 'historico' && noQuadro);
@@ -81,6 +84,7 @@
         quadro.aoMexerNaCarteira = (marca) => carteira.receber(marca);
         quadro.aoMexerNosProdutos = (marca) => produtos.receber(marca);
         quadro.aoMexerNoFaturamento = (marca) => faturamento.receber(marca);
+        quadro.aoMexerNasReceitas = (marca) => receitas.receber(marca);
         quadro.abrir().then(chegar);
         const relogio = setInterval(() => quadro.tique(), 20_000);
         return () => clearInterval(relogio);
@@ -99,7 +103,7 @@
         const { eu } = quadro;
         if (!eu.ler && noQuadro) {
             // Entrou pelo quadro sem poder vê-lo: vai para a primeira tela que é dela.
-            const tela = (['funil', 'revendas', 'produtos', 'faturamento', 'monitor', 'manutencao'] as const).find((t) => eu[t].ler || (t === 'revendas' && eu.clientes.ler));
+            const tela = (['funil', 'revendas', 'produtos', 'faturamento', 'receitas', 'monitor', 'manutencao'] as const).find((t) => eu[t].ler || (t === 'revendas' && eu.clientes.ler));
             if (tela) {
                 ui.tela = tela;
                 history.replaceState(null, '', tela);
@@ -119,7 +123,7 @@
     }
 
     $effect(() => { if (ui.tela === 'tarefas') filtros.guardarNoEndereco(); });
-    $effect(() => { document.title = naAgenda ? 'Agenda' : noFunil ? 'Funil de Vendas' : naCarteira ? 'Revendas e clientes' : nosProdutos ? 'Produtos' : noFaturamento ? 'Faturamento' : nosProjetos ? 'Projetos' : naManutencao ? 'Manutenção e atualizações' : noMonitor ? (monitor.titulo === 'Monitor' ? 'Monitor' : `${monitor.titulo} · Monitor`) : 'Tarefas'; });
+    $effect(() => { document.title = naAgenda ? 'Agenda' : noFunil ? 'Funil de Vendas' : naCarteira ? 'Revendas e clientes' : nosProdutos ? 'Produtos' : noFaturamento ? 'Faturamento' : nasReceitas ? 'Receitas' : nosProjetos ? 'Projetos' : naManutencao ? 'Manutenção e atualizações' : noMonitor ? (monitor.titulo === 'Monitor' ? 'Monitor' : `${monitor.titulo} · Monitor`) : 'Tarefas'; });
     $effect(() => {
         void filtros.busca;
         void filtros.paraOHistorico;
@@ -208,7 +212,7 @@
 {/snippet}
 
 <!-- O ponteiro só volta a se mexer depois que o arrasto acaba: é a rede para quando o card some no meio. -->
-<svelte:window onkeydown={aoTeclar} onpopstate={() => { ui.voltar(); if (ui.tela === 'agenda') agenda.lerEndereco(); else if (ui.tela === 'monitor') monitor.lerEndereco(); else if (ui.tela === 'manutencao') manutencao.lerEndereco(); else if (ui.tela === 'funil') funil.lerEndereco(); else if (ui.tela === 'revendas') carteira.lerEndereco(); else if (ui.tela === 'produtos') produtos.lerEndereco(); else if (ui.tela === 'faturamento') faturamento.lerEndereco(); else if (ui.tela === 'projetos') projetos.lerEndereco(); }} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }}
+<svelte:window onkeydown={aoTeclar} onpopstate={() => { ui.voltar(); if (ui.tela === 'agenda') agenda.lerEndereco(); else if (ui.tela === 'monitor') monitor.lerEndereco(); else if (ui.tela === 'manutencao') manutencao.lerEndereco(); else if (ui.tela === 'funil') funil.lerEndereco(); else if (ui.tela === 'revendas') carteira.lerEndereco(); else if (ui.tela === 'produtos') produtos.lerEndereco(); else if (ui.tela === 'faturamento') faturamento.lerEndereco(); else if (ui.tela === 'receitas') receitas.lerEndereco(); else if (ui.tela === 'projetos') projetos.lerEndereco(); }} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }}
     onbeforeprint={() => document.documentElement.classList.add('theme-light')} onafterprint={() => document.documentElement.classList.toggle('theme-light', ui.claro)} />
 
 <div class="flex">
@@ -224,8 +228,8 @@
                 {#each monitor.migalhas as [nome, para] (nome)}<Ir {para} classe="hover:text-brand-text">{nome}</Ir><span aria-hidden="true" class="h-3 w-3"><Icone nome="proxima" /></span>{/each}
             </nav>
         {/if}
-        <h1 class="font-display text-[20px] font-semibold {retrato ? 'min-w-0 truncate' : ''} {naManutencao || naCarteira ? 'max-md:text-[17px]' : ''}" title={retrato?.titulo}>{#if naManutencao}Manutenção<span class="max-md:hidden">&nbsp;e atualizações</span>{:else if naCarteira}Revendas e clientes{:else if nosProdutos}Produtos{:else if noFaturamento}Faturamento{:else if nosProjetos}Projetos{:else if noFunil}Funil<span class="max-md:hidden">&nbsp;de Vendas</span>{:else}{naAgenda ? 'Agenda' : retrato?.titulo ?? 'Tarefas'}{/if}</h1>
-        {#if quadro.estado === 'pronto' && !naAgenda}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{noFunil ? funil.contexto : naCarteira ? carteira.contexto : nosProdutos ? produtos.contexto : noFaturamento ? faturamento.contexto : nosProjetos ? projetos.contexto : retrato?.contexto ?? contexto}</p>{/if}
+        <h1 class="font-display text-[20px] font-semibold {retrato ? 'min-w-0 truncate' : ''} {naManutencao || naCarteira ? 'max-md:text-[17px]' : ''}" title={retrato?.titulo}>{#if naManutencao}Manutenção<span class="max-md:hidden">&nbsp;e atualizações</span>{:else if naCarteira}Revendas e clientes{:else if nosProdutos}Produtos{:else if noFaturamento}Faturamento{:else if nasReceitas}Receitas{:else if nosProjetos}Projetos{:else if noFunil}Funil<span class="max-md:hidden">&nbsp;de Vendas</span>{:else}{naAgenda ? 'Agenda' : retrato?.titulo ?? 'Tarefas'}{/if}</h1>
+        {#if quadro.estado === 'pronto' && !naAgenda}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{noFunil ? funil.contexto : naCarteira ? carteira.contexto : nosProdutos ? produtos.contexto : noFaturamento ? faturamento.contexto : nasReceitas ? receitas.contexto : nosProjetos ? projetos.contexto : retrato?.contexto ?? contexto}</p>{/if}
         <div class="ml-auto flex items-center gap-2">
             {#if veTarefas && !quadro.eu.exibicao}
                 <button type="button" onclick={() => (ui.espera = 'lista')} data-espera-botao aria-label="O que espera você: {espera}" class="{botao} px-3 gap-1.5 text-[12.5px] whitespace-nowrap {espera ? 'font-semibold !text-warn' : 'text-ink-mute'}"
@@ -249,6 +253,8 @@
                 {:else if carteira.dados && carteira.aba === 'revendas' && quadro.eu.revendas.incluir}<button type="button" onclick={() => (carteira.criando = 'revenda')} class="{primario} h-[34px] max-md:h-11" aria-label="Nova revenda">+ Nova<span class="max-sm:hidden">&nbsp;revenda</span></button>{/if}
             {:else if nosProdutos}
                 {#if produtos.dados && quadro.eu.produtos.incluir}{const interno = $derived(produtos.aba === 'internos')}<button type="button" onclick={() => (produtos.criando = interno ? 'interno' : 'produto')} class="{primario} h-[34px] max-md:h-11" aria-label={interno ? 'Novo sistema interno' : 'Novo produto'}>+ Novo<span class="max-sm:hidden">&nbsp;{interno ? 'sistema interno' : 'produto'}</span></button>{/if}
+            {:else if nasReceitas}
+                {#if receitas.dados && quadro.eu.receitas.incluir}<button type="button" onclick={() => (receitas.criando = {})} class="{primario} h-[34px] max-md:h-11" aria-label="Nova receita">+ Nova<span class="max-sm:hidden">&nbsp;receita</span></button>{/if}
             {:else if noFaturamento || nosProjetos}<!-- No Faturamento, as ações ficam junto do mês escolhido. -->
             {:else if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[34px] max-md:h-11">+ Nova tarefa</button>{/if}
         </div>
@@ -283,6 +289,8 @@
         <Produtos />
     {:else if noFaturamento}
         <Faturamento />
+    {:else if nasReceitas}
+        <Receitas />
     {:else if nosProjetos}
         <Projetos />
     {:else}
