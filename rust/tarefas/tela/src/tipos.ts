@@ -209,6 +209,9 @@ export interface Compromisso {
     criado_por: number;
 }
 export interface FaixaDaAgenda { marca: string; compromissos: Compromisso[]; com_reuniao: number[]; equipe: number[] }
+/** Só para quem vê as conversas do T3. */
+export interface T3 { links: Record<number, string>; repositorios: Record<number, string>; ensaio: boolean }
+
 export interface Parecida {
     id: number;
     titulo: string;

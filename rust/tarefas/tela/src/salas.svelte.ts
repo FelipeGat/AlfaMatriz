@@ -1,14 +1,14 @@
 import { pedir } from './api';
 import { quadro } from './quadro.svelte';
-import type { NaLista, Previa } from './tipos';
+import type { NaLista, Previa, T3, Tarefa } from './tipos';
 
 /** As conversas da pessoa, para o botão do canto e o som. */
 class Conversas {
     lista = $state.raw<NaLista[]>([]);
     /** A última mensagem de cada tarefa que a pessoa pode ler. */
     previas = $state.raw<Record<number, Previa>>({});
-    /** O link da conversa do T3 de cada tarefa; vazio para quem não as vê. */
-    t3 = $state.raw<Record<number, string>>({});
+    /** As conversas do T3; nulo para quem não as vê. */
+    t3 = $state.raw<T3 | null>(null);
     novas = $derived(new Map(this.lista.map((c) => [c.tarefa, c.novas])));
     som = $state(true);
     /** A conversa na tela agora: ela não toca, porque a pessoa já está vendo. */
@@ -21,18 +21,33 @@ class Conversas {
     async bater() {
         if (quadro.demo) return;
         try {
-            const { conversas, previas, t3, som } = await pedir<{ conversas: NaLista[]; previas: Record<number, Previa>; t3?: Record<number, string>; som: boolean }>('GET', 'api/conversas');
+            const { conversas, previas, t3, som } = await pedir<{ conversas: NaLista[]; previas: Record<number, Previa>; t3?: T3; som: boolean }>('GET', 'api/conversas');
             this.som = som;
             // A primeira leitura só aprende o que já existe: não é aviso.
             const chegou = this.#vistas && conversas.some((c) => c.tarefa !== this.aberta && c.novas > (this.#vistas!.get(c.tarefa) ?? 0));
             this.#vistas = new Map(conversas.map((c) => [c.tarefa, c.novas]));
             this.lista = conversas;
             this.previas = previas;
-            this.t3 = t3 ?? {};
+            this.t3 = t3 ?? null;
             if (chegou && som) this.tocar();
         } catch {
             // Sem rede, fica o que já estava; a próxima batida tenta de novo.
         }
+    }
+
+    /** O botão do T3 desta tarefa: volta à conversa dela ou abre uma nova já com o pedido escrito, que só anda quando a pessoa enviar. */
+    noT3(t: Tarefa, link = this.t3?.links[t.id]): { href: string; texto: string; dica: string } | null {
+        if (!this.t3) return null;
+        if (link) return { href: link, texto: 'Abrir no T3', dica: 'Voltar à conversa desta tarefa no T3' };
+        if (t.arquivada || t.etapa === 'concluida' || t.etapa === 'cancelada') return null;
+        const pedido = new URLSearchParams({
+            prompt: this.t3.ensaio
+                ? `TESTE do botão no staging: não faça nada nesta conversa. (Tarefa T-${t.id} do quadro de staging.)`
+                : `Dá andamento na tarefa T-${t.id} do quadro. Antes de começar, ligue esta conversa à tarefa: grave o link dela com editar_tarefa, campo conversa_t3.`,
+        });
+        const repo = t.sistema && this.t3.repositorios[t.sistema];
+        if (repo) pedido.set('repo', repo);
+        return { href: `https://app.t3.codes/new?${pedido}`, texto: 'Começar no T3', dica: 'Abre uma conversa nova no T3 com o pedido já escrito. Você confere e envia.' };
     }
 
     async trocarSom() {

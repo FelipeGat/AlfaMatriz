@@ -122,11 +122,38 @@ pub struct Lista {
     /// De toda tarefa em curso cuja conversa a pessoa pode ler, e não só daquelas em que ela está.
     /// Vem por aqui, e não no quadro, porque o quadro é o mesmo para todo mundo.
     pub previas: HashMap<Id, Previa>,
-    /// O link da conversa do T3 de cada tarefa, só para quem a vê (T-942). Vem por aqui, e não no
-    /// card, porque o card é o mesmo para todas as telas abertas.
-    #[serde(skip_serializing_if = "HashMap::is_empty")]
-    pub t3: HashMap<Id, String>,
+    /// Só para quem vê as conversas do T3 (T-942). Vem por aqui, e não no card, porque o card é o
+    /// mesmo para todas as telas abertas.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub t3: Option<T3>,
     pub som: bool,
+}
+
+/// O que o botão do T3 precisa: voltar à conversa da tarefa ou começar uma.
+#[derive(Debug, Serialize)]
+pub struct T3 {
+    pub links: HashMap<Id, String>,
+    /// O repositório de cada sistema: é por ele que o T3 acha o projeto da conversa nova.
+    pub repositorios: HashMap<Id, &'static str>,
+    /// Fora da produção os números são de outras tarefas: a conversa nova nasce avisada de que é teste.
+    pub ensaio: bool,
+}
+
+/// Sistema que não está aqui começa sem projeto, e a pessoa escolhe no T3.
+fn repositorio(slug: &str) -> Option<&'static str> {
+    Some(match slug {
+        "alfacontrol" => "FelipeGat/AlfaControl",
+        "alfadeploy" => "rossini06/alfa-deploy",
+        "alfagym" => "FelipeGat/AlfaGym",
+        "alfahome" => "FelipeGat/AlfaHome",
+        "alfajornada" => "FelipeGat/AlfaJornada",
+        "alfamatriz" => "FelipeGat/AlfaMatriz",
+        "alfamed" => "FelipeGat/AlfaHealth",
+        "alfamobi" => "FelipeGat/alfa-mobile",
+        "alfaschool" => "rossini06/AlfaSchool",
+        "gestor" => "FelipeGat/Gestor.Alfa",
+        _ => return None,
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -287,13 +314,20 @@ impl Banco {
             .await?;
         let previas = previas(&mut c, quem).await?;
         let t3 = if quem.ve_conversas_do_t3() {
-            sqlx::query_as("SELECT id, conversa_t3 FROM tarefas WHERE conversa_t3 IS NOT NULL AND deleted_at IS NULL AND status NOT IN ('concluida','cancelada')")
+            let links = sqlx::query_as("SELECT id, conversa_t3 FROM tarefas WHERE conversa_t3 IS NOT NULL AND deleted_at IS NULL AND status NOT IN ('concluida','cancelada')")
                 .fetch_all(&mut *c)
                 .await?
                 .into_iter()
-                .collect()
+                .collect();
+            let repositorios = sqlx::query_as::<_, (Id, String)>("SELECT id, slug FROM sistemas")
+                .fetch_all(&mut *c)
+                .await?
+                .into_iter()
+                .filter_map(|(id, slug)| Some((id, repositorio(&slug)?)))
+                .collect();
+            Some(T3 { links, repositorios, ensaio: std::env::var("APP_ENV").as_deref() != Ok("production") })
         } else {
-            HashMap::new()
+            None
         };
         Ok(Lista { conversas, previas, t3, som })
     }

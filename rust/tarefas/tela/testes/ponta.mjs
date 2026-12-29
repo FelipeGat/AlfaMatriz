@@ -197,14 +197,18 @@ const testes = {
         igual(await um('SELECT COUNT(*) FROM tarefa_anexos WHERE tarefa_id=?', [t.id]), 1, 'anexo');
         await p.card(t.id).waitFor();
     },
-    async 'o botão Abrir no T3 é só de uma conta'() {
+    async 'o botão do T3 começa ou reabre a conversa, e é só de uma conta'() {
         const link = 'https://app.t3.codes/threads/0a1b-2c3d/e3ba0367';
         const id = await nasceu('Tarefa ligada', { status: 'aberta', responsavel_id: 2 });
         const vizinha = await nasceu('Vizinha do T3');
+        const solta = await nasceu('Solta & sem sistema', { sistema_id: null });
+        const pronta = await nasceu('Já encerrada', { status: 'concluida' });
         await sql("UPDATE users SET email='rossinidesouza06@gmail.com' WHERE id=1");
         const p = await como(1);
         await p.card(id).click();
         const f = p.getByRole('dialog');
+        await f.getByRole('link', { name: 'Começar no T3' }).waitFor();
+        await p.foto('t3-pagina-sem-conversa');
         const campo = f.getByLabel('Link do T3 desta tarefa');
         await campo.fill(link);
         await campo.press('Enter');
@@ -216,7 +220,32 @@ const testes = {
         await botao.waitFor();
         igual([await botao.getAttribute('href'), await botao.getAttribute('target')], [link, '_blank'], 'leva ao T3');
         await p.foto('t3-cartao');
-        igual(await p.locator('article [data-conversa-t3]').count(), 1, 'sem link, sem botão');
+        // A tarefa quase sempre nasce antes da conversa: sem link, o botão começa uma.
+        const novo = async (pagina, n) => {
+            const b = pagina.card(n).getByRole('link', { name: 'Começar no T3' });
+            await b.waitFor();
+            const u = new URL(await b.getAttribute('href'));
+            return [u.origin + u.pathname, u.searchParams.get('repo'), u.searchParams.get('prompt'), [...u.searchParams.keys()].length];
+        };
+        let [onde, repo, pedido, partes] = await novo(p, vizinha);
+        igual([onde, repo, partes], ['https://app.t3.codes/new', 'FelipeGat/AlfaGym', 2], 'conversa nova no projeto do sistema');
+        certo(pedido.startsWith('TESTE') && pedido.includes('não faça nada') && pedido.includes(`T-${vizinha} `), `fora da produção é teste: ${pedido}`);
+        [onde, repo, pedido, partes] = await novo(p, solta);
+        igual([onde, repo, partes], ['https://app.t3.codes/new', null, 1], 'sem sistema, sem projeto');
+        certo(!pedido.includes('Solta'), 'o título não vai no endereço');
+        await p.goto(`${URL_}?tarefa=${pronta}`);
+        await p.getByRole('dialog').getByText('Quem pediu').waitFor();
+        igual(await p.getByRole('dialog').locator('[data-conversa-t3]').count(), 0, 'encerrada não começa conversa');
+        await p.goto(URL_);
+        await p.route('**/api/conversas', async (r) => {
+            const resposta = await r.fetch();
+            const corpo = await resposta.json();
+            await r.fulfill({ response: resposta, json: { ...corpo, t3: { ...corpo.t3, ensaio: false } } });
+        });
+        await p.reload();
+        [, , pedido] = await novo(p, vizinha);
+        certo(pedido.startsWith(`Dá andamento na tarefa T-${vizinha} do quadro.`) && pedido.includes('conversa_t3') && !pedido.includes('TESTE'), `em produção é para valer: ${pedido}`);
+        await p.unroute('**/api/conversas');
         // Puxar o card pelo botão leva o card, e não o link.
         const [de, para] = [await botao.boundingBox(), await p.coluna('backlog').boundingBox()];
         await p.mouse.move(de.x + 60, de.y + 12);
@@ -234,8 +263,8 @@ const testes = {
         await bia.getByRole('dialog').getByText('Quem pediu').waitFor();
         igual([await bia.locator('[data-conversa-t3]').count(), await bia.getByText('Link do T3').count()], [0, 0], 'os outros não veem');
         await sql("UPDATE users SET email='ana@x' WHERE id=1");
-        await sql('DELETE FROM tarefa_eventos WHERE tarefa_id IN (?)', [[id, vizinha]]);
-        await sql('DELETE FROM tarefas WHERE id IN (?)', [[id, vizinha]]);
+        await sql('DELETE FROM tarefa_eventos WHERE tarefa_id IN (?)', [[id, vizinha, solta, pronta]]);
+        await sql('DELETE FROM tarefas WHERE id IN (?)', [[id, vizinha, solta, pronta]]);
     },
     async 'formulário: bug pede quem e quando, avisa das parecidas e não perde o texto'() {
         const p = await como(2);

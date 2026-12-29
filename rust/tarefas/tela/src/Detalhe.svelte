@@ -6,6 +6,7 @@
     import AvisosDaTarefa from './AvisosDaTarefa.svelte';
     import Checklist from './Checklist.svelte';
     import Conversa from './Conversa.svelte';
+    import { conversas } from './salas.svelte';
     import Entregas from './Entregas.svelte';
     import { Ficha } from './ficha.svelte';
     import { fazer } from './recados.svelte';
@@ -30,6 +31,7 @@
     const ficha = untrack(() => new Ficha(id));
     let t = $derived(ficha.t);
     let d = $derived(ficha.d);
+    let t3 = $derived(t && conversas.noT3(t, d?.conversa_t3));
 
     // Lê de novo quando o card muda: com a tarefa aberta, o que o outro fez também chega.
     let noQuadro = $derived(quadro.tarefas.get(id));
@@ -111,9 +113,9 @@
                 {#if t?.mae}{const mae = $derived(t.mae)}<span class="max-sm:hidden"><button type="button" onclick={() => ui.abrir(mae.id)} title="Subtarefa de #{mae.id} · {mae.titulo}" class="font-mono hover:text-ink">#{mae.id}</button> <span class="px-1">/</span></span>{/if}
                 <span class="font-mono font-medium text-ink">#{id}</span></p>
             <!-- Onde a tarefa está sendo feita, no T3. A "Conversa" ao lado é o chat do time. -->
-            {#if d?.conversa_t3}
-                <a href={d.conversa_t3} target="_blank" rel="noopener noreferrer" data-conversa-t3 title="Abrir esta tarefa no T3" class="{botao} px-2 whitespace-nowrap">
-                    <span class="h-4 w-4"><Icone nome="abrir-fora" /></span><span class="max-sm:sr-only">Abrir no T3</span></a>
+            {#if t3}
+                <a href={t3.href} target="_blank" rel="noopener noreferrer" data-conversa-t3 title={t3.dica} class="{botao} px-2 whitespace-nowrap">
+                    <span class="h-4 w-4"><Icone nome="abrir-fora" /></span><span class="max-sm:sr-only">{t3.texto}</span></a>
             {/if}
             {#if d?.conversa}
                 <button type="button" onclick={() => (ui.parte = ui.parte === 'conversa' ? 'tarefa' : 'conversa')} aria-pressed={ui.parte === 'conversa'} class="{botao} px-2 {ui.parte === 'conversa' ? '!bg-chip !text-ink' : ''}">
