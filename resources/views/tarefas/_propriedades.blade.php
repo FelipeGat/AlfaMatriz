@@ -145,8 +145,8 @@
 
 {{-- O link da conversa do T3 (T-942): para os outros, a linha nem existe. --}}
 @if (auth()->user()?->veConversasDoT3())
-    <x-propriedade rotulo="Conversa T3" editavel dica="Só você vê. O link vira o botão Abrir conversa.">
-        <input type="url" id="conversa_t3-{{ $tarefa->id }}" name="conversa_t3" maxlength="255" aria-label="Link da conversa no T3"
+    <x-propriedade rotulo="Link do T3" editavel dica="Só você vê. O link vira o botão Abrir no T3.">
+        <input type="url" id="conversa_t3-{{ $tarefa->id }}" name="conversa_t3" maxlength="255" aria-label="Link do T3 desta tarefa"
                value="{{ $tarefa->conversa_t3 }}" placeholder="Colar o link" autocomplete="off"
                @keydown.enter.prevent="$el.blur()" @change="salvar('conversa_t3')"
                class="h-[30px] w-full min-w-0 truncate !border-0 !bg-transparent p-0 text-[13px] font-medium focus:!ring-0">

@@ -54,7 +54,7 @@ class TarefaService
         'conversa_t3' => ['nullable', 'string', 'max:255', 'regex:~^https://app\.t3\.codes/threads/[\w-]+/[\w-]+$~D'],
     ];
 
-    public const RECUSA_DA_CONVERSA_T3 = 'Use o link da conversa do T3, no formato https://app.t3.codes/threads/<ambiente>/<conversa>.';
+    public const RECUSA_DA_CONVERSA_T3 = 'Use o link do T3, no formato https://app.t3.codes/threads/<ambiente>/<conversa>.';
 
     public function __construct(private readonly FluxoTarefaService $fluxo) {}
 

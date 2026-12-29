@@ -40,9 +40,9 @@ class ConversaDoT3NaTarefaTest extends TestCase
         $telas = [route('tarefas.index'), route('tarefas.modal', $tarefa)];
 
         foreach ($telas as $tela) {
-            $this->actingAs($this->dono)->get($tela)->assertOk()->assertSee('Abrir conversa')->assertSee(self::LINK);
+            $this->actingAs($this->dono)->get($tela)->assertOk()->assertSee('Abrir no T3')->assertSee(self::LINK);
             $this->actingAs($this->outroAdmin)->get($tela)->assertOk()
-                ->assertDontSee('Abrir conversa')->assertDontSee('app.t3.codes')->assertDontSee('conversa_t3');
+                ->assertDontSee('Abrir no T3')->assertDontSee('app.t3.codes')->assertDontSee('conversa_t3');
         }
     }
 
