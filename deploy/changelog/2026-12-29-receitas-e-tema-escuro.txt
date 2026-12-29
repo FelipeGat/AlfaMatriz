@@ -1,0 +1,24 @@
+<b>📋 AlfaMatriz — Changelog 29/12/2026</b>
+<i>Receitas refeita e tema escuro mais confortável</i>
+
+<b>🌙 Tema escuro mais confortável</b>
+• O fundo deixou de ser quase preto e o texto ficou menos forte. A mudança é para quem tem astigmatismo, que costuma ver a letra clara borrada no fundo escuro.
+• O vermelho dos atrasos e os textos pequenos ficaram mais fáceis de ler.
+• No tema claro, o amarelo, o laranja e outras cores de texto ficaram mais escuros.
+• Vale para todas as telas, novas e antigas. Se as cores não mudarem, atualize a página.
+
+<b>💰 Receitas</b>
+• <b>Tecnologia nova:</b> a tela saiu do PHP e roda em Rust. Dados, login e permissões são os mesmos.
+• <b>Desenho novo:</b> as receitas aparecem em grupos, como em atraso, a vencer e previstas, com a soma de cada um.
+• <b>Detalhes ao lado:</b> clicar na receita abre os dados, a nota fiscal, o boleto e quem mexeu.
+• <b>Baixa em várias:</b> dá para escolher várias receitas e dar baixa de uma vez.
+• <b>Desfazer recebimento:</b> a receita volta a ficar em aberto e a entrada sai do Caixa.
+• <b>Previstas:</b> mostra todas as revendas e avisa quando uma já deveria ter sido cobrada.
+• <b>Boleto:</b> receita com boleto pago, ou que ainda pode ser pago, não pode ser cancelada nem removida.
+• <b>Correção:</b> receita cancelada não entra mais nas somas da tela.
+• No celular, cada receita vira um cartão.
+
+<b>🔗 Acesso</b>
+• O menu e os links antigos já abrem a tela nova. Se ela sair do ar, a antiga abre no lugar.
+
+<i>Alfa Soluções Tecnológicas</i>
