@@ -19,7 +19,7 @@ class ConversaDoT3NaTarefaTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const LINK = 'https://app.t3.codes/threads/0a1b-2c3d/e3ba0367-3ca2';
+    private const LINK = 'https://app.t3.codes/threads/0a1b-2c3d/mcp%3Ae3ba0367-3ca2';
 
     private User $dono;
 
