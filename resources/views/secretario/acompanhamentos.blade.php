@@ -89,7 +89,7 @@
                                 class="inline-flex h-[30px] items-center gap-1.5 rounded-control border px-3 text-[12.5px] font-semibold"
                                 :class="quem === '{{ $b['chave'] }}' ? 'border-brand bg-brand text-on-brand' : 'border-btn-line text-ink-dim hover:border-brand hover:text-brand'">
                             {{ $b['rotulo'] }}
-                            <span class="rounded-full px-1.5 text-[11px] font-semibold" :class="quem === '{{ $b['chave'] }}' ? 'bg-surface text-brand-text' : 'bg-head text-ink-mute'"
+                            <span class="rounded-full px-1.5 text-[11px] font-semibold" :class="quem === '{{ $b['chave'] }}' ? 'bg-panel text-brand-text' : 'bg-head text-ink-mute'"
                                   x-text="{{ $b['n'] === null ? 'total()' : "contas['".$b['chave']."']" }}">{{ $b['n'] ?? array_sum($contasQuem) }}</span>
                         </button>
                     @endforeach
