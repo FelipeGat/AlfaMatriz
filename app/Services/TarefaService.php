@@ -48,10 +48,11 @@ class TarefaService
 
     /**
      * O link da conversa do T3 (T-942). Só o endereço do T3: ele vira `href` de
-     * um botão, e aceitar qualquer texto deixaria gravar um `javascript:`.
+     * um botão, e aceitar qualquer texto deixaria gravar um `javascript:`. O
+     * `%` e o `:` são da conversa aberta por outra: o id dela é `mcp:…`.
      */
     public const REGRAS_DA_CONVERSA_T3 = [
-        'conversa_t3' => ['nullable', 'string', 'max:255', 'regex:~^https://app\.t3\.codes/threads/[\w-]+/[\w-]+$~D'],
+        'conversa_t3' => ['nullable', 'string', 'max:255', 'regex:~^https://app\.t3\.codes/threads/[\w-]+/[\w:%-]+$~D'],
     ];
 
     public const RECUSA_DA_CONVERSA_T3 = 'Use o link do T3, no formato https://app.t3.codes/threads/<ambiente>/<conversa>.';
