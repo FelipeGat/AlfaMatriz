@@ -97,6 +97,13 @@ ve 'despesas: gravar é do PHP'  'php POST /contas-pagar/16' -X POST $S/contas-p
 ve 'despesas: anexo é do PHP'   'php GET /contas-pagar/anexos/3/download' $S/contas-pagar/anexos/3/download
 ve 'despesas: gerar o mês é do PHP' 'php POST /contas-fixas-pagar/gerar' -X POST $S/contas-fixas-pagar/gerar
 ve 'despesas: pausar é do PHP'  'php POST /contas-fixas-pagar/4/pausar' -X POST $S/contas-fixas-pagar/4/pausar
+ve 'caixa'                    '302 /quadro/caixa' $S/contas-financeiras
+ve 'nova conta'               '302 /quadro/caixa' $S/contas-financeiras/create
+ve 'editar uma conta'         '302 /quadro/caixa?ver=4' $S/contas-financeiras/4/edit
+ve 'extrato de uma conta'     '302 /quadro/caixa?mes=todos&conta=4' "$S/contas-financeiras/4/extrato?page=2"
+ve 'caixa: cadastrar é do PHP' 'php POST /contas-financeiras' -X POST $S/contas-financeiras
+ve 'caixa: gravar é do PHP'   'php POST /contas-financeiras/4' -X POST $S/contas-financeiras/4
+for r in 401 403 500; do ve "caixa com $r fica no PHP" 'php GET /contas-financeiras/4/extrato' -b "r=$r" $S/contas-financeiras/4/extrato; done
 for l in contas-pagar contas-fixas-pagar; do for r in 401 403 500; do ve "$l com $r fica no PHP" "php GET /$l/16/edit" -b "r=$r" $S/$l/16/edit; done; done
 ve 'projetos'                 '302 /quadro/projetos' $S/vixcard/projetos
 ve 'projetos: a pasta antiga' '302 /quadro/projetos' "$S/vixcard/projetos?pasta=alfa"

@@ -12,6 +12,8 @@ pub mod clientes;
 pub mod clientes_demo;
 pub mod conversa;
 pub mod demo;
+pub mod contas;
+pub mod contas_demo;
 pub mod despesas;
 pub mod despesas_demo;
 pub mod detalhe;

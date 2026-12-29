@@ -186,6 +186,12 @@ const cenarioDasDespesas = `${semDespesas}; INSERT INTO permissoes (id,recurso,d
     INSERT INTO movimentacoes_financeiras (conta_financeira_id,tipo,descricao,valor,saldo_resultante,data) VALUES (1,'entrada','Antes',100,100,'2026-01-01');
     INSERT INTO fornecedores (id,razao_social,nome_fantasia,ativo) VALUES (5,'Rede Ltda','Rede',1); INSERT INTO categorias (id,nome) VALUES (1,'Fixas'); INSERT INTO subcategorias (id,categoria_id,nome) VALUES (1,1,'Casa'); INSERT INTO contas (id,subcategoria_id,nome,ativo) VALUES (1,1,'Luz',1); INSERT INTO centros_custo (id,nome,ativo) VALUES (1,'Alfa',1);
     INSERT INTO contas_pagar (id,descricao,valor,data_vencimento,status,conta_financeira_id,fornecedor_id,data_pagamento,valor_pago) VALUES (1,'Conta de luz',50,'2026-02-10','em_aberto',1,5,NULL,NULL),(2,'Café',20,DATE(${AGORA}),'em_aberto',NULL,NULL,NULL,NULL),(3,'Velha',9,'2026-03-01','cancelado',1,NULL,NULL,NULL),(4,'Paga pelo Gestor',70,DATE(${AGORA}),'pago',NULL,5,DATE(${AGORA}),70)`;
+const semCaixa = `${semDespesas}; DELETE FROM perfil_permissao WHERE permissao_id=8 AND perfil_id=2; UPDATE perfil_permissao SET incluir=0, editar=0, excluir=0 WHERE permissao_id=8`;
+/** 8 é o Financeiro; o lançamento 50 é da despesa 5, paga pelo PHP, que não diz a origem. */
+const cenarioDoCaixa = `${cenarioDasDespesas};
+    UPDATE contas_financeiras SET saldo=-6 WHERE id=1; DELETE FROM movimentacoes_financeiras;
+    INSERT INTO contas_pagar (id,descricao,valor,data_vencimento,status,conta_financeira_id,fornecedor_id,data_pagamento,valor_pago) VALUES (5,'Internet',6,DATE(${AGORA}),'pago',1,5,DATE(${AGORA}),6);
+    INSERT INTO movimentacoes_financeiras (id,conta_financeira_id,tipo,descricao,valor,saldo_resultante,data) VALUES (50,1,'saida','Internet',6,-6,DATE(${AGORA}))`;
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
 const semFaturamento = `DELETE FROM cobrancas; DELETE FROM faturamento_snapshot; DELETE FROM precos_atacado; DELETE FROM cliente_sistema; DELETE FROM clientes; DELETE FROM revendas; DELETE FROM notificacoes WHERE tipo='faturamento'; DELETE FROM perfil_permissao WHERE permissao_id IN (20,21); DELETE FROM permissoes WHERE id IN (20,21)`;
 const testes = {
@@ -850,7 +856,7 @@ const testes = {
         const p = await como(1);
         const menu = p.getByRole('navigation', { name: 'Menu principal' });
         const casa = `http://127.0.0.1:${8190 + parte}`;
-        igual(await menu.getByRole('link', { name: 'Caixa' }).getAttribute('href'), `${casa}/contas-financeiras`, 'endereço');
+        igual(await menu.getByRole('link', { name: 'Relatórios' }).getAttribute('href'), `${casa}/relatorios`, 'endereço');
         igual(await menu.getByRole('link', { name: 'Tarefas' }).getAttribute('aria-current'), 'page', 'ativo');
         await p.foto('40-menu');
         await menu.getByRole('button', { name: 'Financeiro' }).click();
@@ -2252,6 +2258,113 @@ const testes = {
         certo(barra.y + barra.height <= conversas.y && barra.y > 0, `a barra (${JSON.stringify(barra)}) e o Conversas (${JSON.stringify(conversas)})`);
         await m.foto('93-despesas-celular');
         await sql(semDespesas);
+    },
+    async 'caixa: acertar, cadastrar, mudar, remover, e a baixa que chega sozinha'() {
+        await sql(`${cenarioDoCaixa}; INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir,imprimir) VALUES (1,24,1,1,1,1,1); UPDATE perfil_permissao SET incluir=1, editar=1, excluir=1 WHERE perfil_id=1 AND permissao_id=8; INSERT INTO permissoes (id,recurso,descricao) VALUES (22,'auditoria','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (1,22,1)`);
+        const p = await como(1);
+        await p.getByRole('navigation', { name: 'Menu principal' }).getByRole('link', { name: 'Caixa' }).click();
+        const saldo = async () => (await p.locator('[data-saldo]').innerText()).replace(/\s/g, ' ');
+        const doBanco = (c) => um('SELECT saldo FROM contas_financeiras WHERE id=?', [c]);
+        await p.locator('tr[data-movimento="50"]').waitFor();
+        igual(await saldo(), '−R$ 6', 'no vermelho');
+        await p.foto('94-caixa');
+        await p.locator('[data-sem-comeco]').getByRole('button', { name: 'Dizer o saldo' }).click();
+        const janela = p.getByRole('dialog', { name: 'Acertar saldo' });
+        await janela.getByLabel('Quanto o banco mostra').fill('1.250,50');
+        await janela.getByLabel('No fim do dia').fill('2026-01-31');
+        await janela.getByText('como saldo inicial').waitFor();
+        await janela.getByRole('button', { name: 'Acertar saldo' }).click();
+        await janela.waitFor({ state: 'detached' });
+        await chega('o saldo com o que já havia', saldo, 'R$ 1.244,50');
+        igual([await p.locator('[data-sem-comeco]').count(), await doBanco(1), await um('SELECT CONCAT(tipo,descricao,valor) FROM movimentacoes_financeiras WHERE data=?', ['2026-01-31'])], [0, '1244.50', 'ajusteSaldo inicial1250.50'], 'no banco');
+
+        // Outra pessoa paga uma despesa: aqui aparece sozinho.
+        const token = (await (await p.request.get(`${URL_}api/quadro`)).json()).token;
+        const manda = (metodo, onde, data) => p.request.fetch(`${URL_}api/${onde}`, { method: metodo, headers: { 'X-CSRF-TOKEN': token }, data });
+        igual((await manda('POST', 'despesas/2/baixar', { conta: 1 })).status(), 200, 'a baixa');
+        await p.locator('tr[data-movimento]', { hasText: 'Café' }).waitFor();
+        await chega('e o saldo acompanha', saldo, 'R$ 1.224,50');
+        // A que o PHP pagou, sem dizer a origem, também leva à despesa.
+        await p.locator('tr[data-movimento="50"]').getByRole('button', { name: 'Internet' }).click();
+        await p.locator('[data-corpo-da-despesa]').getByText('Internet').first().waitFor();
+        igual(new URL(p.url()).pathname.split('/').pop() + new URL(p.url()).search, 'despesas?ver=5', 'a despesa');
+        await p.goBack();
+        await p.locator('tr[data-movimento="50"]').waitFor();
+
+        // Nova conta, com saldo negativo; recusa fica na janela.
+        await p.getByRole('button', { name: 'Nova conta' }).click();
+        const nova = p.getByRole('dialog', { name: 'Nova conta' });
+        await nova.getByLabel('Nome da conta').fill('   ');
+        await nova.getByRole('button', { name: 'Cadastrar conta' }).click();
+        await nova.getByText('Diga o nome da conta.').waitFor();
+        await nova.getByLabel('Nome da conta').fill('Cartão azul');
+        await nova.getByLabel('Tipo').selectOption('cartao');
+        await nova.getByLabel('Quanto há nela').fill('-300');
+        await nova.getByRole('button', { name: 'Cadastrar conta' }).click();
+        const painel = p.locator('[data-corpo-da-conta]');
+        await painel.getByText('Saldo de agora, com 1 lançamento.').waitFor();
+        const id = await um("SELECT id FROM contas_financeiras WHERE nome='Cartão azul'");
+        igual([await doBanco(id), await um('SELECT tipo FROM contas_financeiras WHERE id=?', [id]), await p.getByRole('button', { name: 'Mais ações' }).count()], ['-300.00', 'cartao', 0], 'a nova conta');
+        await painel.getByLabel('Agência').fill('0042');
+        await painel.getByLabel('Agência').press('Enter');
+        await chega('agência', () => um('SELECT agencia FROM contas_financeiras WHERE id=?', [id]), '0042');
+        await painel.getByRole('button', { name: 'Desativar' }).click();
+        await painel.getByText('Desativada, não aparece').waitFor();
+        await painel.getByText('Situação').waitFor();
+        await p.waitForTimeout(200);
+        await p.foto('95-conta');
+        igual((await manda('DELETE', `caixa/contas/${id}`)).status(), 422, 'com lançamento não sai');
+
+        // Desfeito o saldo inicial, sai.
+        await painel.getByRole('button', { name: 'Ver o extrato' }).click();
+        await p.locator('tr[data-movimento]', { hasText: 'Saldo inicial' }).getByRole('button', { name: 'Desfazer Saldo inicial' }).click();
+        await p.getByRole('button', { name: 'Confirmar: desfazer Saldo inicial' }).click();
+        await chega('desfeito', () => doBanco(id), '0.00');
+        await p.getByRole('button', { name: 'Abrir Cartão azul' }).click();
+        await p.getByRole('button', { name: 'Mais ações' }).click();
+        await p.getByRole('button', { name: 'Remover conta' }).click();
+        await p.getByText('Ela não tem nenhum lançamento.').waitFor();
+        await p.getByRole('button', { name: 'Confirmar', exact: true }).click();
+        await chega('removida', () => um('SELECT COUNT(*) FROM contas_financeiras WHERE id=?', [id]), 0);
+        await painel.waitFor({ state: 'detached' });
+        igual((await manda('DELETE', 'caixa/acertos/50')).status(), 422, 'saída não se desfaz por aqui');
+        await sql(semCaixa);
+    },
+    async 'caixa: quem só lê, quem não vê, e no celular'() {
+        await sql(`${cenarioDoCaixa}; INSERT INTO movimentacoes_financeiras (id,conta_financeira_id,tipo,descricao,valor,saldo_resultante,data) VALUES (51,2,'ajuste','Saldo inicial',4,4,DATE(${AGORA})); UPDATE contas_financeiras SET saldo=4 WHERE id=2; INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (2,8,1)`);
+        const p = await como(2);
+        await p.goto(`${URL_}caixa?ver=1`);
+        const painel = p.locator('[data-corpo-da-conta]');
+        await painel.getByText('Saldo de agora').waitFor();
+        await p.locator('tr[data-movimento="51"]').waitFor();
+        igual([await p.getByRole('button', { name: /Acertar saldo|Dizer o saldo|Nova conta|Desfazer|Mais ações|Desativar/ }).count(), await painel.locator('input, select').count(), await painel.getByText('Quem mexeu').count()], [0, 0, 0], 'quem só lê');
+        // Sem poder ver Despesas, o lançamento não leva a lugar nenhum.
+        igual([await p.locator('tr[data-movimento="50"]').getByRole('button').count(), (await (await p.request.get(`${URL_}api/caixa`)).text()).includes('Rede')], [0, false], 'sem link nem o nome do fornecedor');
+        const tentar = async (q) => {
+            const token = (await (await q.request.get(`${URL_}api/quadro`)).json()).token;
+            const r = [];
+            for (const [m, o, data] of [['POST', '/contas', { nome: 'x', tipo: 'caixa' }], ['PUT', '/contas/1', { nome: 'x' }], ['DELETE', '/contas/2'], ['POST', '/contas/1/acertar', { saldo: 1 }], ['DELETE', '/acertos/51']])
+                r.push((await q.request.fetch(`${URL_}api/caixa${o}`, { method: m, headers: { 'X-CSRF-TOKEN': token }, data })).status());
+            return r;
+        };
+        igual(await tentar(p), Array(5).fill(403), 'e a porta também recusa');
+        // Cada poder abre só o seu.
+        await sql('UPDATE perfil_permissao SET incluir=1 WHERE perfil_id=2 AND permissao_id=8');
+        igual(await tentar(p), [200, 403, 403, 403, 403], 'incluir');
+        await sql('UPDATE perfil_permissao SET incluir=0, editar=1 WHERE perfil_id=2 AND permissao_id=8');
+        igual(await tentar(p), [403, 200, 403, 200, 403], 'editar');
+        await sql('UPDATE perfil_permissao SET editar=0, excluir=1 WHERE perfil_id=2 AND permissao_id=8');
+        igual(await tentar(p), [403, 403, 422, 403, 200], 'excluir');
+        const v = await como(4);
+        const status = [];
+        for (const o of ['', '/porta', '/contas/1']) status.push((await v.request.get(`${URL_}api/caixa${o}`)).status());
+        igual([status, await tentar(v), await v.getByRole('link', { name: 'Caixa' }).count()], [[403, 403, 403], Array(5).fill(403), 0], 'quem não vê');
+        await sql('UPDATE perfil_permissao SET editar=1 WHERE perfil_id=1 AND permissao_id=8');
+        const m = await como(1, { viewport: CELULAR });
+        await m.goto(`${URL_}caixa`);
+        await m.locator('li[data-movimento="50"]').waitFor();
+        await m.foto('96-caixa-celular');
+        await sql(semCaixa);
     },
     async 'faturamento: quem só lê e quem não vê, e o aviso de quem gerou'() {
         await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'faturamento','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir) VALUES (1,20,1,1),(2,20,1,0); DELETE FROM perfil_permissao WHERE perfil_id=2 AND permissao_id IN (9); ${cenarioDoFaturamento}`);

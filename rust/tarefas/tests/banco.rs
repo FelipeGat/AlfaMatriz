@@ -1211,3 +1211,175 @@ async fn despesas_que_se_repetem() {
     auditora.despesas.historico = true;
     assert!(banco.ficha_da_recorrente(1, &auditora).await.unwrap().unwrap().historico.is_some());
 }
+
+#[tokio::test]
+async fn caixa_contas_saldo_e_extrato() {
+    let Some(banco) = preparar("caixa").await else { return };
+    use tarefas::acoes::{Acao, Casa, Erro};
+    use tarefas::contas::{Acerto, Dados};
+    use tarefas::receitas::{Baixa, Quando};
+    banco
+        .pool()
+        .execute(sqlx::raw_sql(
+            "SET FOREIGN_KEY_CHECKS=0; SET @hoje = DATE(UTC_TIMESTAMP() - INTERVAL 3 HOUR);
+             INSERT INTO contas_financeiras (id,nome,tipo,saldo,ativo) VALUES (1,'Banco','corrente',-35,1),(2,'Gaveta','caixa',0,1),(3,'Antiga','poupanca',0,0);
+             INSERT INTO fornecedores (id,razao_social,nome_fantasia,ativo) VALUES (5,'Rede Ltda','Rede',1);
+             INSERT INTO clientes (id,nome,ativo) VALUES (70,'Loja Um',1);
+             INSERT INTO contas_pagar (id,descricao,valor,data_vencimento,status,conta_financeira_id,fornecedor_id,data_pagamento,valor_pago) VALUES
+               (1,'Luz',10,'2026-02-01','pago',1,5,'2026-02-02',12),(2,'Café',5,'2026-02-01','pago',1,NULL,'2026-02-03',5),(3,'Café',5,'2026-02-01','pago',1,NULL,'2026-02-03',5),
+               (4,'Hoje',90,@hoje,'em_aberto',2,NULL,NULL,NULL),(5,'Longe',900,'2099-01-01','em_aberto',NULL,NULL,NULL,NULL),(6,'Fora',300,@hoje,'cancelado',1,NULL,NULL,NULL);
+             INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo,conta_financeira_id,cliente_id,data_pagamento,valor_pago) VALUES
+               (1,'Aula',7,'2026-02-01','pago','avulsa',1,70,'2026-02-04',7),(2,'Atrasada',40,'2026-01-01','pendente','avulsa',1,70,NULL,NULL);
+             INSERT INTO movimentacoes_financeiras (id,conta_financeira_id,tipo,descricao,valor,saldo_resultante,data) VALUES
+               (1,1,'saida','Luz',12,-12,'2026-02-02'),(2,1,'saida','Café',5,-17,'2026-02-03'),(3,1,'saida','Café',5,-22,'2026-02-03'),(4,1,'entrada','Aula',7,-15,'2026-02-04'),(5,1,'saida','Tarifa',20,-35,'2026-03-10');",
+        ))
+        .await
+        .unwrap();
+    let ana = Quem { id: 1, nome: "Ana".into(), ..Quem::default() };
+    let nova = async || Acao::nova(&banco, ana.clone(), std::sync::Arc::new(Casa::default())).await.unwrap();
+    fn recusa<T>(r: Result<T, Erro>) {
+        assert!(matches!(r, Err(Erro::Regra(_) | Erro::NaoAchou(_))));
+    }
+    let ler = async |mes: &str| banco.caixa(Quando { mes: mes.into(), ..Quando::default() }.periodo(tarefas::registro::agora().date())).await.unwrap();
+    // Do extrato: descrição, valor e o saldo depois; e o da conta tem de ser a soma.
+    let extrato = async |conta: Id| -> Vec<String> {
+        let linhas: Vec<String> = sqlx::query_scalar("SELECT CONCAT(tipo,' ',descricao,' ',valor,' ',saldo_resultante) FROM movimentacoes_financeiras WHERE conta_financeira_id=? ORDER BY data,id").bind(conta).fetch_all(banco.pool()).await.unwrap();
+        let (saldo, soma): (String, String) = sqlx::query_as("SELECT CAST(saldo AS CHAR), CAST((SELECT COALESCE(SUM(IF(tipo='saida',-valor,valor)),0) FROM movimentacoes_financeiras WHERE conta_financeira_id=c.id) + 0.00 AS CHAR) FROM contas_financeiras c WHERE id=?")
+            .bind(conta).fetch_one(banco.pool()).await.unwrap();
+        assert_eq!(saldo, soma, "conta {conta}");
+        linhas
+    };
+
+    let antes = ler("todos").await;
+    let origem = |id: Id| antes.itens.iter().find(|m| m.id == id).unwrap().origem.as_ref().map(|o| (o.tela, o.id, o.nome.clone()));
+    assert_eq!(origem(1), Some(("despesas", 1, Some("Rede".into()))), "pelo que foi pago, e não pelo valor da conta");
+    assert_eq!((origem(2), origem(3), origem(5)), (None, None, None), "duas iguais não se adivinham");
+    assert_eq!(origem(4), Some(("receitas", 1, Some("Loja Um".into()))));
+    assert_eq!(antes.itens.iter().map(|m| (m.id, m.valor, m.saldo)).collect::<Vec<_>>(), [(5, -2000, -3500), (4, 700, -1500), (3, -500, -2200), (2, -500, -1700), (1, -1200, -1200)]);
+    assert_eq!(antes.dias.iter().map(|d| d.valor).collect::<Vec<_>>(), [-1200, -1000, 700, -2000]);
+    // A cancelada e a do outro século ficam de fora; a atrasada entra.
+    assert_eq!((antes.adiante.a_receber, antes.adiante.a_pagar, antes.adiante.gasto_por_mes), (4000, 9000, 3000));
+    assert_eq!(antes.contas.iter().map(|c| (c.id, c.ativa, c.lancamentos, c.acertada)).collect::<Vec<_>>(), [(1, true, 5, false), (2, true, 0, false), (3, false, 0, false)]);
+    assert_eq!(ler("2026-03").await.itens.len(), 1);
+
+    // Antes de tudo: vira saldo inicial, e os seguintes se acertam.
+    let mut a = nova().await;
+    assert_eq!(a.acertar_saldo(1, Acerto { saldo: Some(10_000), dia: Some("2026-02-01".into()) }).await.ok(), Some(10_000));
+    // No meio, para menos: vale o que havia no fim daquele dia.
+    assert_eq!(a.acertar_saldo(1, Acerto { saldo: Some(-100), dia: Some("2026-02-03".into()) }).await.ok(), Some(-7_900));
+    a.valer().await.unwrap();
+    let certo = ["ajuste Saldo inicial 100.00 100.00", "saida Luz 12.00 88.00", "saida Café 5.00 83.00", "saida Café 5.00 78.00", "ajuste Acerto de saldo -79.00 -1.00", "entrada Aula 7.00 6.00", "saida Tarifa 20.00 -14.00"];
+    assert_eq!(extrato(1).await, certo);
+    let depois = ler("todos").await;
+    assert_ne!(depois.marca, antes.marca);
+    assert!(depois.contas[0].acertada && depois.contas[0].saldo == -1400);
+    for ruim in [
+        Acerto { saldo: Some(-1400), dia: None },
+        Acerto { saldo: None, dia: None },
+        Acerto { saldo: Some(1), dia: Some("2099-01-01".into()) },
+        Acerto { saldo: Some(1), dia: Some("2026-02-30".into()) },
+        Acerto { saldo: Some(1), dia: Some("0001-01-01".into()) },
+        Acerto { saldo: Some(i64::MAX), dia: None },
+        Acerto { saldo: Some(i64::MIN), dia: None },
+        // Cabe no dia dele, e não no que vem depois.
+        Acerto { saldo: Some(-999_999_999_999), dia: Some("2026-02-04".into()) },
+    ] {
+        recusa(nova().await.acertar_saldo(1, ruim).await);
+    }
+    recusa(nova().await.acertar_saldo(99, Acerto { saldo: Some(1), dia: None }).await);
+    assert_eq!(extrato(1).await, certo);
+
+    // Desfazer: só o acerto.
+    let id: Id = sqlx::query_scalar("SELECT id FROM movimentacoes_financeiras WHERE descricao='Acerto de saldo'").fetch_one(banco.pool()).await.unwrap();
+    for outro in [1, 4, 999] {
+        recusa(nova().await.desfazer_acerto(outro).await);
+    }
+    let mut a = nova().await;
+    a.desfazer_acerto(id).await.unwrap();
+    a.valer().await.unwrap();
+    assert_eq!(extrato(1).await.last().unwrap(), "saida Tarifa 20.00 65.00");
+    recusa(nova().await.desfazer_acerto(id).await);
+
+    // Contas: com lançamento não sai; sem, sai e solta quem apontava para ela.
+    recusa(nova().await.excluir_conta(1).await);
+    recusa(nova().await.excluir_conta(99).await);
+    let f = banco.ficha_da_conta(2, &ana).await.unwrap().unwrap();
+    assert_eq!((f.usos.despesas, f.usos.receitas, f.historico.is_none()), (1, 0, true));
+    let mut a = nova().await;
+    a.excluir_conta(2).await.unwrap();
+    a.valer().await.unwrap();
+    assert!(banco.ficha_da_conta(2, &ana).await.unwrap().is_none());
+
+    let boa = Dados { nome: Some(" Nova ".into()), tipo: Some("caixa".into()), ..Dados::default() };
+    for ruim in [
+        Dados { nome: Some("  ".into()), ..boa.clone() },
+        Dados { nome: None, ..boa.clone() },
+        Dados { nome: Some("a".repeat(256)), ..boa.clone() },
+        Dados { tipo: Some("cofre".into()), ..boa.clone() },
+        Dados { tipo: None, ..boa.clone() },
+        Dados { banco: Some(Some("1".repeat(11))), ..boa.clone() },
+        Dados { saldo: Some(5), dia: Some("2099-01-01".into()), ..boa.clone() },
+    ] {
+        recusa(nova().await.criar_conta(ruim).await);
+    }
+    let mut a = nova().await;
+    let vazia = a.criar_conta(boa.clone()).await.unwrap();
+    let cheia = a.criar_conta(Dados { saldo: Some(-5_050), dia: Some("2026-01-31".into()), agencia: Some(Some("0001".into())), ..boa }).await.unwrap();
+    a.mudar_conta(vazia, Dados { ativa: Some(false), ..Dados::default() }).await.unwrap();
+    a.valer().await.unwrap();
+    assert!(extrato(vazia).await.is_empty());
+    assert_eq!(extrato(cheia).await, ["ajuste Saldo inicial -50.50 -50.50"]);
+    let c = banco.ficha_da_conta(vazia, &ana).await.unwrap().unwrap().conta;
+    assert!(!c.ativa && c.nome == "Nova" && c.tipo == "caixa");
+    recusa(nova().await.mudar_conta(vazia, Dados { nome: Some(String::new()), ..Dados::default() }).await);
+    recusa(nova().await.mudar_conta(99, Dados::default()).await);
+
+    // A que a tela nova paga diz a origem, e vale mesmo depois de mudar de nome.
+    let mut a = nova().await;
+    a.pagar_despesa(4, Baixa { conta: Some(cheia), ..Baixa::default() }).await.unwrap();
+    a.valer().await.unwrap();
+    sqlx::query("UPDATE contas_pagar SET descricao='Outro nome' WHERE id=4").execute(banco.pool()).await.unwrap();
+    assert_eq!(ler("").await.itens.iter().find(|m| m.descricao == "Hoje").unwrap().origem.as_ref().map(|o| o.id), Some(4));
+
+    // Quem já estava certa: a primeira vez anota, mesmo sem diferença; a segunda não tem o que acertar.
+    let mut a = nova().await;
+    let zerada = a.criar_conta(Dados { nome: Some("Zerada".into()), tipo: Some("caixa".into()), saldo: Some(0), ..Dados::default() }).await.unwrap();
+    assert_eq!(a.acertar_saldo(3, Acerto { saldo: Some(0), dia: None }).await.ok(), Some(0));
+    a.valer().await.unwrap();
+    assert_eq!((extrato(zerada).await, extrato(3).await), (vec!["ajuste Saldo inicial 0.00 0.00".to_string()], vec!["ajuste Saldo inicial 0.00 0.00".to_string()]));
+    recusa(nova().await.acertar_saldo(3, Acerto { saldo: Some(0), dia: None }).await);
+
+    // Desfazer enquanto uma baixa termina: espera por ela, e a conta.
+    let mut baixa = nova().await;
+    baixa.baixar_receita(2, Baixa::default()).await.unwrap();
+    let inicial: Id = sqlx::query_scalar("SELECT id FROM movimentacoes_financeiras WHERE conta_financeira_id=1 AND tipo='ajuste'").fetch_one(banco.pool()).await.unwrap();
+    let desfazer = async {
+        let mut a = nova().await;
+        a.desfazer_acerto(inicial).await.unwrap();
+        a.valer().await.unwrap();
+    };
+    let terminar = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        baixa.valer().await.unwrap();
+    };
+    tokio::join!(desfazer, terminar);
+    assert!(extrato(1).await.last().unwrap().contains("Atrasada"));
+
+    // Dois acertos e uma baixa ao mesmo tempo: o saldo continua sendo a soma.
+    for volta in 0..4 {
+        sqlx::query("UPDATE cobrancas SET status='pendente', data_pagamento=NULL WHERE id=2").execute(banco.pool()).await.unwrap();
+        let acertar = async |v: i64| {
+            let mut a = nova().await;
+            if a.acertar_saldo(1, Acerto { saldo: Some(v), dia: None }).await.is_ok() {
+                a.valer().await.unwrap();
+            }
+        };
+        let baixar = async || {
+            let mut a = nova().await;
+            a.baixar_receita(2, Baixa::default()).await.unwrap();
+            a.valer().await.unwrap();
+        };
+        tokio::join!(acertar(1000 + volta), acertar(2000 + volta), baixar());
+        extrato(1).await;
+    }
+}

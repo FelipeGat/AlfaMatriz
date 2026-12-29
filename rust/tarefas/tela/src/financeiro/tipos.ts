@@ -16,13 +16,15 @@ export interface Lancado {
     conta: number | null;
     anexos: number;
 }
-export interface Pacote<T> {
+export interface DoPeriodo<T extends { id: number } = { id: number }> {
     marca: string;
     hoje: string;
     /** Sem as pontas, são todos os meses. */
     periodo: { de: string | null; ate: string | null };
     itens: T[];
     cortada: boolean;
+}
+export interface Pacote<T extends { id: number }> extends DoPeriodo<T> {
     contas: Conta[];
 }
 export interface Anexo { id: number; tipo: 'nf' | 'boleto'; nome: string; tamanho: number; em: number | null }

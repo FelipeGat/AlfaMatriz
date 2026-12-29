@@ -332,3 +332,36 @@ async fn as_despesas_da_demonstracao() {
         assert_eq!(r.status().as_u16(), status, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn o_caixa_da_demonstracao() {
+    let app = app();
+    let c = json(&app, "/api/caixa").await;
+    let (de, ate) = (c["periodo"]["de"].as_str().unwrap(), c["periodo"]["ate"].as_str().unwrap());
+    let itens = c["itens"].as_array().unwrap();
+    assert!(!itens.is_empty() && itens.iter().all(|m| (de..=ate).contains(&m["data"].as_str().unwrap())));
+    for m in itens.iter().filter(|m| !m["origem"].is_null()) {
+        let o = &m["origem"];
+        assert!(json(&app, &format!("/api/{}/{}", o["tela"].as_str().unwrap(), o["id"])).await.is_object());
+    }
+    for conta in c["contas"].as_array().unwrap() {
+        assert_eq!(&json(&app, &format!("/api/caixa/contas/{}", conta["id"])).await["conta"], conta);
+    }
+    assert_eq!(json(&app, "/api/caixa?mes=2026-99&de=x").await["periodo"], c["periodo"]);
+    assert!(json(&app, "/api/caixa?mes=todos").await["itens"].as_array().unwrap().len() > itens.len());
+    for (metodo, uri, corpo) in [
+        ("POST", "/api/caixa/contas", r#"{"nome":"X"}"#),
+        ("PUT", "/api/caixa/contas/1", r#"{"ativa":false}"#),
+        ("DELETE", "/api/caixa/contas/1", ""),
+        ("POST", "/api/caixa/contas/1/acertar", r#"{"saldo":1}"#),
+        ("DELETE", "/api/caixa/acertos/1", ""),
+    ] {
+        let r = Request::builder().method(metodo).uri(uri).header("content-type", "application/json").body(Body::from(corpo)).unwrap();
+        let r = app.clone().oneshot(r).await.unwrap();
+        assert!(r.status().is_client_error() && r.status() != 404 && r.status() != 405, "{metodo} {uri}: {}", r.status());
+    }
+    for (uri, status) in [("/caixa", 200), ("/api/caixa/porta", 204), ("/api/caixa/contas/999", 404)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}

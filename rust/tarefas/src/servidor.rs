@@ -42,6 +42,8 @@ use crate::funil_demo;
 use crate::produtos::{self, Catalogo};
 use crate::projetos::{Historia as HistoriaDoProjeto, Projetos};
 use crate::projetos_demo;
+use crate::contas::{self, Caixa};
+use crate::contas_demo;
 use crate::despesas::{self, Despesas};
 use crate::despesas_demo;
 use crate::receitas::{self, Receitas};
@@ -367,6 +369,12 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/projetos", get(os_projetos))
         .route("/api/projetos/porta", get(porta_dos_projetos))
         .route("/api/projetos/{id}", get(historia_do_projeto))
+        .route("/api/caixa", get(o_caixa))
+        .route("/api/caixa/porta", get(porta_do_caixa))
+        .route("/api/caixa/contas", post(criar_conta))
+        .route("/api/caixa/contas/{id}", get(ficha_da_conta).put(mudar_conta).delete(excluir_conta))
+        .route("/api/caixa/contas/{id}/acertar", post(acertar_saldo))
+        .route("/api/caixa/acertos/{id}", delete(desfazer_acerto))
         .route("/api/despesas", get(as_despesas).post(criar_despesa))
         .route("/api/despesas/porta", get(porta_das_despesas))
         .route("/api/despesas/listas", get(listas_da_despesa))
@@ -560,6 +568,7 @@ async fn transmitir(
     let mut faturamentos = e.publicador.assinar_faturamento();
     let mut recebimentos = e.publicador.assinar_receitas();
     let mut pagamentos = e.publicador.assinar_despesas();
+    let mut caixas = e.publicador.assinar_caixa();
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -634,6 +643,12 @@ async fn transmitir(
             _ = pagamentos.changed() => {
                 let marca = pagamentos.borrow_and_update().clone().unwrap_or_default();
                 if sessao.quem.despesas.ler && tx.send(Ok(Event::default().event("despesas").data(marca))).await.is_err() {
+                    return;
+                }
+            }
+            _ = caixas.changed() => {
+                let marca = caixas.borrow_and_update().clone().unwrap_or_default();
+                if sessao.quem.caixa.ler && tx.send(Ok(Event::default().event("caixa").data(marca))).await.is_err() {
                     return;
                 }
             }
@@ -1731,6 +1746,91 @@ async fn historia_do_projeto(State(e): State<Estado>, l: Leitor, Path(id): Path<
         Fonte::Banco { banco, .. } => banco.historia_do_projeto(id, l.quem()).await?,
     };
     historia.map(Json).ok_or(Falha::Acao(Erro::NaoAchou("Este projeto não existe mais.")))
+}
+
+// ---- Caixa ----------------------------------------------------------------------------------
+
+fn ve_o_caixa(l: &Ligado) -> Result<(), Falha> {
+    if l.quem().caixa.ler { Ok(()) } else { Err(sem_permissao()) }
+}
+
+async fn porta_do_caixa(l: Ligado) -> Resposta<StatusCode> {
+    ve_o_caixa(&l)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn o_caixa(State(e): State<Estado>, l: Ligado, Query(q): Query<receitas::Quando>) -> Resposta<Json<Caixa>> {
+    ve_o_caixa(&l)?;
+    let hoje = registro::agora().date();
+    let periodo = q.periodo(hoje);
+    let mut c = match &e.fonte {
+        Fonte::Demo(demo) => contas_demo::caixa(periodo, hoje, demo.1),
+        Fonte::Banco { banco, .. } => banco.caixa(periodo).await?,
+    };
+    // O nome do cliente e o do fornecedor são de quem pode abrir aquelas telas.
+    let q = l.quem();
+    for m in &mut c.itens {
+        m.origem.take_if(|o| !(if o.tela == "receitas" { q.receitas.ler } else { q.despesas.ler }));
+    }
+    Ok(Json(c))
+}
+
+async fn ficha_da_conta(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta<Json<contas::Ficha>> {
+    ve_o_caixa(&l)?;
+    let ficha = match &e.fonte {
+        Fonte::Demo(demo) => contas_demo::ficha(id, registro::agora(), demo.1),
+        Fonte::Banco { banco, .. } => banco.ficha_da_conta(id, l.quem()).await?,
+    };
+    ficha.map(Json).ok_or(Falha::Acao(Erro::NaoAchou("Esta conta não existe mais.")))
+}
+
+/// Grava e avisa quem mais está olhando.
+async fn valer_no_caixa(w: &Escrita, a: Acao) -> Result<(), Falha> {
+    a.valer().await?;
+    if let Err(e) = w.publicador.atualizar_caixa(&w.banco).await {
+        eprintln!("quadro: não leu o caixa ({e})");
+    }
+    Ok(())
+}
+
+async fn criar_conta(w: Escrita, Json(d): Json<contas::Dados>) -> Resposta {
+    w.exige(|q| q.caixa.ler && q.caixa.incluir)?;
+    let mut a = w.acao().await?;
+    let id = a.criar_conta(d).await?;
+    valer_no_caixa(&w, a).await?;
+    Ok(Json(json!({ "aviso": "Conta cadastrada.", "id": id })))
+}
+
+async fn mudar_conta(w: Escrita, Path(id): Path<Id>, Json(d): Json<contas::Dados>) -> Resposta {
+    w.exige(|q| q.caixa.ler && q.caixa.editar)?;
+    let mut a = w.acao().await?;
+    a.mudar_conta(id, d).await?;
+    valer_no_caixa(&w, a).await?;
+    Ok(aviso("Conta atualizada."))
+}
+
+async fn excluir_conta(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.caixa.ler && q.caixa.excluir)?;
+    let mut a = w.acao().await?;
+    a.excluir_conta(id).await?;
+    valer_no_caixa(&w, a).await?;
+    Ok(aviso("Conta removida."))
+}
+
+async fn acertar_saldo(w: Escrita, Path(id): Path<Id>, Json(d): Json<contas::Acerto>) -> Resposta {
+    w.exige(|q| q.caixa.ler && q.caixa.editar)?;
+    let mut a = w.acao().await?;
+    a.acertar_saldo(id, d).await?;
+    valer_no_caixa(&w, a).await?;
+    Ok(aviso("Saldo acertado."))
+}
+
+async fn desfazer_acerto(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.caixa.ler && q.caixa.excluir)?;
+    let mut a = w.acao().await?;
+    a.desfazer_acerto(id).await?;
+    valer_no_caixa(&w, a).await?;
+    Ok(aviso("Acerto desfeito."))
 }
 
 // ---- Despesas -------------------------------------------------------------------------------

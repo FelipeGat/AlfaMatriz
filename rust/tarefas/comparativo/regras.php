@@ -293,7 +293,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', 'receitas' => '/cobrancas', 'despesas' => '/contas-pagar', 'projetos' => '/vixcard/projetos', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'caixa' => '/contas-financeiras', 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', 'receitas' => '/cobrancas', 'despesas' => '/contas-pagar', 'projetos' => '/vixcard/projetos', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -440,6 +440,9 @@ if (getenv('SO') === 'receitas') {
 }
 if (getenv('SO') === 'despesas') {
     goto despesas;
+}
+if (getenv('SO') === 'caixa') {
+    goto caixa;
 }
 
 // Arquivos de verdade.
@@ -1919,6 +1922,57 @@ foreach ($login as $q => $l) {
     confere("despesas: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/despesas', [$l['cookie']])[0], pedir('GET', RUST.'/api/despesas/porta', [$l['cookie']])[0] < 300]);
 }
 if (getenv('SO') === 'despesas') {
+    exit($falhas ? 1 : 0);
+}
+
+// ---- caixa ----------------------------------------------------------------------------------
+caixa:
+$lerSessao = $lerDaSessao;
+foreach (['auditorias', 'contas_pagar', 'contas_fixas_pagar', 'movimentacoes_financeiras', 'contas_financeiras'] as $t) {
+    $db->exec("DELETE FROM teste.$t");
+}
+copiar([...COPIA, ...COMPARA]);
+const DA_CONTA = ['banco' => 'banco_codigo', 'numero' => 'numero_conta', 'ativa' => 'ativo'];
+$paraPhp = function (array $d): array {
+    $p = [];
+    foreach ($d as $k => $v) {
+        $p[DA_CONTA[$k] ?? $k] = $k === 'saldo' ? $v / 100 : $v;
+    }
+
+    return array_filter($p, fn ($v) => $v !== false);
+};
+$criar = function (string $nome, string $q, array $d) use ($simples, $paraPhp, $ultimoEm) {
+    $simples("caixa: cadastrar $nome", $q, 'POST', '/contas-financeiras', $paraPhp($d + ['ativa' => 1]), '/api/caixa/contas', $d);
+
+    return $ultimoEm('contas_financeiras');
+};
+$cheia = ['nome' => 'Banco', 'tipo' => 'corrente', 'banco' => '077', 'agencia' => '0001', 'numero' => '12345-6'];
+$c1 = $criar('com saldo', 'ana', $cheia + ['saldo' => 123456]);
+$c2 = $criar('no vermelho', 'ana', ['nome' => 'Cartão', 'tipo' => 'cartao', 'saldo' => -5050]);
+$c3 = $criar('sem saldo', 'ana', ['nome' => 'Gaveta', 'tipo' => 'caixa']);
+$criar('desativada', 'ana', ['nome' => 'Velha', 'tipo' => 'poupanca', 'ativa' => false]);
+$criar('sem nome', 'ana', ['nome' => ''] + $cheia);
+$criar('com nome grande demais', 'ana', ['nome' => str_repeat('a', 256)] + $cheia);
+$criar('de tipo que não existe', 'ana', ['tipo' => 'cofre'] + $cheia);
+$criar('com código do banco grande demais', 'ana', ['banco' => '12345678901'] + $cheia);
+$criar('com agência grande demais', 'ana', ['agencia' => str_repeat('1', 21)] + $cheia);
+$criar('com número grande demais', 'ana', ['numero' => str_repeat('1', 31)] + $cheia);
+$criar('sem poder', 'tudo', $cheia);
+$mudar = fn (string $nome, string $q, int $id, array $d, array $antes) => $simples("caixa: mudar $nome", $q, 'PUT', "/contas-financeiras/$id", $paraPhp($d + $antes + ['ativa' => 1]), "/api/caixa/contas/$id", $d);
+$mudar('o nome', 'ana', $c1, ['nome' => 'Banco novo'], $cheia);
+$mudar('nada', 'ana', $c1, ['nome' => 'Banco novo'], $cheia);
+$mudar('tirando os dados do banco', 'ana', $c1, ['banco' => null, 'agencia' => null, 'numero' => null], ['nome' => 'Banco novo', 'tipo' => 'corrente']);
+$mudar('desativando', 'ana', $c2, ['ativa' => false], ['nome' => 'Cartão', 'tipo' => 'cartao']);
+$mudar('para nome vazio', 'ana', $c1, ['nome' => ''], ['tipo' => 'corrente']);
+$mudar('sem poder', 'tudo', $c1, ['nome' => 'X'], $cheia);
+$simples('caixa: remover, sem poder', 'tudo', 'DELETE', "/contas-financeiras/$c3", [], "/api/caixa/contas/$c3", []);
+$simples('caixa: remover a vazia', 'ana', 'DELETE', "/contas-financeiras/$c3", [], "/api/caixa/contas/$c3", []);
+$simples('caixa: remover a que não existe', 'ana', 'DELETE', "/contas-financeiras/$c3", [], "/api/caixa/contas/$c3", []);
+foreach ($login as $q => $l) {
+    $n = pedir('GET', PHP_.'/contas-financeiras', [$l['cookie']])[0];
+    confere("caixa: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/caixa', [$l['cookie']])[0], pedir('GET', RUST.'/api/caixa/porta', [$l['cookie']])[0] < 300]);
+}
+if (getenv('SO') === 'caixa') {
     exit($falhas ? 1 : 0);
 }
 

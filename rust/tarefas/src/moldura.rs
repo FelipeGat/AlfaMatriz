@@ -21,7 +21,7 @@ pub struct Item {
     pub rotulo: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caminho: Option<&'static str>,
-    /// Qual das telas daqui: "tarefas", "agenda", "manutencao", "monitor", "funil", "revendas", "produtos", "faturamento", "projetos", "receitas" ou "despesas".
+    /// Qual das telas daqui: "tarefas", "agenda", "manutencao", "monitor", "funil", "revendas", "produtos", "faturamento", "projetos", "receitas", "despesas" ou "caixa".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tela: Option<&'static str>,
     pub icone: &'static str,
@@ -49,6 +49,7 @@ const PRODUTOS: Item =
 const FATURAMENTO: Item = daqui("Faturamento", "faturamento", "repeat");
 /// Quem vê as tarefas vê os projetos.
 const PROJETOS: Item = Item { rotulo: "Projetos", caminho: None, tela: Some("projetos"), icone: "tag", recurso: Some("tarefas") };
+const CAIXA: Item = Item { rotulo: "Caixa", caminho: None, tela: Some("caixa"), icone: "banknotes", recurso: Some("financeiro") };
 const DESPESAS: Item =
     Item { rotulo: "Despesas", caminho: None, tela: Some("despesas"), icone: "trending-down", recurso: Some("contas_pagar") };
 const RECEITAS: Item =
@@ -95,7 +96,7 @@ const GRUPOS: [(&str, &[Item]); 6] = [
         &[
             RECEITAS,
             DESPESAS,
-            item("Caixa", "/contas-financeiras", "financeiro", "banknotes"),
+            CAIXA,
             item("Cobrança de revendas", "/financeiro/cobranca-revendas", "cobranca_revendas", "currency"),
         ],
     ),

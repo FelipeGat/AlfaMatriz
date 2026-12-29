@@ -109,7 +109,7 @@ html[data-puxando='dias'] * { cursor: ew-resize !important; }
 @page { size: A4 landscape; margin: 12mm; }
 @media print {
     aside, .abas-celular, main > header button { display: none !important; }
-    html, body, body > *, #app > :not(.print\:hidden), main[data-altura-da-janela], [data-corpo-do-monitor], [data-corpo-da-manutencao], [data-corpo-da-carteira], [data-corpo-dos-projetos], [data-corpo-do-financeiro] { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+    html, body, body > *, #app > :not(.print\:hidden), main[data-altura-da-janela], [data-corpo-do-monitor], [data-corpo-da-manutencao], [data-corpo-da-carteira], [data-corpo-dos-projetos], [data-corpo-do-financeiro], [data-corpo-do-caixa] { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
     main[data-altura-da-janela] { padding: 0 !important; }
     main > header { margin-bottom: 12px; }
     .numeros { grid-template-columns: repeat(var(--quantos), minmax(0, 1fr)) !important; }

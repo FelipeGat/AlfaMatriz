@@ -43,7 +43,7 @@ async function pagina(url, { viewport = COMPUTADOR, claro = false, ...resto } = 
     p.on('pageerror', (e) => p.erros.push(e.message));
     p.on('console', (m) => m.type() === 'error' && p.erros.push(m.text()));
     await p.goto(url);
-    await p.locator('article, tr[data-revenda], tr[data-cliente], [data-produto], [data-projeto], [data-receita], [data-corpo-da-receita], [data-despesa], [data-corpo-da-despesa]').first().waitFor({ state: 'attached' });
+    await p.locator('article, tr[data-revenda], tr[data-cliente], [data-produto], [data-projeto], [data-receita], [data-corpo-da-receita], [data-despesa], [data-corpo-da-despesa], [data-movimento], [data-corpo-da-conta]').first().waitFor({ state: 'attached' });
     p.foto = (nome) => p.screenshot({ path: `${prints}/${nome}.png` });
     p.semVazar = async (onde) => {
         const sobra = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -1647,6 +1647,145 @@ const testes = {
         await p.getByRole('button', { name: /^Recorrentes/ }).click();
         await p.getByText('Nada se repete todo mês ainda').waitFor();
         await p.foto('192-recorrentes-vazio');
+    },
+    async 'caixa: saldo, contas, extrato, filtros e a origem de cada lançamento'() {
+        const p = await pagina(NORMAL + 'caixa');
+        const d = await (await fetch(NORMAL + 'api/caixa')).json();
+        const falado = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: c % 100 ? 2 : 0 }).replace('-', '−').replace(/\s/g, ' ');
+        const texto = async (l) => (await l.innerText()).replace(/\s/g, ' ');
+        const ativas = d.contas.filter((c) => c.ativa);
+        const soma = (l) => l.reduce((n, x) => n + x, 0);
+        const linhas = () => p.locator('tr[data-movimento]').count();
+        const saldo = p.locator('[data-saldo]');
+        igual([await p.title(), await p.locator('h1').innerText()], ['Caixa', 'Caixa'], 'título');
+        igual([await texto(saldo), await linhas()], [falado(soma(ativas.map((c) => c.saldo))), d.itens.length], 'saldo e extrato');
+        const numeros = await p.locator('[data-numeros] strong').allInnerTexts();
+        const doTipo = (t) => Math.abs(soma(d.itens.filter((m) => m.tipo === t).map((m) => m.valor)));
+        igual(numeros.map((t) => t.replace(/\s/g, ' ')), [falado(doTipo('entrada')), falado(doTipo('saida')), falado(Math.abs(doTipo('entrada') - doTipo('saida'))), falado(soma(ativas.map((c) => c.saldo)) + d.adiante.a_receber - d.adiante.a_pagar)], 'os números');
+        await p.foto('193-caixa');
+        const caixaDaLinha = await p.locator('[data-linha-do-saldo]').boundingBox();
+        await p.mouse.move(caixaDaLinha.x + caixaDaLinha.width - 1, caixaDaLinha.y + 40);
+        await p.getByRole('region', { name: 'Saldo' }).getByText(falado(soma(ativas.map((c) => c.saldo)))).nth(1).waitFor();
+
+        // Uma conta: saldo, linha e extrato são dela. De novo, volta a todas.
+        const contas = p.getByRole('region', { name: 'Contas' });
+        const gaveta = contas.getByRole('button', { name: /^Caixa do escritório/ });
+        await gaveta.click();
+        igual([await texto(saldo), await linhas(), new URL(p.url()).search], [falado(d.contas.find((c) => c.id === 2).saldo), d.itens.filter((m) => m.conta === 2).length, '?conta=2'], 'uma conta');
+        igual([await p.getByText('Cobre cerca de').count(), await p.locator('[data-numeros] li').last().getByText('em todas as contas').count(), (await texto(p.locator('[data-numeros] strong').last()))], [0, 1, numeros.at(-1).replace(/\s/g, ' ')], 'o que é de todas diz que é');
+        await p.foto('194-caixa-uma-conta');
+        await gaveta.click();
+        igual(await linhas(), d.itens.length, 'todas de novo');
+        igual(await p.locator('[data-conta]').count(), ativas.length, 'a desativada fica guardada');
+        await contas.getByRole('button', { name: 'Ver a desativada' }).click();
+        igual(await p.locator('[data-conta]').count(), d.contas.length, 'e aparece');
+
+        // O que entrou, o que saiu, os acertos e a busca.
+        await p.locator('[data-numeros]').getByRole('button', { name: /^Entrou/ }).click();
+        igual([await linhas(), new URL(p.url()).search], [d.itens.filter((m) => m.tipo === 'entrada').length, '?tipo=entrada'], 'só o que entrou');
+        await p.getByLabel('Lançamentos', { exact: true }).selectOption('acerto');
+        await p.getByText('Nenhum lançamento com esses filtros').waitFor();
+        await p.getByRole('button', { name: 'Limpar os filtros' }).click();
+        await p.getByLabel('Buscar no extrato').fill('correio 32,75');
+        igual(await linhas(), 1, 'pela descrição e pelo valor');
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
+        await p.getByLabel('Mês do extrato').selectOption('todos');
+        await p.locator('tr[data-grupo]').first().waitFor();
+        const todos = await (await fetch(NORMAL + 'api/caixa?mes=todos')).json();
+        igual([await linhas(), await p.locator('tr[data-grupo]').count()], [todos.itens.length, new Set(todos.itens.map((m) => m.data.slice(0, 7))).size], 'todos os meses, um grupo por mês');
+        await p.foto('195-caixa-todos-os-meses');
+        // Desfazer pede dois cliques; ir embora desarma.
+        const lixo = p.locator('tr[data-movimento]', { hasText: 'Acerto de saldo' }).getByRole('button');
+        await lixo.click();
+        await p.getByText('Desfazer?').waitFor();
+        await lixo.blur();
+        await p.getByText('Desfazer?').waitFor({ state: 'detached' });
+
+        // O lançamento leva à receita ou à despesa que o gerou, no mês em que foi paga; e o "voltar" volta.
+        const comOrigem = todos.itens.find((m) => m.origem?.tela === 'receitas' && m.data.slice(0, 7) !== d.hoje.slice(0, 7)) ?? todos.itens.find((m) => m.origem?.tela === 'receitas');
+        await p.locator(`tr[data-movimento="${comOrigem.id}"]`).click();
+        await p.locator('[data-corpo-da-receita]').getByText(comOrigem.descricao).first().waitFor();
+        igual([new URL(p.url()).pathname, new URL(p.url()).searchParams.get('ver')], ['/receitas', String(comOrigem.origem.id)], 'a receita');
+        await p.goBack();
+        await p.locator('tr[data-movimento]').first().waitFor();
+        igual(new URL(p.url()).search, '?mes=todos', 'e volta para o extrato');
+
+        // A ficha da conta, e o que o acerto vai fazer, dito antes.
+        await contas.getByRole('button', { name: 'Abrir Banco da Alfa' }).click();
+        const painel = p.locator('[data-corpo-da-conta]');
+        await painel.getByText('Está escolhida em 5 receitas em aberto, 4 despesas em aberto, 7 recorrentes e 1 revenda.').waitFor();
+        igual(await p.getByRole('dialog').getByRole('button', { name: 'Mais ações' }).count(), 0, 'com lançamento não se remove');
+        await p.waitForTimeout(250);
+        await p.foto('196-conta');
+        await painel.getByRole('button', { name: 'Acertar saldo' }).click();
+        const janela = p.getByRole('dialog', { name: 'Acertar saldo' });
+        const banco = d.contas.find((c) => c.id === 1);
+        await janela.getByLabel('Quanto o banco mostra').fill('-10');
+        await janela.getByText(`Vou lançar ${falado(-1000 - banco.saldo)} como acerto de saldo.`).waitFor();
+        await p.foto('197-acertar-saldo');
+        await janela.getByLabel('No fim do dia').fill('2020-01-01');
+        await janela.getByText(`Vou lançar −R$ 10 como saldo inicial, e o saldo de agora passa a ser ${falado(banco.saldo - 1000)}.`).waitFor();
+        await janela.getByLabel('Quanto o banco mostra').fill('-');
+        await janela.getByText('No vermelho, com o sinal').waitFor();
+        await janela.getByLabel('Quanto o banco mostra').fill('dez');
+        await janela.getByText('No vermelho, com o sinal').waitFor();
+        igual(p.erros, [], 'erros');
+        await p.goto(`${NORMAL}caixa?ver=99`);
+        await p.getByText('Esta conta não existe mais.').waitFor();
+    },
+    async 'caixa no claro, no celular, no pior caso, vazio e com erro'() {
+        await Promise.all([['claro', NORMAL, { claro: true }], ['celular', NORMAL, { viewport: CELULAR }], ['pior', PIOR, {}], ['pior-celular', PIOR, { viewport: CELULAR, claro: true }], ['meio', PIOR, { viewport: { width: 900, height: 1000 } }]].map(async ([modo, base, opcoes]) => {
+            const p = await pagina(base + 'caixa', opcoes);
+            const foto = (nome) => p.screenshot({ path: `${prints}/${nome}-${modo}.png` });
+            const cabe = async (onde, corpo) => {
+                await p.semVazar(`${onde} (${modo})`);
+                const largo = await p.locator(corpo).evaluate((e) => e.scrollWidth - e.clientWidth);
+                certo(largo <= 0, `${onde} passa ${largo}px (${modo})`);
+            };
+            igual(await p.locator('[data-sem-comeco]').count() > 0, base === PIOR, `o aviso de quem nunca disse o saldo (${modo})`);
+            certo(await p.getByRole('button', { name: 'Nova conta' }).evaluate((e) => e.getBoundingClientRect().right <= innerWidth), `o botão do alto inteiro (${modo})`);
+            await foto('198-caixa');
+            await cabe('caixa', '[data-corpo-do-caixa]');
+            igual(await p.locator('[data-tabela] td, li[data-movimento], [data-conta]').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).length), 0, `texto por cima do vizinho (${modo})`);
+            await p.locator('[data-movimento]').first().scrollIntoViewIfNeeded();
+            await p.locator('[data-corpo-do-caixa]').evaluate((e) => (e.scrollHeight > e.clientHeight ? e : document.scrollingElement).scrollBy(0, 500));
+            await foto('199-caixa-extrato');
+            await p.goto(`${base}caixa?ver=2`);
+            await p.locator('[data-corpo-da-conta]').getByRole('heading', { name: 'Quem mexeu' }).waitFor();
+            await p.waitForTimeout(250);
+            await foto('200-conta');
+            await cabe('conta', '[data-corpo-da-conta]');
+            await p.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+            await p.getByRole('button', { name: 'Nova conta' }).click();
+            await p.waitForTimeout(250);
+            await foto('201-conta-nova');
+            await p.semVazar(`nova (${modo})`);
+            igual(p.erros, [], `erros (${modo})`);
+        }));
+        const p = await pagina(NORMAL + 'caixa');
+        await p.route('**/api/caixa?*', (r) => r.abort());
+        await p.reload();
+        await p.getByText('Não consegui abrir o Caixa.').waitFor();
+        await p.foto('202-caixa-erro');
+        const com = async (mais) => {
+            await p.unroute('**/api/caixa?*');
+            await p.route('**/api/caixa?*', async (r) => { const v = await (await r.fetch()).json(); r.fulfill({ json: { ...v, ...mais(v) } }); });
+        };
+        await com(() => ({ itens: [], dias: [], contas: [] }));
+        await p.getByRole('button', { name: 'Tentar de novo' }).click();
+        await p.getByText('Nenhuma conta cadastrada').waitFor();
+        await p.foto('203-caixa-sem-conta');
+        // Uma conta só, como é hoje de verdade.
+        await com((v) => ({ itens: v.itens.filter((m) => m.conta === 1), dias: v.dias.filter((x) => x.conta === 1).slice(-6), contas: [{ ...v.contas[0], saldo: -515444, acertada: false }] }));
+        await p.reload();
+        await p.locator('[data-sem-comeco]').waitFor();
+        await p.foto('204-caixa-uma-conta-so');
+        await p.locator('[data-conta="1"]').getByRole('button').first().click();
+        await p.locator('[data-corpo-da-conta]').waitFor();
+        await com(() => ({ itens: [] }));
+        await p.goto(`${NORMAL}caixa`);
+        await p.getByText(/^Nada entrou nem saiu em/).waitFor();
+        await p.foto('205-caixa-mes-vazio');
     },
 };
 

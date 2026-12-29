@@ -116,10 +116,11 @@ impl Acao {
 
     /// O saldo da conta é a soma do que passou por ela, na ordem das datas.
     pub(crate) async fn refazer_saldo(&mut self, conta: Id) -> Feito<()> {
-        // Quem chama já trancou a conta, antes de ler qualquer coisa: a baixa que acabou de entrar por outra janela conta.
+        // Quem chama já trancou a conta. A soma também tranca, para ler o que acabou de entrar por outra janela: a leitura
+        // comum vê o banco como estava na primeira leitura da transação.
         let linhas = sqlx::query(
             "SELECT id, CAST(IF(tipo = 'saida', -valor, valor) * 100 AS SIGNED) AS valor, CAST(saldo_resultante * 100 AS SIGNED) AS saldo
-               FROM movimentacoes_financeiras WHERE conta_financeira_id = ? ORDER BY data, id",
+               FROM movimentacoes_financeiras WHERE conta_financeira_id = ? ORDER BY data, id FOR UPDATE",
         )
         .bind(conta)
         .fetch_all(self.conexao())
@@ -127,6 +128,9 @@ impl Acao {
         let mut saldo = 0i64;
         for l in &linhas {
             saldo += l.try_get::<i64, _>("valor")?;
+            if saldo.unsigned_abs() > MAIOR {
+                return regra("O saldo da conta passaria do maior valor que o sistema guarda.");
+            }
             if l.try_get::<i64, _>("saldo")? != saldo {
                 registro::regravar(self.conexao(), "movimentacoes_financeiras", l.try_get("id")?, vec![("saldo_resultante", com_sinal(saldo))]).await?;
             }
@@ -142,8 +146,11 @@ impl Acao {
     }
 }
 
+/// O que cabe nas colunas de dinheiro, em centavos.
+pub(crate) const MAIOR: u64 = 999_999_999_999;
+
 /// O Caixa pode estar no vermelho.
-fn com_sinal(centavos: i64) -> Valor {
+pub(crate) fn com_sinal(centavos: i64) -> Valor {
     let sinal = if centavos < 0 { "-" } else { "" };
     let v = centavos.unsigned_abs();
     format!("{sinal}{}.{:02}", v / 100, v % 100).into()

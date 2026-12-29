@@ -324,6 +324,17 @@ pub const DESPESA_ANEXO: Modelo = Modelo {
     textos: &["tipo", "nome_original", "nome_arquivo", "caminho"],
 };
 
+/// Uma conta do Caixa.
+pub const CONTA: Modelo = Modelo {
+    tabela: "contas_financeiras",
+    classe: "App\\Models\\ContaFinanceira",
+    recurso: "financeiro",
+    nome: "nome",
+    corta_o_nome: false,
+    inteiros: &["ativo", "dia_fechamento_cartao"],
+    textos: &["nome", "tipo", "banco_codigo", "agencia", "numero_conta", "saldo", "limite_cartao"],
+};
+
 /// O que entrou e saiu do Caixa.
 pub const MOVIMENTACAO: Modelo = Modelo {
     tabela: "movimentacoes_financeiras",
