@@ -52,15 +52,18 @@ novos (`rule`, `chip`, `card-grad`, `board`).
 
 ### Cores — tema escuro (padrão)
 
+> Suavizado em 29/12/2026, a pedido do dono: o fundo quase preto com texto quase branco (16,6:1) cansava
+> quem tem astigmatismo. Texto principal agora em ~12:1; os protótipos `.dc.html` ainda mostram o escuro antigo.
+
 | Token | Hex / valor | Uso |
 |---|---|---|
-| `frameBg` (canvas) | `#070d0f` | fundo da aplicação |
-| `sideBg` (panel) | `#0a1215` | sidebar, cabeçalhos de painel/tabela |
-| `headBg` | `#0a1215` | faixas de cabeçalho, rodapés de tabela |
+| `frameBg` (canvas) | `#1a2327` | fundo da aplicação |
+| `sideBg` (panel) | `#1f292e` | sidebar, cabeçalhos de painel/tabela |
+| `headBg` | `#232e33` | faixas de cabeçalho, rodapés de tabela |
 | `panelBg` | `rgba(255,255,255,0.025)` | superfície de card |
 | `subtleBg` | `rgba(255,255,255,0.018)` | superfície de painel de lista/tabela |
 | `cardGrad` | `linear-gradient(180deg,rgba(255,255,255,0.05),rgba(255,255,255,0.015))` | superfície dos cards de KPI |
-| `boardBg` | `rgba(0,0,0,0.28)` | fundo recuado do quadro do funil |
+| `boardBg` | `rgba(0,0,0,0.14)` | fundo recuado do quadro do funil |
 | `inputBg` | `rgba(255,255,255,0.03)` | inputs, selects, busca |
 | `chipBg` | `rgba(255,255,255,0.05)` | chips, hover de linha, tiles neutros |
 | `border` | `rgba(255,255,255,0.08)` | bordas de painel e divisórias estruturais |
@@ -70,35 +73,36 @@ novos (`rule`, `chip`, `card-grad`, `board`).
 | `barTrack` | `rgba(255,255,255,0.05)` | trilha de barra de progresso |
 | `glow` | `rgba(2,156,175,0.10)` | halo radial do topo do Centro de Controle |
 | `navActiveBg` | `rgba(2,156,175,0.16)` | fundo do item de menu ativo |
-| `ink` | `#e6eef0` | texto primário |
-| `inkDim` | `#9db0b6` | texto secundário |
-| `inkMute` | `#8798a0` | rótulos, metadados |
-| `inkFaint` | `#7b8c93` | texto terciário (mín. AA em 11px+) |
+| `ink` | `#d9e1e3` | texto primário |
+| `inkDim` | `#b3c1c6` | texto secundário |
+| `inkMute` | `#a9b8bd` | rótulos, metadados |
+| `inkFaint` | `#a1b0b6` | texto terciário (mín. AA em 11px+) |
 | `brand` | `#029caf` | marca — botões primários, barras, marca do item ativo |
-| `brandText` | `#5be3ef` | marca em texto sobre fundo escuro |
+| `brandText` | `#6fd3dd` | marca em texto sobre fundo escuro |
 | `brandBright` | `#26d4e6` | hover de botão primário |
 | `onBrand` | `#04181b` | texto sobre fundo de marca |
-| `accent` | `#5be3ef` | sparklines, acentos |
-| `amber` | `#e8a045` | acento âmbar |
-| `chartOut` | `#c98500` | barras de "saídas"/negativo em gráfico |
-| `good` | `#0ca30c` | sucesso, entradas, em dia |
-| `warn` | `#fab219` | atenção, a vencer, pendência |
-| `crit` | `#d03b3b` | crítico, atraso, remover |
-| `goodTint` / `goodBorder` | `rgba(12,163,12,0.09)` / `rgba(12,163,12,0.25)` | faixa de status positivo |
-| `warnTint` / `warnBorder` | `rgba(250,178,25,0.09)` / `rgba(250,178,25,0.28)` | faixa de pendência |
-| `critTint` | `rgba(208,59,59,0.12)` | hover de ação destrutiva |
-| `pergunta` | `#a78bfa` | aguardando resposta |
-| `exame` | `#60a5fa` | revisão/teste com alguém |
-| `bloqueio` | `#f472b6` | tarefa travada |
-| `retorno` | `#e879f9` | voltou de um portão |
-| `triagem` | `#94a3b8` | prioridade a definir |
+| `accent` | `#6fd3dd` | sparklines, acentos |
+| `amber` | `#e8aa58` | acento âmbar |
+| `chartOut` | `#d69828` | barras de "saídas"/negativo em gráfico |
+| `good` | `#5cc46a` | sucesso, entradas, em dia |
+| `warn` | `#e9b44c` | atenção, a vencer, pendência |
+| `crit` | `#f2847c` | crítico, atraso, remover (texto e linha) |
+| `critSolid` | `#b83a3a` | fundo vermelho com texto branco |
+| `goodTint` / `goodBorder` | `rgba(92,196,106,0.09)` / `rgba(92,196,106,0.25)` | faixa de status positivo |
+| `warnTint` / `warnBorder` | `rgba(233,180,76,0.09)` / `rgba(233,180,76,0.28)` | faixa de pendência |
+| `critTint` | `rgba(242,132,124,0.10)` | hover de ação destrutiva |
+| `pergunta` | `#ac96fc` | aguardando resposta |
+| `exame` | `#78b0f8` | revisão/teste com alguém |
+| `bloqueio` | `#f68ab8` | tarefa travada |
+| `retorno` | `#ee86f2` | voltou de um portão |
+| `triagem` | `#a9b5c6` | prioridade a definir |
 
 > **As cinco últimas são as notícias do card de Tarefas, e cada uma tem um matiz só seu.** Desde que a borda
 > do card virou a prioridade, todo tom de sinal já quer dizer um grau — tarja emprestada pintaria duas coisas
 > com a mesma cor dentro do mesmo card. Os matizes foram escolhidos por MEDIDA: a distância ΔE (Lab) entre
 > quaisquer duas das nove notícias coloridas fica acima de 27 nos dois temas, e o teste do AC-358 recalcula a
 > cada execução. Cada uma tem também `…Tint` (fundo da tarja) e `…Border` (borda), no padrão de `good`/`warn`.
-| `tintAlpha` | `0.13` | alpha padrão dos fundos de badge |
+| `tintAlpha` | `0.10` | alpha padrão dos fundos de badge |
 
 ### Cores — tema claro
 
@@ -120,17 +124,17 @@ novos (`rule`, `chip`, `card-grad`, `board`).
 | `navActiveBg` | `rgba(2,156,175,0.10)` |
 | `ink` | `#0b1a1e` |
 | `inkDim` | `#4a5c62` |
-| `inkMute` | `#5d6e75` |
+| `inkMute` | `#506168` |
 | `inkFaint` | `#66777e` |
 | `onBrand` | `#ffffff` |
-| `brandText` / `accent` | `#06788a` / `#029caf` |
-| `amber` / `chartOut` | `#b06a12` / `#b57500` |
-| `good` / `warn` / `crit` | `#0a7a0a` / `#b57500` / `#c02b2b` |
+| `brandText` / `accent` | `#056676` / `#029caf` |
+| `amber` / `chartOut` | `#a85000` / `#b57500` |
+| `good` / `warn` / `crit` | `#096909` / `#865400` / `#c02b2b` |
 | `goodTint` / `goodBorder` | `rgba(10,122,10,0.07)` / `rgba(10,122,10,0.22)` |
-| `warnTint` / `warnBorder` | `rgba(181,117,0,0.08)` / `rgba(181,117,0,0.26)` |
+| `warnTint` / `warnBorder` | `rgba(146,92,0,0.08)` / `rgba(146,92,0,0.26)` |
 | `critTint` | `rgba(192,43,43,0.10)` |
 | `pergunta` / `exame` | `#6d28d9` / `#1d4ed8` |
-| `bloqueio` / `retorno` | `#be185d` / `#a21caf` |
+| `bloqueio` / `retorno` | `#aa1553` / `#961aa2` |
 | `triagem` | `#475569` |
 | `tintAlpha` | `0.10` |
 

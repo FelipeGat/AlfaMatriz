@@ -161,7 +161,7 @@
                                     aria-label="Notificações">
                                 <span class="relative h-[22px] w-[22px]" :class="sinoAviso && 'text-crit'"><x-nav-icon name="bell" :peso="1.7" /></span>
                                 <span x-show="naoLidas > 0" x-cloak x-text="naoLidas"
-                                      class="absolute top-0 right-0 min-w-[16px] h-[16px] px-1 rounded-full bg-crit text-white
+                                      class="absolute top-0 right-0 min-w-[16px] h-[16px] px-1 rounded-full bg-crit-solid text-white
                                              font-sans tabular text-[10px] font-semibold leading-[16px] text-center"></span>
                             </button>
                         @endunless

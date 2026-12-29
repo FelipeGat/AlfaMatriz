@@ -86,7 +86,7 @@
                     </button>
                     <button type="button" @click="remover()"
                             class="h-9 px-3.5 rounded-control text-[12.5px] font-semibold text-white transition hover:opacity-90"
-                            style="background: rgb(var(--crit))">
+                            style="background: rgb(var(--crit-solid))">
                         Remover
                     </button>
                 </div>

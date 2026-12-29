@@ -115,6 +115,7 @@ export default {
                 good: cheia('good'),
                 warn: cheia('warn'),
                 crit: cheia('crit'),
+                'crit-solid': cheia('crit-solid'), // fundo de botão e selo com texto branco
                 'chart-out': cheia('chart-out'),  // barra de saídas no gráfico
                 amber: {
                     DEFAULT: cheia('amber'),

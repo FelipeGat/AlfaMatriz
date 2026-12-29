@@ -77,7 +77,7 @@
                                 :class="aba === '{{ $chave }}' ? 'bg-brand text-on-brand shadow-sm' : 'text-ink-dim hover:bg-head'"
                                 class="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold">
                             {{ $nome }}
-                            @if (($errosPorAba[$chave] ?? 0) > 0)<span class="rounded-full bg-crit px-1.5 text-[11px] font-bold text-white">{{ $errosPorAba[$chave] }}</span>@endif
+                            @if (($errosPorAba[$chave] ?? 0) > 0)<span class="rounded-full bg-crit-solid px-1.5 text-[11px] font-bold text-white">{{ $errosPorAba[$chave] }}</span>@endif
                         </button>
                     @endforeach
                 </nav>
