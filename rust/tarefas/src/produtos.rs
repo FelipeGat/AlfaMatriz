@@ -236,7 +236,7 @@ impl Banco {
             ativos.entry(sistema).or_default().insert(revenda, n);
         }
         let mut modulos: HashMap<Id, i64> = sqlx::query_as::<_, (Id, i64)>(
-            "SELECT d.sistema_id, CAST(SUM(m.valor_mensal) * 100 AS SIGNED) FROM cliente_modulo m
+            "SELECT d.sistema_id, CAST(COALESCE(SUM(m.valor_mensal), 0) * 100 AS SIGNED) FROM cliente_modulo m
                JOIN modulos d ON d.id = m.modulo_id
                JOIN clientes c ON c.id = m.cliente_id AND c.ativo = 1 AND c.deleted_at IS NULL
               WHERE m.status = 'ativo' AND (m.data_inicio IS NULL OR m.data_inicio <= ?) AND (m.data_fim IS NULL OR m.data_fim >= ?)

@@ -1715,6 +1715,9 @@ const testes = {
         // Quem passa a usar aparece na conta, sem recarregar.
         await sql(`INSERT INTO clientes (id,nome,revenda_id,ativo) VALUES (70,'Loja Um',5,1); INSERT INTO cliente_sistema (cliente_id,sistema_id,ativo) VALUES (70,?,1)`, [nasceu.id]);
         await d.getByText('1 cliente · preço Especial').waitFor();
+        // Módulo vendido sem valor preenchido (todos os do AlfaControl em produção) soma zero, e a tela abre.
+        await sql(`INSERT INTO modulos (id,sistema_id,codigo,nome) VALUES (90,?,'extra','Extra'); INSERT INTO cliente_modulo (cliente_id,modulo_id,status) VALUES (70,90,'ativo')`, [nasceu.id]);
+        igual((await p.request.get(`${URL_}api/produtos`)).status(), 200, 'módulo sem valor não derruba a tela');
         await p.foto('60-produto');
         await d.getByRole('button', { name: 'Remover Especial' }).click();
         igual(await um('SELECT COUNT(*) FROM precos_atacado WHERE sistema_id=?', [nasceu.id]), 2, 'o primeiro clique só pergunta');
