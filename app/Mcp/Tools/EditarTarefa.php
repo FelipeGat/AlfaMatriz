@@ -54,7 +54,7 @@ class EditarTarefa extends Ferramenta
             ...self::esquemaDoRelato($schema),
             // Só para quem vê o link (T-942): para os outros o campo não existe.
             ...(auth()->user()?->veConversasDoT3() ? [
-                'conversa_t3' => $schema->string()->max(255)->description('Link da conversa do T3 em que a tarefa está sendo feita (campo "link" de `t3 thread list --json`), ou "nenhum" para tirar. Vira o botão "Abrir conversa" no quadro.'),
+                'conversa_t3' => $schema->string()->max(255)->description('Link da conversa do T3 em que a tarefa está sendo feita (campo "link" de `t3 thread list --json`), ou "nenhum" para tirar. Vira o botão "Abrir no T3" no quadro.'),
             ] : []),
         ];
     }
