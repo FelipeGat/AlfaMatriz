@@ -14,6 +14,8 @@
     import Coluna from './Coluna.svelte';
     import Conversas from './Conversas.svelte';
     import Caixa from './caixa/Caixa.svelte';
+    import { cobrancas } from './cobranca/estado.svelte';
+    import CobrancaDeRevendas from './cobranca/Tela.svelte';
     import { caixa } from './caixa/estado.svelte';
     import { despesas } from './despesas/estado.svelte';
     import Despesas from './despesas/Despesas.svelte';
@@ -67,9 +69,10 @@
     let noFaturamento = $derived(ui.tela === 'faturamento' && quadro.eu.faturamento.ler);
     let nasReceitas = $derived(ui.tela === 'receitas' && quadro.eu.receitas.ler);
     let noCaixa = $derived(ui.tela === 'caixa' && quadro.eu.caixa.ler);
+    let naCobranca = $derived(ui.tela === 'cobranca-revendas' && quadro.eu.boletos.ler);
     let nasDespesas = $derived(ui.tela === 'despesas' && quadro.eu.despesas.ler);
     let nosProjetos = $derived(ui.tela === 'projetos' && quadro.eu.ler);
-    let noQuadro = $derived(!naAgenda && !noMonitor && !naManutencao && !noFunil && !naCarteira && !nosProdutos && !noFaturamento && !nasReceitas && !nasDespesas && !noCaixa && !nosProjetos);
+    let noQuadro = $derived(!naAgenda && !noMonitor && !naManutencao && !noFunil && !naCarteira && !nosProdutos && !noFaturamento && !nasReceitas && !nasDespesas && !noCaixa && !naCobranca && !nosProjetos);
     /** As que buscam os próprios dados: têm hora e botão de atualizar. */
     let retrato = $derived(noMonitor ? monitor : naManutencao ? manutencao : null);
     let cheia = $derived(noFunil ? funil.telaCheia : ui.telaCheia && ui.aba !== 'historico' && noQuadro);
@@ -93,6 +96,7 @@
         quadro.aoMexerNasReceitas = (marca) => receitas.receber(marca);
         quadro.aoMexerNasDespesas = (marca) => despesas.receber(marca);
         quadro.aoMexerNoCaixa = (marca) => caixa.receber(marca);
+        quadro.aoMexerNosBoletos = (marca) => cobrancas.receber(marca);
         quadro.abrir().then(chegar);
         const relogio = setInterval(() => quadro.tique(), 20_000);
         return () => clearInterval(relogio);
@@ -111,7 +115,7 @@
         const { eu } = quadro;
         if (!eu.ler && noQuadro) {
             // Entrou pelo quadro sem poder vê-lo: vai para a primeira tela que é dela.
-            const tela = (['funil', 'revendas', 'produtos', 'faturamento', 'receitas', 'despesas', 'caixa', 'monitor', 'manutencao'] as const).find((t) => eu[t].ler || (t === 'revendas' && eu.clientes.ler));
+            const tela = (['funil', 'revendas', 'produtos', 'faturamento', 'receitas', 'despesas', 'caixa', 'monitor', 'manutencao'] as const).find((t) => eu[t].ler || (t === 'revendas' && eu.clientes.ler)) ?? (eu.boletos.ler ? 'cobranca-revendas' : undefined);
             if (tela) {
                 ui.tela = tela;
                 history.replaceState(null, '', tela);
@@ -131,7 +135,7 @@
     }
 
     $effect(() => { if (ui.tela === 'tarefas') filtros.guardarNoEndereco(); });
-    $effect(() => { document.title = naAgenda ? 'Agenda' : noFunil ? 'Funil de Vendas' : naCarteira ? 'Revendas e clientes' : nosProdutos ? 'Produtos' : noFaturamento ? 'Faturamento' : nasReceitas ? 'Receitas' : nasDespesas ? 'Despesas' : noCaixa ? 'Caixa' : nosProjetos ? 'Projetos' : naManutencao ? 'Manutenção e atualizações' : noMonitor ? (monitor.titulo === 'Monitor' ? 'Monitor' : `${monitor.titulo} · Monitor`) : 'Tarefas'; });
+    $effect(() => { document.title = naAgenda ? 'Agenda' : noFunil ? 'Funil de Vendas' : naCarteira ? 'Revendas e clientes' : nosProdutos ? 'Produtos' : noFaturamento ? 'Faturamento' : nasReceitas ? 'Receitas' : nasDespesas ? 'Despesas' : noCaixa ? 'Caixa' : naCobranca ? 'Cobrança de revendas' : nosProjetos ? 'Projetos' : naManutencao ? 'Manutenção e atualizações' : noMonitor ? (monitor.titulo === 'Monitor' ? 'Monitor' : `${monitor.titulo} · Monitor`) : 'Tarefas'; });
     $effect(() => {
         void filtros.busca;
         void filtros.paraOHistorico;
@@ -220,7 +224,7 @@
 {/snippet}
 
 <!-- O ponteiro só volta a se mexer depois que o arrasto acaba: é a rede para quando o card some no meio. -->
-<svelte:window onkeydown={aoTeclar} onpopstate={() => { ui.voltar(); if (ui.tela === 'agenda') agenda.lerEndereco(); else if (ui.tela === 'monitor') monitor.lerEndereco(); else if (ui.tela === 'manutencao') manutencao.lerEndereco(); else if (ui.tela === 'funil') funil.lerEndereco(); else if (ui.tela === 'revendas') carteira.lerEndereco(); else if (ui.tela === 'produtos') produtos.lerEndereco(); else if (ui.tela === 'faturamento') faturamento.lerEndereco(); else if (ui.tela === 'receitas') receitas.lerEndereco(); else if (ui.tela === 'despesas') despesas.lerEndereco(); else if (ui.tela === 'caixa') caixa.lerEndereco(); else if (ui.tela === 'projetos') projetos.lerEndereco(); }} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }}
+<svelte:window onkeydown={aoTeclar} onpopstate={() => { ui.voltar(); if (ui.tela === 'agenda') agenda.lerEndereco(); else if (ui.tela === 'monitor') monitor.lerEndereco(); else if (ui.tela === 'manutencao') manutencao.lerEndereco(); else if (ui.tela === 'funil') funil.lerEndereco(); else if (ui.tela === 'revendas') carteira.lerEndereco(); else if (ui.tela === 'produtos') produtos.lerEndereco(); else if (ui.tela === 'faturamento') faturamento.lerEndereco(); else if (ui.tela === 'receitas') receitas.lerEndereco(); else if (ui.tela === 'despesas') despesas.lerEndereco(); else if (ui.tela === 'caixa') caixa.lerEndereco(); else if (ui.tela === 'cobranca-revendas') cobrancas.lerEndereco(); else if (ui.tela === 'projetos') projetos.lerEndereco(); }} onpointermove={() => { if (arrasto.tarefa) arrasto.largar(); }}
     onbeforeprint={() => document.documentElement.classList.add('theme-light')} onafterprint={() => document.documentElement.classList.toggle('theme-light', ui.claro)} />
 
 <div class="flex">
@@ -236,8 +240,8 @@
                 {#each monitor.migalhas as [nome, para] (nome)}<Ir {para} classe="hover:text-brand-text">{nome}</Ir><span aria-hidden="true" class="h-3 w-3"><Icone nome="proxima" /></span>{/each}
             </nav>
         {/if}
-        <h1 class="font-display text-[20px] font-semibold {retrato ? 'min-w-0 truncate' : ''} {naManutencao || naCarteira ? 'max-md:text-[17px]' : ''}" title={retrato?.titulo}>{#if naManutencao}Manutenção<span class="max-md:hidden">&nbsp;e atualizações</span>{:else if naCarteira}Revendas e clientes{:else if nosProdutos}Produtos{:else if noFaturamento}Faturamento{:else if nasReceitas}Receitas{:else if nasDespesas}Despesas{:else if noCaixa}Caixa{:else if nosProjetos}Projetos{:else if noFunil}Funil<span class="max-md:hidden">&nbsp;de Vendas</span>{:else}{naAgenda ? 'Agenda' : retrato?.titulo ?? 'Tarefas'}{/if}</h1>
-        {#if quadro.estado === 'pronto' && !naAgenda}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{noFunil ? funil.contexto : naCarteira ? carteira.contexto : nosProdutos ? produtos.contexto : noFaturamento ? faturamento.contexto : nasReceitas ? receitas.contexto : nasDespesas ? despesas.contexto : noCaixa ? caixa.contexto : nosProjetos ? projetos.contexto : retrato?.contexto ?? contexto}</p>{/if}
+        <h1 class="font-display text-[20px] font-semibold {retrato ? 'min-w-0 truncate' : ''} {naManutencao || naCarteira || naCobranca ? 'max-md:text-[17px]' : ''}" title={retrato?.titulo}>{#if naManutencao}Manutenção<span class="max-md:hidden">&nbsp;e atualizações</span>{:else if naCarteira}Revendas e clientes{:else if nosProdutos}Produtos{:else if noFaturamento}Faturamento{:else if nasReceitas}Receitas{:else if nasDespesas}Despesas{:else if noCaixa}Caixa{:else if naCobranca}Cobrança de revendas{:else if nosProjetos}Projetos{:else if noFunil}Funil<span class="max-md:hidden">&nbsp;de Vendas</span>{:else}{naAgenda ? 'Agenda' : retrato?.titulo ?? 'Tarefas'}{/if}</h1>
+        {#if quadro.estado === 'pronto' && !naAgenda}<p class="min-w-0 truncate tabular text-[12.5px] text-ink-mute max-sm:hidden">{noFunil ? funil.contexto : naCarteira ? carteira.contexto : nosProdutos ? produtos.contexto : noFaturamento ? faturamento.contexto : nasReceitas ? receitas.contexto : nasDespesas ? despesas.contexto : noCaixa ? caixa.contexto : naCobranca ? cobrancas.contexto : nosProjetos ? projetos.contexto : retrato?.contexto ?? contexto}</p>{/if}
         <div class="ml-auto flex items-center gap-2">
             {#if veTarefas && !quadro.eu.exibicao}
                 <button type="button" onclick={() => (ui.espera = 'lista')} data-espera-botao aria-label="O que espera você: {espera}" class="{botao} px-3 gap-1.5 text-[12.5px] whitespace-nowrap {espera ? 'font-semibold !text-warn' : 'text-ink-mute'}"
@@ -268,7 +272,7 @@
             {:else if noCaixa}
                 {#if caixa.dados && quadro.eu.caixa.editar && caixa.ativas.length}<button type="button" onclick={() => caixa.acertar()} class="{botao} px-3 border-btn-line text-[12.5px] font-semibold whitespace-nowrap text-ink-dim" aria-label="Acertar saldo">Acertar<span class="max-sm:hidden">&nbsp;saldo</span></button>{/if}
                 {#if caixa.dados && quadro.eu.caixa.incluir}<button type="button" onclick={() => (caixa.criando = true)} class="{primario} h-[34px] max-md:h-11" aria-label="Nova conta">+ Nova<span class="max-sm:hidden">&nbsp;conta</span></button>{/if}
-            {:else if noFaturamento || nosProjetos}<!-- No Faturamento, as ações ficam junto do mês escolhido. -->
+            {:else if noFaturamento || naCobranca || nosProjetos}<!-- No Faturamento, as ações ficam junto do mês escolhido. -->
             {:else if quadro.eu.incluir}<button type="button" onclick={() => (ui.nova = {})} class="{primario} h-[34px] max-md:h-11">+ Nova tarefa</button>{/if}
         </div>
     </header>
@@ -308,6 +312,8 @@
         <Despesas />
     {:else if noCaixa}
         <Caixa />
+    {:else if naCobranca}
+        <CobrancaDeRevendas />
     {:else if nosProjetos}
         <Projetos />
     {:else}

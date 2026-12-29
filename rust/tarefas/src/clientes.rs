@@ -613,6 +613,11 @@ pub struct DadosDaRevenda {
     desde: Option<Option<String>>,
     ativo: Option<bool>,
 }
+impl DadosDaRevenda {
+    pub(crate) fn so_o_cnpj(cnpj: Option<Option<String>>) -> Self {
+        Self { cnpj, ..Self::default() }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -660,7 +665,7 @@ fn so_o_numero(documento: &str) -> String {
     documento.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_uppercase()
 }
 
-fn formal(texto: Option<String>, limite: usize, nome: &str) -> Feito<Option<String>> {
+pub(crate) fn formal(texto: Option<String>, limite: usize, nome: &str) -> Feito<Option<String>> {
     let v = ate(texto, limite, nome)?;
     if v.as_deref().is_some_and(|e| !parece_email(e)) {
         return regra("Este e-mail não parece válido.");
@@ -740,7 +745,7 @@ fn contrato(d: &Dados, atual: Option<&Atual>) -> Feito<Campos> {
 impl Acao {
     // ---- revendas -------------------------------------------------------------------------
 
-    async fn colunas_da_revenda(&mut self, d: DadosDaRevenda, id: Option<Id>) -> Feito<Campos> {
+    pub(crate) async fn colunas_da_revenda(&mut self, d: DadosDaRevenda, id: Option<Id>) -> Feito<Campos> {
         let mut campos: Campos = vec![];
         if let Some(nome) = d.nome {
             let Some(nome) = ate(nome, 255, "Nome")? else { return regra("Diga o nome da revenda.") };
@@ -793,7 +798,7 @@ impl Acao {
         Ok(registro::inserir(self.conexao(), &quem, &REVENDA, campos).await?)
     }
 
-    async fn trancar_revenda(&mut self, id: Id) -> Feito<sqlx::mysql::MySqlRow> {
+    pub(crate) async fn trancar_revenda(&mut self, id: Id) -> Feito<sqlx::mysql::MySqlRow> {
         sqlx::query(
             "SELECT nome, cnpj, contato_nome, contato_email, contato_telefone FROM revendas
               WHERE id = ? AND deleted_at IS NULL FOR UPDATE",

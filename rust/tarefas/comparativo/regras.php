@@ -119,8 +119,8 @@ function linhas(string $banco): array
                     unset($j['origem_type'], $j['origem_id']);
                 }
                 // O histórico de lá escreve 10.1 e 0; o daqui, 10.10 e 0.00. O dinheiro é o mesmo.
-                if (is_array($j) && in_array($l['auditavel_type'] ?? '', ['App\\Models\\Cobranca', 'App\\Models\\MovimentacaoFinanceira', 'App\\Models\\ContaPagar', 'App\\Models\\ContaFixaPagar'], true)) {
-                    foreach (['valor', 'valor_pago', 'saldo_resultante'] as $x) {
+                if (is_array($j) && in_array($l['auditavel_type'] ?? '', ['App\\Models\\Cobranca', 'App\\Models\\MovimentacaoFinanceira', 'App\\Models\\ContaPagar', 'App\\Models\\ContaFixaPagar', 'App\\Models\\PrecoAtacado'], true)) {
+                    foreach (['valor', 'valor_pago', 'saldo_resultante', 'preco_base', 'valor_excedente_unidade'] as $x) {
                         foreach (['de', 'para'] as $lado) {
                             if (isset($j[$x][$lado])) {
                                 $j[$x][$lado] = number_format((float) $j[$x][$lado], 2, '.', '');
@@ -144,6 +144,12 @@ function linhas(string $banco): array
     }
 
     return $tudo;
+}
+function linhasDe(string $tabela): array
+{
+    global $db;
+
+    return $db->query("SELECT * FROM $tabela ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
 }
 function diferencas(array $a, array $b): array
 {
@@ -293,7 +299,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'caixa' => '/contas-financeiras', 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', 'receitas' => '/cobrancas', 'despesas' => '/contas-pagar', 'projetos' => '/vixcard/projetos', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'caixa' => '/contas-financeiras', 'cobranca-revendas' => '/financeiro/cobranca-revendas', 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', 'receitas' => '/cobrancas', 'despesas' => '/contas-pagar', 'projetos' => '/vixcard/projetos', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -443,6 +449,9 @@ if (getenv('SO') === 'despesas') {
 }
 if (getenv('SO') === 'caixa') {
     goto caixa;
+}
+if (getenv('SO') === 'boletos') {
+    goto boletos;
 }
 
 // Arquivos de verdade.
@@ -1973,6 +1982,151 @@ foreach ($login as $q => $l) {
     confere("caixa: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/caixa', [$l['cookie']])[0], pedir('GET', RUST.'/api/caixa/porta', [$l['cookie']])[0] < 300]);
 }
 if (getenv('SO') === 'caixa') {
+    exit($falhas ? 1 : 0);
+}
+
+// ---- cobrança de revendas -------------------------------------------------------------------
+boletos:
+$lerSessao = $lerDaSessao;
+foreach (['auditorias', 'notificacoes', 'cobrancas', 'faturamento_snapshot', 'movimentacoes_financeiras', 'contas_financeiras', 'precos_atacado', 'cliente_modulo', 'cliente_contratos', 'revendas', ...$doCliente] as $t) {
+    $db->exec("DELETE FROM teste.$t");
+}
+// Nem o administrador tem este recurso: é dado à mão.
+$perfilDaAna = (int) um("SELECT perfil_id FROM teste.perfil_user WHERE user_id=$ana");
+$recurso = (int) um("SELECT id FROM teste.permissoes WHERE recurso='cobranca_revendas'");
+$db->exec("DELETE FROM teste.perfil_permissao WHERE perfil_id=$perfilDaAna AND permissao_id=$recurso");
+por('perfil_permissao', ['perfil_id' => $perfilDaAna, 'permissao_id' => $recurso, 'ler' => 1, 'incluir' => 1, 'editar' => 1, 'excluir' => 0]);
+$banco = por('contas_financeiras', ['nome' => 'Banco', 'tipo' => 'corrente', 'saldo' => 0]);
+$norte = por('revendas', ['nome' => 'Norte Sistemas Ltda', 'ativo' => 1]);
+$so = por('revendas', ['nome' => 'Unica', 'ativo' => 1, 'cobranca_por_cliente' => 1, 'cnpj' => '11.222.333/0001-81', 'email_financeiro' => 'u@x.com', 'cep' => '77000-000', 'logradouro' => 'Rua "A" & B', 'numero' => '10', 'bairro' => 'Sul', 'cidade' => 'Palmas', 'uf' => 'TO', 'conta_financeira_id' => $banco]);
+$lojas = [];
+foreach (['Beta', 'Ação', 'Zeta'] as $x) {
+    $lojas[] = $l = por('clientes', ['nome' => $x, 'revenda_id' => $norte, 'ativo' => 1]);
+    por('cliente_sistema', ['cliente_id' => $l, 'sistema_id' => $gym, 'ativo' => 1, 'faturavel' => 1]);
+}
+$vence = fn (int $n) => date('Y-m-d', strtotime("$n days"));
+$cobra = fn (int $r, string $valor, int $em, array $c = []) => por('cobrancas', $c + ['descricao' => "Licenciamento $valor", 'valor' => $valor, 'data_vencimento' => $vence($em), 'status' => 'pendente', 'tipo' => 'locacao_sistema', 'revenda_id' => $r]);
+copiar([...COPIA, ...COMPARA]);
+
+const DO_BOLETO = ['por_cliente' => 'cobranca_por_cliente', 'dia' => 'dia_vencimento', 'email' => 'email_financeiro', 'conta' => 'conta_financeira_id'];
+$dados = function (string $nome, string $q, int $r, array $d) use ($simples, $db) {
+    // O formulário de lá manda sempre tudo; aqui vai só o que mudou.
+    $p = $db->query("SELECT cobranca_por_cliente, dia_vencimento, cnpj, email_financeiro, cep, logradouro, numero, bairro, cidade, uf, conta_financeira_id FROM teste.revendas WHERE id=$r")->fetch(PDO::FETCH_ASSOC);
+    foreach ($d as $k => $v) {
+        $p[DO_BOLETO[$k] ?? $k] = $v;
+    }
+    $simples("cobrança de revendas: $nome", $q, 'PUT', "/financeiro/cobranca-revendas/$r", $p, "/api/cobranca-revendas/$r", $d);
+};
+$completa = ['por_cliente' => true, 'dia' => 11, 'cnpj' => '22.333.444/0001-55', 'email' => 'fin@x.com', 'cep' => '77001-000', 'logradouro' => 'Rua Um', 'cidade' => 'Palmas', 'uf' => 'to', 'conta' => $banco];
+$dados('preencher tudo', 'ana', $norte, $completa);
+$dados('mudar só o dia', 'ana', $norte, ['dia' => 20]);
+$dados('tirar o dia', 'ana', $norte, ['dia' => null]);
+$dados('dia 29', 'ana', $norte, ['dia' => 29]);
+$dados('e-mail torto', 'ana', $norte, ['email' => 'sem-arroba']);
+$dados('UF comprida', 'ana', $norte, ['uf' => 'Tocantins']);
+$dados('conta que não existe', 'ana', $norte, ['conta' => 99999]);
+$dados('parar de cobrar por cliente', 'ana', $norte, ['por_cliente' => false]);
+$dados('voltar a cobrar por cliente', 'ana', $norte, ['por_cliente' => true]);
+$dados('sem poder', 'tudo', $norte, ['dia' => 5]);
+$dados('sem ver', 'bia', $norte, ['dia' => 5]);
+$preco = fn (string $nome, string $q, int $centavos) => $simples("cobrança de revendas: preço $nome", $q, 'PUT', "/financeiro/cobranca-revendas/$norte/precos", ['precos' => [$gym => $centavos / 100]], "/api/cobranca-revendas/$norte/precos/$gym", ['valor' => $centavos]);
+$preco('novo', 'ana', 7990);
+$preco('mudado', 'ana', 8990);
+$preco('zero', 'ana', 0);
+$preco('de volta', 'ana', 8990);
+$preco('negativo', 'ana', -100);
+$preco('grande demais', 'ana', 10_000_000);
+$preco('sem poder', 'tudo', 100);
+// Lá tirar um cliente da conta não fica na auditoria; aqui fica.
+$soEstas = array_values(array_diff(COMPARA, ['auditorias']));
+$quem = fn (string $nome, string $q, int $c, bool $sim) => $simples("cobrança de revendas: $nome", $q, 'POST', "/financeiro/cobranca-revendas/$norte/faturavel", ['cliente_id' => $c, 'sistema_id' => $gym, 'faturavel' => $sim], "/api/cobranca-revendas/$norte/clientes/$c", ['sistema' => $gym, 'cobra' => $sim], 'PUT');
+$quem('tirar um cliente', 'ana', $lojas[0], false);
+$quem('tirar de novo', 'ana', $lojas[0], false);
+$quem('pôr de volta', 'ana', $lojas[0], true);
+$quem('tirar outro', 'ana', $lojas[2], false);
+$quem('cliente que não existe', 'ana', 99999, false);
+$quem('sem poder', 'tudo', $lojas[0], false);
+copiar(COMPARA);
+$soEstas = null;
+$li = fn (string $raiz, string $q = 'ana') => pedir('GET', $raiz, [$login[$q]['cookie']]);
+$html = $li(PHP_."/financeiro/cobranca-revendas?revenda=$norte")[1];
+$daqui2 = array_values(array_filter(json_decode($li(RUST.'/api/cobranca-revendas')[1], true)['revendas'], fn ($r) => $r['id'] === $norte))[0];
+confere('cobrança de revendas: quanto dá o próximo mês', true, str_contains($html, number_format($daqui2['proximo']['total'] / 100, 2, ',', '.')) && $daqui2['proximo']['total'] === 17980);
+
+// O boleto: o mesmo pedido ao Mercado Pago, e a mesma cobrança gravada. O aviso daqui leva à revenda; o de lá, à tela.
+$soEstas = array_values(array_diff(COMPARA, ['notificacoes']));
+$pagamentos = [];
+$responde = function (int $id, array $p) use (&$pagamentos) {
+    $pagamentos[$id] = $p;
+    file_put_contents('/var/log/regras/pagamentos.json', json_encode($pagamentos));
+};
+$noBanco = function (string $nome, string $q, int $c, string $o, array $d = []) use ($simples) {
+    @unlink('/var/log/regras/mp.txt');
+    $simples("cobrança de revendas: $nome", $q, 'POST', "/financeiro/cobranca-revendas/cobrancas/$c/$o", [], "/api/cobranca-revendas/boletos/$c/$o", $d);
+    $pedidos = ['php' => [], 'rust' => []];
+    foreach (@file('/var/log/regras/mp.txt') ?: [] as $l) {
+        [$de, $pedido] = json_decode($l, true);
+        $pedidos[$de][] = $pedido;
+    }
+    confere("cobrança de revendas: $nome, o que foi pedido (".count($pedidos['php']).')', $pedidos['php'], $pedidos['rust']);
+};
+$a = $cobra($norte, '1538.30', 10, ['competencia' => '2026-11']);
+$b2 = $cobra($so, '99.90', 28);
+$casos = ['no passado' => $cobra($so, '50', -3), 'para hoje' => $cobra($so, '50', 0), 'longe demais' => $cobra($so, '50', 29), 'pequena demais' => $cobra($so, '2.99', 5), 'recebida' => $cobra($so, '50', 5, ['status' => 'pago']), 'avulsa' => $cobra($so, '50', 5, ['tipo' => 'avulsa'])];
+$recusada = $cobra($so, '66.66', 5);
+copiar(COMPARA);
+$noBanco('emitir', 'ana', $a, 'emitir');
+$noBanco('emitir para daqui a 28 dias', 'ana', $b2, 'emitir');
+// O que nem chega ao Mercado Pago: o PHP grava a recusa como erro da cobrança; aqui ela só é dita, e nada muda.
+$comRecado = $soEstas;
+$soEstas = array_values(array_diff($soEstas, ['cobrancas', 'auditorias']));
+$antes = [linhasDe('rust.cobrancas'), linhasDe('rust.auditorias')];
+$noBanco('emitir de novo', 'ana', $a, 'emitir');
+foreach ($casos as $x => $c) {
+    $noBanco("emitir a $x", 'ana', $c, 'emitir');
+}
+$noBanco('emitir sem poder', 'tudo', $a, 'emitir');
+confere('cobrança de revendas: recusada não muda nada', $antes, [linhasDe('rust.cobrancas'), linhasDe('rust.auditorias')]);
+$soEstas = $comRecado;
+$db->exec("DELETE FROM teste.auditorias WHERE alteracoes LIKE '%mp_erro%' AND alteracoes NOT LIKE '%mp_payment_id%'");
+$db->exec('UPDATE teste.cobrancas SET mp_erro=NULL');
+copiar(COMPARA);
+sleep(61); // O PHP só deixa emitir dez por minuto.
+$noBanco('emitir a que o Mercado Pago recusa', 'ana', $recusada, 'emitir');
+$noBanco('conferir a que não foi paga', 'ana', $a, 'conferir');
+$noBanco('conferir sem poder', 'tudo', $a, 'conferir');
+$noBanco('conferir a que não tem boleto', 'ana', $recusada, 'conferir');
+$responde(70000 + $b2, ['id' => 70000 + $b2, 'status' => 'cancelled', 'status_detail' => 'expired']);
+$noBanco('conferir a cancelada', 'ana', $b2, 'conferir');
+$responde(70000 + $a, ['id' => 70000 + $a, 'status' => 'approved', 'status_detail' => 'accredited', 'date_approved' => '2026-12-01T23:30:00.000-04:00', 'transaction_amount' => 1538.3, 'transaction_details' => ['total_paid_amount' => 1540.07]]);
+// A conta e a baixa: lá são duas linhas na auditoria; aqui, uma, com o mesmo conteúdo.
+$soEstas = array_values(array_diff($soEstas, ['auditorias']));
+$ate = array_map(fn ($o) => max(array_column(linhasDe("$o.auditorias"), 'id')), ['teste' => 'teste', 'rust' => 'rust']);
+$noBanco('conferir a paga', 'ana', $a, 'conferir');
+$juntas = function (string $o) use ($ate): array {
+    $r = [];
+    foreach (linhasDe("$o.auditorias") as $l) {
+        foreach ($l['id'] > $ate[$o] ? json_decode($l['alteracoes'] ?? '[]', true) : [] as $campo => $v) {
+            // A hora da conferência, que lá não vai para a auditoria, e a origem, que lá se perde.
+            if (in_array($campo, ['mp_conferido_em', 'origem_type', 'origem_id'], true)) {
+                continue;
+            }
+            $r[$l['auditavel_type'].' '.$l['auditavel_id'].' '.$l['user_id'].' '.$campo] ??= $v;
+            $r[$l['auditavel_type'].' '.$l['auditavel_id'].' '.$l['user_id'].' '.$campo]['para'] = is_numeric($v['para'] ?? null) ? (float) $v['para'] : $v['para'] ?? null;
+        }
+    }
+    ksort($r);
+
+    return $r;
+};
+confere('cobrança de revendas: a baixa na auditoria', $juntas('teste'), $juntas('rust'));
+copiar(COMPARA);
+$soEstas = null;
+foreach ($login as $q => $l) {
+    $n = pedir('GET', PHP_.'/financeiro/cobranca-revendas', [$l['cookie']])[0];
+    confere("cobrança de revendas: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/cobranca-revendas', [$l['cookie']])[0], pedir('GET', RUST.'/api/cobranca-revendas/porta', [$l['cookie']])[0] < 300]);
+}
+if (getenv('SO') === 'boletos') {
     exit($falhas ? 1 : 0);
 }
 

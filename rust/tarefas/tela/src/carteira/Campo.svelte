@@ -25,7 +25,11 @@
 
     async function mudar(el: HTMLInputElement | HTMLSelectElement) {
         const novo = opcoes || tipo === 'date' ? el.value : arrumar(el.value);
-        if (novo !== (valor ?? '') && !await salvar(novo || null)) el.value = opcoes ? valor ?? '' : texto;
+        const digitado = el.value;
+        const deu = novo === (valor ?? '') || await salvar(novo || null);
+        // Enquanto gravava, a pessoa já pode ter escrito outra coisa: essa não se apaga.
+        if (el.value !== digitado) return;
+        if (!deu) el.value = opcoes ? valor ?? '' : texto;
         else if (!opcoes) el.value = novo ? mostrar(novo) : '';
     }
 </script>

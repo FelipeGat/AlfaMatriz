@@ -44,6 +44,9 @@ use crate::projetos::{Historia as HistoriaDoProjeto, Projetos};
 use crate::projetos_demo;
 use crate::contas::{self, Caixa};
 use crate::contas_demo;
+use crate::boletos::{self, Boletos};
+use crate::boletos_demo;
+use crate::mercadopago::MercadoPago;
 use crate::despesas::{self, Despesas};
 use crate::despesas_demo;
 use crate::receitas::{self, Receitas};
@@ -67,7 +70,7 @@ struct Tela;
 #[derive(Clone)]
 pub enum Fonte {
     Demo(Arc<Demo>),
-    Banco { banco: Banco, chaveiro: Arc<Chaveiro>, casa: Arc<Casa>, monitor: Arc<Api>, contrato: Arc<Contrato> },
+    Banco { banco: Banco, chaveiro: Arc<Chaveiro>, casa: Arc<Casa>, monitor: Arc<Api>, contrato: Arc<Contrato>, mp: Arc<MercadoPago> },
 }
 
 #[derive(Clone)]
@@ -214,13 +217,14 @@ struct Escrita {
     /// Para falar com os outros sistemas da Alfa, e abrir a chave de cada um.
     contrato: Arc<Contrato>,
     chaveiro: Arc<Chaveiro>,
+    mp: Arc<MercadoPago>,
 }
 
 impl FromRequestParts<Estado> for Escrita {
     type Rejection = Falha;
 
     async fn from_request_parts(partes: &mut Parts, e: &Estado) -> Result<Self, Falha> {
-        let Fonte::Banco { banco, casa, contrato, chaveiro, .. } = &e.fonte else { return Err(Falha::Demo) };
+        let Fonte::Banco { banco, casa, contrato, chaveiro, mp, .. } = &e.fonte else { return Err(Falha::Demo) };
         let ligado = Ligado::from_request_parts(partes, e).await?;
         let token = partes.headers.get("x-csrf-token").and_then(|v| v.to_str().ok()).unwrap_or_default();
         if !iguais(token, &ligado.sessao.token) {
@@ -233,6 +237,7 @@ impl FromRequestParts<Estado> for Escrita {
             publicador: e.publicador.clone(),
             contrato: contrato.clone(),
             chaveiro: chaveiro.clone(),
+            mp: mp.clone(),
         })
     }
 }
@@ -375,6 +380,13 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/caixa/contas/{id}", get(ficha_da_conta).put(mudar_conta).delete(excluir_conta))
         .route("/api/caixa/contas/{id}/acertar", post(acertar_saldo))
         .route("/api/caixa/acertos/{id}", delete(desfazer_acerto))
+        .route("/api/cobranca-revendas", get(os_boletos))
+        .route("/api/cobranca-revendas/porta", get(porta_dos_boletos))
+        .route("/api/cobranca-revendas/{id}", put(mudar_cobranca_da_revenda))
+        .route("/api/cobranca-revendas/{id}/precos/{sistema}", put(mudar_preco_por_cliente))
+        .route("/api/cobranca-revendas/{id}/clientes/{cliente}", put(cobrar_cliente))
+        .route("/api/cobranca-revendas/boletos/{id}/emitir", post(emitir_boleto))
+        .route("/api/cobranca-revendas/boletos/{id}/conferir", post(conferir_boleto))
         .route("/api/despesas", get(as_despesas).post(criar_despesa))
         .route("/api/despesas/porta", get(porta_das_despesas))
         .route("/api/despesas/listas", get(listas_da_despesa))
@@ -569,6 +581,7 @@ async fn transmitir(
     let mut recebimentos = e.publicador.assinar_receitas();
     let mut pagamentos = e.publicador.assinar_despesas();
     let mut caixas = e.publicador.assinar_caixa();
+    let mut cobrados = e.publicador.assinar_boletos();
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -649,6 +662,12 @@ async fn transmitir(
             _ = caixas.changed() => {
                 let marca = caixas.borrow_and_update().clone().unwrap_or_default();
                 if sessao.quem.caixa.ler && tx.send(Ok(Event::default().event("caixa").data(marca))).await.is_err() {
+                    return;
+                }
+            }
+            _ = cobrados.changed() => {
+                let marca = cobrados.borrow_and_update().clone().unwrap_or_default();
+                if sessao.quem.boletos.ler && tx.send(Ok(Event::default().event("cobranca-revendas").data(marca))).await.is_err() {
                     return;
                 }
             }
@@ -1831,6 +1850,107 @@ async fn desfazer_acerto(w: Escrita, Path(id): Path<Id>) -> Resposta {
     a.desfazer_acerto(id).await?;
     valer_no_caixa(&w, a).await?;
     Ok(aviso("Acerto desfeito."))
+}
+
+// ---- Cobrança de revendas -------------------------------------------------------------------
+
+fn ve_os_boletos(l: &Ligado) -> Result<(), Falha> {
+    if l.quem().boletos.ler { Ok(()) } else { Err(sem_permissao()) }
+}
+
+async fn porta_dos_boletos(l: Ligado) -> Resposta<StatusCode> {
+    ve_os_boletos(&l)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn os_boletos(State(e): State<Estado>, l: Ligado) -> Resposta<Json<Boletos>> {
+    ve_os_boletos(&l)?;
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => boletos_demo::boletos(registro::agora(), demo.1),
+        Fonte::Banco { banco, mp, .. } => banco.boletos(mp).await?,
+    }))
+}
+
+/// Grava e avisa quem mais está olhando. O Faturamento primeiro: as outras duas usam a marca dele.
+async fn valer_nos_boletos(w: &Escrita, a: Acao) -> Result<(), Falha> {
+    a.valer().await?;
+    let p = &w.publicador;
+    for lido in [p.atualizar_faturamento(&w.banco).await, p.atualizar_boletos(&w.banco).await, p.atualizar_receitas(&w.banco).await, p.atualizar_caixa(&w.banco).await] {
+        if let Err(e) = lido {
+            eprintln!("quadro: não leu a cobrança de revendas ({e})");
+        }
+    }
+    Ok(())
+}
+
+async fn mudar_cobranca_da_revenda(w: Escrita, Path(id): Path<Id>, Json(d): Json<boletos::Dados>) -> Resposta {
+    w.exige(|q| q.boletos.ler && q.boletos.editar)?;
+    let mut a = w.acao().await?;
+    a.mudar_cobranca_da_revenda(id, d).await?;
+    valer_nos_boletos(&w, a).await?;
+    Ok(feito())
+}
+
+#[derive(Deserialize)]
+struct PrecoPorCliente {
+    valor: i64,
+}
+async fn mudar_preco_por_cliente(w: Escrita, Path((id, sistema)): Path<(Id, Id)>, Json(d): Json<PrecoPorCliente>) -> Resposta {
+    w.exige(|q| q.boletos.ler && q.boletos.editar)?;
+    let mut a = w.acao().await?;
+    a.preco_por_cliente(id, sistema, d.valor).await?;
+    valer_nos_boletos(&w, a).await?;
+    Ok(aviso("Preço atualizado."))
+}
+
+#[derive(Deserialize)]
+struct SeCobra {
+    sistema: Id,
+    cobra: bool,
+}
+async fn cobrar_cliente(w: Escrita, Path((id, cliente)): Path<(Id, Id)>, Json(d): Json<SeCobra>) -> Resposta {
+    w.exige(|q| q.boletos.ler && q.boletos.editar)?;
+    let mut a = w.acao().await?;
+    a.cobrar_cliente(id, cliente, d.sistema, d.cobra).await?;
+    valer_nos_boletos(&w, a).await?;
+    Ok(feito())
+}
+
+async fn emitir_boleto(w: Escrita, Path(id): Path<Id>, Json(d): Json<boletos::Emissao>) -> Resposta {
+    w.exige(|q| q.boletos.ler && q.boletos.emitir)?;
+    sem_parar_no_meio(async move {
+        let _vez = w.mp.vez.acquire().await;
+        let mut a = w.acao().await?;
+        let r = a.emitir_boleto(id, d, &w.mp).await?;
+        responder_do_banco(&w, a, r).await
+    })
+    .await
+}
+
+async fn conferir_boleto(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.boletos.ler && q.boletos.editar)?;
+    sem_parar_no_meio(async move {
+        let _vez = w.mp.vez.acquire().await;
+        let mut a = w.acao().await?;
+        let r = a.conferir_boleto(id, &w.mp).await?;
+        responder_do_banco(&w, a, r).await
+    })
+    .await
+}
+
+/// Quem fecha a aba no meio não pode deixar um boleto feito lá e não gravado aqui.
+async fn sem_parar_no_meio(f: impl Future<Output = Resposta> + Send + 'static) -> Resposta {
+    tokio::spawn(f).await.unwrap_or_else(|e| {
+        eprintln!("boletos: parou no meio ({e})");
+        Err(Falha::Acao(Erro::Regra("Algo deu errado no meio do caminho. Confira a cobrança antes de tentar de novo.".into())))
+    })
+}
+
+/// Mesmo o que não deu certo deixa algo gravado: o motivo, ou como o boleto está.
+async fn responder_do_banco(w: &Escrita, a: Acao, r: boletos::NoBanco) -> Resposta {
+    valer_nos_boletos(w, a).await?;
+    w.tocar_sinos().await;
+    r.map(aviso).map_err(|f| Falha::Acao(Erro::Regra(f)))
 }
 
 // ---- Despesas -------------------------------------------------------------------------------

@@ -8,6 +8,7 @@ use tarefas::ao_vivo::{Publicador, vigiar};
 use tarefas::banco::Banco;
 use tarefas::demo::Demo;
 use tarefas::matriz::Contrato;
+use tarefas::mercadopago::MercadoPago;
 use tarefas::monitor::Api;
 use tarefas::servidor::{Estado, Fonte, rotas};
 use tarefas::sessao::Chaveiro;
@@ -45,7 +46,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let monitor = Arc::new(Api::do_ambiente(ler)?);
         let casa = Casa { url: chaveiro.url.clone(), pasta };
         let contrato = Arc::new(Contrato::novo(ler("QUADRO_CERTIFICADOS").as_deref().map(Path::new))?);
-        Estado { publicador, fonte: Fonte::Banco { banco, chaveiro: Arc::new(chaveiro), casa: Arc::new(casa), monitor, contrato } }
+        let mp = Arc::new(MercadoPago::do_ambiente(ler)?);
+        Estado { publicador, fonte: Fonte::Banco { mp, banco, chaveiro: Arc::new(chaveiro), casa: Arc::new(casa), monitor, contrato } }
     };
 
     let ouvinte = tokio::net::TcpListener::bind((endereco.as_str(), porta)).await?;

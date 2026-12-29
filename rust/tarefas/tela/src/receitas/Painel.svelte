@@ -6,6 +6,7 @@
     import Secao from '../carteira/Secao.svelte';
     import Anexos from '../financeiro/Anexos.svelte';
     import Historia from '../financeiro/Historia.svelte';
+    import { cobrancas } from '../cobranca/estado.svelte';
     import { comEste, emReais, mesCurto, opcoesDe, pago, quandoVence } from '../financeiro/lancamentos.svelte';
     import { comoDocumento, emCentavos, reais } from '../funil/formato';
     import Texto from '../funil/Texto.svelte';
@@ -16,6 +17,7 @@
     import { avisar, frase } from '../recados.svelte';
     import Selo from '../Selo.svelte';
     import { data, dataEHora, diaInteiro, plural } from '../texto';
+    import { ui } from '../ui.svelte';
     import { boletoDe, boletoPerdido, boletoVivo, deQuem, receitas, TIPOS } from './estado.svelte';
     import type { Ficha, Listas } from './tipos';
 
@@ -61,6 +63,12 @@
         desfazendo = 'indo';
         await receitas.mandar('POST', `${id}/desfazer`);
         desfazendo = null;
+    }
+    /** Só dá para trocar o que nunca foi pago, e de quem paga por cliente. */
+    let trocavel = $derived(!!r?.revenda && !!f?.boleto_automatico && r.status === 'pendente' && ['cancelled', 'rejected'].includes(r.boleto?.status ?? ''));
+    function verCobranca() {
+        cobrancas.ir({ revenda: r!.revenda!.id });
+        ui.tela = 'cobranca-revendas';
     }
     const remover = () => receitas.remover(String(id));
     function outraIgual() {
@@ -129,7 +137,7 @@
                 {#if boletoVivo(r) && edita}<p class="mt-2 text-[12.5px] leading-[1.45] text-warn">O boleto já saiu com o valor e o vencimento de quando foi emitido. Mudar aqui não muda o boleto. Enquanto ele puder ser pago, a receita não pode ser cancelada nem removida: cancele antes o boleto no Mercado Pago.</p>{/if}
             </Secao>
 
-            {#if b || f.boleto_erro || (f.boleto_automatico && r.status === 'pendente')}
+            {#if b || (f.boleto_erro && r.status === 'pendente') || (f.boleto_automatico && r.status === 'pendente')}
                 <Secao titulo="Boleto do Mercado Pago">
                     <div class="rounded-lg border border-line bg-panel px-3.5 py-3 text-[13px] leading-[1.45]">
                         {#if b}
@@ -138,10 +146,10 @@
                                 {#if r.boleto?.url}<a href={r.boleto.url} target="_blank" rel="noreferrer" class="ml-auto inline-flex items-center gap-1.5 text-[12.5px] max-md:min-h-11 {link}">Abrir o boleto<span class="h-3.5 w-3.5"><Icone nome="abrir-fora" /></span></a>{/if}</div>
                             {#if f.linha_digitavel && boletoVivo(r)}<div class="mt-2.5 flex flex-wrap items-center gap-2"><code class="min-w-0 flex-1 basis-[220px] rounded-control bg-chip px-2.5 py-1.5 tabular text-[12.5px] [overflow-wrap:anywhere]">{f.linha_digitavel}</code><button type="button" onclick={copiar} class={fino}>Copiar número</button></div>{/if}
                             {#if r.status === 'pendente' && r.boleto?.status === 'approved'}<p class="mt-2.5 text-ink-dim">O cliente já pagou. {r.conta ? 'A' : 'Escolha a conta em que entra: a'} baixa sai sozinha em até uma hora.</p>{/if}
-                            {#if boletoPerdido(r)}<p class="mt-2.5 text-ink-dim">Este boleto não vale mais, e a mesma receita não emite outro. Para cobrar de novo com boleto, cancele esta e lance outra igual, com vencimento novo.</p>{/if}
+                            {#if boletoPerdido(r)}<p class="mt-2.5 text-ink-dim">Este boleto não vale mais. {trocavel ? 'Emita outro em Cobrança de revendas, com vencimento novo.' : 'Para cobrar de novo com boleto, cancele esta e lance outra igual, com vencimento novo.'}</p>{/if}
                         {:else if !f.boleto_erro}<p class="text-ink-dim">{r.vencimento <= receitas.hoje ? 'O boleto não saiu, e o vencimento já passou. Mude o vencimento para ele sair.' : 'Ainda não saiu. O sistema emite sozinho, às 8h da manhã, quando faltam até 28 dias para o vencimento.'}</p>{/if}
-                        {#if f.boleto_erro}<p class="text-crit [overflow-wrap:anywhere] {b ? 'mt-2.5' : ''}">O Mercado Pago recusou: {f.boleto_erro}</p>{/if}
-                        {#if eu.boletos && r.status === 'pendente' && !b}<a href="{quadro.casa}/financeiro/cobranca-revendas" class="mt-2 inline-block text-[12.5px] max-md:min-h-11 {link}">Ver em Cobrança de revendas</a>{/if}
+                        {#if f.boleto_erro && r.status === 'pendente'}<p class="text-crit [overflow-wrap:anywhere] {b ? 'mt-2.5' : ''}">{f.boleto_erro}</p>{/if}
+                        {#if eu.boletos && r.status === 'pendente' && r.revenda && (!b || trocavel)}<button type="button" onclick={verCobranca} class="mt-2 text-[12.5px] max-md:min-h-11 {link}">Ver em Cobrança de revendas</button>{/if}
                     </div>
                 </Secao>
             {/if}

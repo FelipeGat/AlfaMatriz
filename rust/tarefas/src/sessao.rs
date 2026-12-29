@@ -128,6 +128,15 @@ pub struct NoCaixa {
     pub historico: bool,
 }
 
+/// O que a pessoa pode na Cobrança de revendas.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct EmBoletos {
+    pub ler: bool,
+    /// Mudar os dados do boleto, o preço e quem é cobrado, e conferir um boleto.
+    pub editar: bool,
+    pub emitir: bool,
+}
+
 /// O que a pessoa pode em Receitas.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct EmReceitas {
@@ -183,6 +192,7 @@ pub struct Quem {
     pub receitas: EmReceitas,
     pub despesas: EmDespesas,
     pub caixa: NoCaixa,
+    pub boletos: EmBoletos,
     /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
     #[serde(skip)]
     pub leituras: BTreeSet<String>,
@@ -207,7 +217,7 @@ impl Quem {
 
     /// Tem ao menos uma das telas daqui. A Agenda não conta sozinha: ela mostra prazos de tarefas.
     pub fn entra(&self) -> bool {
-        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler || self.produtos.ler || self.faturamento.ler || self.receitas.ler || self.despesas.ler || self.caixa.ler || self.ve_a_carteira()
+        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler || self.produtos.ler || self.faturamento.ler || self.receitas.ler || self.despesas.ler || self.caixa.ler || self.boletos.ler || self.ve_a_carteira()
     }
 
     /// Revendas e Clientes são duas abas da mesma tela: uma delas basta para abrir.
@@ -474,6 +484,11 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
                 quem.caixa.incluir |= pode("incluir")?;
                 quem.caixa.editar |= pode("editar")?;
                 quem.caixa.excluir |= pode("excluir")?;
+            }
+            Some("cobranca_revendas") => {
+                quem.boletos.ler |= pode("ler")?;
+                quem.boletos.editar |= pode("editar")?;
+                quem.boletos.emitir |= pode("incluir")?;
             }
             Some("cobrancas") => {
                 quem.receitas.ler |= pode("ler")?;

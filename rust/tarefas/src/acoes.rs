@@ -229,6 +229,12 @@ impl Aviso {
         let aviso = Aviso::novo("faturamento", "marca", "banknotes", 0, titulo).meta(format!("{total} em licenciamento"));
         Aviso { caminho: Some(format!("/faturamento?competencia={competencia}")), tarefa: None, ..aviso }
     }
+    /// O boleto da revenda: leva à Cobrança de revendas.
+    pub(crate) fn do_boleto(revenda: Option<Id>, grave: bool, icone: &'static str, titulo: String, meta: String) -> Self {
+        let aviso = Aviso::novo("cobranca_revendas", if grave { "critico" } else { "marca" }, icone, 0, titulo).meta(meta);
+        let qual = revenda.map(|r| format!("?revenda={r}")).unwrap_or_default();
+        Aviso { caminho: Some(format!("/financeiro/cobranca-revendas{qual}")), tarefa: None, ..aviso }
+    }
     pub(crate) fn meta(mut self, meta: impl Into<String>) -> Self {
         self.meta = Some(meta.into());
         self

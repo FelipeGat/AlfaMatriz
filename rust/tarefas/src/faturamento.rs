@@ -44,6 +44,9 @@ impl Mes {
     fn seguinte(self) -> NaiveDate {
         self.0 + Months::new(1)
     }
+    pub fn proximo(self) -> Self {
+        Mes(self.seguinte())
+    }
     pub fn fim(self) -> NaiveDate {
         self.seguinte().pred_opt().unwrap_or(self.0)
     }
@@ -324,6 +327,11 @@ async fn fechadas(c: &mut MySqlConnection, mes: Mes) -> sqlx::Result<HashSet<(Id
 /// O que cada revenda ativa paga neste mês, com os clientes e os preços de agora.
 /// Na conexão de quem pede: ao gerar, é a mesma que trancou as revendas.
 async fn calcular(c: &mut MySqlConnection, mes: Mes) -> sqlx::Result<Vec<Revenda>> {
+    contar(c, mes, false).await
+}
+
+/// `supor`: a conta de todas como se pagassem por cliente.
+async fn contar(c: &mut MySqlConnection, mes: Mes, supor: bool) -> sqlx::Result<Vec<Revenda>> {
     let hoje = registro::agora().date();
     let produtos: Vec<Produto> =
         sqlx::query("SELECT id, nome, slug, unidade_cobranca FROM sistemas WHERE natureza = 'produto' AND ativo = 1 ORDER BY nome, id")
@@ -387,7 +395,7 @@ async fn calcular(c: &mut MySqlConnection, mes: Mes) -> sqlx::Result<Vec<Revenda
                 let usos = usos.get(&(id, p.id))?;
                 let vazio = (vec![], vec![]);
                 let precos = precos.get(&p.id).unwrap_or(&vazio.0);
-                Some(linha(p, precos, id, por_cliente, usos, modulos.get(&p.id).unwrap_or(&vazio.1)))
+                Some(linha(p, precos, id, por_cliente || supor, usos, modulos.get(&p.id).unwrap_or(&vazio.1)))
             })
             .collect();
         Ok(Revenda {
@@ -411,6 +419,24 @@ pub(crate) async fn por_cobrar(c: &mut MySqlConnection, mes: Mes) -> sqlx::Resul
     let cobradas: Vec<Id> = cobradas(c, mes).await?;
     contas.iter_mut().for_each(|r| r.fechar(&fechadas));
     Ok(contas.into_iter().filter(|r| r.total > 0).filter_map(|r| Some((r.id.filter(|id| !cobradas.contains(id))?, r.nome, r.vencimento, r.total))).collect())
+}
+
+/// O próximo fechamento de cada revenda, por cliente: o deste mês, ou o do outro se este já foi cobrado.
+/// Quem ainda não paga por cliente vem com a conta que daria.
+pub(crate) async fn proximas_por_cliente(c: &mut MySqlConnection, hoje: NaiveDate) -> sqlx::Result<Vec<(Mes, Revenda)>> {
+    let atual = Mes::de(hoje);
+    let cobradas = cobradas(&mut *c, atual).await?;
+    let mut saida = vec![];
+    for mes in [atual, atual.proximo()] {
+        let fechadas = fechadas(&mut *c, mes).await?;
+        for mut r in contar(&mut *c, mes, true).await? {
+            if r.id.is_some_and(|id| cobradas.contains(&id) == (mes != atual)) {
+                r.fechar(&fechadas);
+                saida.push((mes, r));
+            }
+        }
+    }
+    Ok(saida)
 }
 
 /// As revendas que já têm a cobrança deste mês, mesmo cancelada.

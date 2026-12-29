@@ -96,11 +96,24 @@ const sistema = createServer(async (p, r) => {
     if (falta) return r.writeHead(422).end(JSON.stringify({ erro: { mensagem: `${falta}: ${falta} é obrigatório` } }));
     r.end(JSON.stringify({ contrato: '1.0', dados }));
 }).listen(8250 + parte);
+// O Mercado Pago de mentira: nenhum boleto sai daqui. `noMercadoPago` diz como está cada pagamento.
+const noMercadoPago = {};
+const pedidosAoMercadoPago = [];
+const mercadoPago = createServer(async (p, r) => {
+    let t = '';
+    for await (const b of p) t += b;
+    const corpo = JSON.parse(t || 'null');
+    pedidosAoMercadoPago.push([p.method, p.url, p.headers['x-idempotency-key'], corpo]);
+    if (p.headers.authorization !== 'Bearer segredo-mp') return r.writeHead(401).end('{}');
+    if (p.method === 'GET') return r.end(JSON.stringify(noMercadoPago[p.url.split('/').pop()] ?? { status: 'pending' }));
+    const id = 800 + pedidosAoMercadoPago.length;
+    r.writeHead(201).end(JSON.stringify({ id, status: 'pending', status_detail: 'pending_waiting_payment', date_of_expiration: corpo.date_of_expiration, transaction_details: { external_resource_url: 'https://exemplo.invalid/boleto', digitable_line: `23790.${id}` } }));
+}).listen(8270 + parte);
 const DENTRO = `http://localhost:${8190 + parte}/quadro/`;
 const URL_ = `http://127.0.0.1:${8150 + parte}/`;
 const servidor = spawn(programa, {
     stdio: 'inherit',
-    env: { ...process.env, QUADRO_PORTA: String(8150 + parte), DB_DATABASE: BANCO, APP_KEY: `base64:${chave.toString('base64')}`, APP_NAME: 'AlfaMatriz', APP_URL: `http://127.0.0.1:${8190 + parte}`, SESSION_LIFETIME: '40', FILESYSTEM_PUBLIC_ROOT: `${prints}/anexos-${parte}`, ALFAMONITOR_URL: 'https://monitor.exemplo', ALFAMONITOR_API_URL: `http://127.0.0.1:${8230 + parte}`, ALFAMONITOR_API_TOKEN: 'segredo' },
+    env: { ...process.env, QUADRO_PORTA: String(8150 + parte), DB_DATABASE: BANCO, APP_KEY: `base64:${chave.toString('base64')}`, APP_NAME: 'AlfaMatriz', APP_URL: `http://127.0.0.1:${8190 + parte}`, SESSION_LIFETIME: '40', FILESYSTEM_PUBLIC_ROOT: `${prints}/anexos-${parte}`, ALFAMONITOR_URL: 'https://monitor.exemplo', ALFAMONITOR_API_URL: `http://127.0.0.1:${8230 + parte}`, ALFAMONITOR_API_TOKEN: 'segredo', MERCADOPAGO_ACCESS_TOKEN: 'segredo-mp', MERCADOPAGO_URL: `http://127.0.0.1:${8270 + parte}` },
 });
 for (let i = 0; ; i++) {
     if (await fetch(`${URL_}saude`).then((r) => r.ok, () => false)) break;
@@ -269,7 +282,7 @@ const testes = {
         await p.reload();
         [, , pedido] = await novo(p, vizinha);
         certo(pedido.startsWith(`Dá andamento na tarefa T-${vizinha} do quadro.`) && pedido.includes('conversa_t3') && !pedido.includes('TESTE'), `em produção é para valer: ${pedido}`);
-        await p.unroute('**/api/conversas');
+        await p.unrouteAll({ behavior: 'wait' });
         // Puxar o card pelo botão leva o card, e não o link.
         const [de, para] = [await botao.boundingBox(), await p.coluna('backlog').boundingBox()];
         await p.mouse.move(de.x + 60, de.y + 12);
@@ -524,7 +537,7 @@ const testes = {
         const bia = await como(2);
         const previa = bia.card(id).locator('[data-card-previa]');
         igual(await previa.count(), 0, 'sem mensagem, sem prévia');
-        await sql('INSERT INTO tarefa_comentarios (tarefa_id,autor_id,corpo,created_at,updated_at) VALUES (?,1,?,NOW(),NOW())', [id, 'Subi a correção.\nPode olhar? ' + 'x'.repeat(200)]);
+        await sql(`INSERT INTO tarefa_comentarios (tarefa_id,autor_id,corpo,created_at,updated_at) VALUES (?,1,?,${AGORA},${AGORA})`, [id, 'Subi a correção.\nPode olhar? ' + 'x'.repeat(200)]);
         await previa.getByText('Subi a correção. Pode olhar?').waitFor();
         certo(/^Ana: .*\.\.\.\s*1 nova$/s.test((await previa.innerText()).trim()), `quem, corte e nova: ${await previa.innerText()}`);
         certo((await ana.card(id).locator('[data-card-previa]').innerText()).startsWith('Você: Subi'), 'para quem escreveu é Você');
@@ -552,7 +565,7 @@ const testes = {
         igual(await bia.getByRole('region', { name: 'Conversas das tarefas' }).count(), 0, 'a conversa sai da frente');
         // A pergunta em aberto já mostra o texto dela: a prévia não repete.
         await bia.keyboard.press('Escape');
-        await sql('UPDATE tarefas SET pergunta_em=NOW(), pergunta_de_id=1, pergunta_para_id=2, rodadas=1, updated_at=NOW() WHERE id=?', [id]);
+        await sql(`UPDATE tarefas SET pergunta_em=${AGORA}, pergunta_de_id=1, pergunta_para_id=2, rodadas=1, updated_at=${AGORA} WHERE id=?`, [id]);
         await bia.card(id).getByText('Aguardando resposta').waitFor();
         igual(await previa.count(), 0, 'com pergunta em aberto, sem prévia repetida');
     },
@@ -684,7 +697,7 @@ const testes = {
         const acento = await nasceu('Integração com avaliação', { prioridade: 'alta', responsavel_id: 1 });
         const baixa = await nasceu('Sem pressa', { prioridade: 'baixa', responsavel_id: 1 });
         await nasceu('Antiga do pinguim', { status: 'concluida' });
-        await sql('INSERT INTO tarefa_comentarios (tarefa_id,autor_id,corpo,created_at,updated_at) VALUES (?,1,?,NOW(),NOW())', [id, 'fala do pinguim']);
+        await sql(`INSERT INTO tarefa_comentarios (tarefa_id,autor_id,corpo,created_at,updated_at) VALUES (?,1,?,${AGORA},${AGORA})`, [id, 'fala do pinguim']);
         const p = await como(1);
         await p.card(id).waitFor();
         const fundos = await p.evaluate((ids) => ids.map((i) => getComputedStyle(document.querySelector(`article[data-tarefa="${i}"]`)).backgroundImage), [id, acento, baixa]);
@@ -796,7 +809,7 @@ const testes = {
         const p = await como(1);
         const id = await nasceu('Veio do outro lado', { status: 'aberta' });
         await p.card(id).waitFor();
-        await sql("UPDATE tarefas SET titulo='Mudou do outro lado', updated_at=NOW() WHERE id=?", [id]);
+        await sql(`UPDATE tarefas SET titulo='Mudou do outro lado', updated_at=${AGORA} WHERE id=?`, [id]);
         await p.card(id).getByText('Mudou do outro lado').waitFor();
     },
     async 'cada perfil vê só o que pode, e quem está de fora vai para o login'() {
@@ -825,7 +838,7 @@ const testes = {
         const id = await nasceu('Dentro do sistema', { status: 'em_desenvolvimento', responsavel_id: 1 });
         const p = await como(1, { base: DENTRO });
         await p.card(id).waitFor();
-        await sql('UPDATE tarefas SET titulo=?, updated_at=NOW() WHERE id=?', ['Mudou ao vivo', id]);
+        await sql(`UPDATE tarefas SET titulo=?, updated_at=${AGORA} WHERE id=?`, ['Mudou ao vivo', id]);
         await p.card(id).getByText('Mudou ao vivo').waitFor();
         await p.abrir(id);
         await p.painel.getByLabel('Anexar arquivo').setInputFiles(`${prints}/print.png`);
@@ -1814,6 +1827,118 @@ const testes = {
         igual([(await v.request.get(`${URL_}api/produtos`)).status(), (await v.request.get(`${URL_}api/produtos/porta`)).status()], [403, 403], 'quem não vê');
         await sql('DELETE FROM precos_atacado; DELETE FROM perfil_permissao WHERE permissao_id=20; DELETE FROM permissoes WHERE id=20');
     },
+    async 'cobrança de revendas: dados, preço, quem paga e o boleto de ponta a ponta'() {
+        await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (21,'cobranca_revendas','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar) VALUES (1,21,1,1,1),(2,21,1,0,0); ${cenarioDasReceitas}; DELETE FROM cobrancas;
+            INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo,competencia,revenda_id,mp_payment_id,mp_status,mp_status_detail) VALUES
+              (40,'Licenciamento novo',179.80,DATE(${AGORA})+INTERVAL 10 DAY,'pendente','locacao_sistema','2026-11',6,NULL,NULL,NULL),
+              (41,'Licenciamento velho',89.90,DATE(${AGORA})-INTERVAL 20 DAY,'pendente','locacao_sistema','2026-10',6,'700','cancelled','expired')`);
+        const p = await como(1);
+        // Quem consulta endereço é a internet: aqui, de mentira.
+        await p.route('**/viacep.com.br/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { logradouro: 'Rua do CEP', bairro: 'Centro', localidade: 'Palmas', uf: 'TO' } }));
+        await p.route('**/brasilapi.com.br/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {} }));
+        await p.getByRole('link', { name: 'Cobrança de revendas' }).first().click();
+        const da = (id) => p.locator(`[data-cobranca="${id}"]`);
+        const revenda = async () => (await sql('SELECT * FROM revendas WHERE id=6'))[0];
+        await p.locator('[data-falta]').getByText('o CNPJ, o e-mail, o CEP, a rua, a cidade, a UF e a conta do Caixa').waitFor();
+        await da(40).getByText('Falta nos dados do boleto').waitFor();
+        igual(await p.getByRole('button', { name: /^Emitir/ }).count(), 0, 'sem os dados não emite');
+        const campo = async (nome, v) => { const c = p.getByLabel(nome, { exact: true }); await c.fill(v); await c.press('Enter'); };
+        await campo('CNPJ', '11222333000181');
+        await chega('CNPJ', async () => (await revenda()).cnpj, '11.222.333/0001-81');
+        // Com a rede lenta, o que se digita logo depois da recusa não pode sumir.
+        const lenta = async (r) => { await new Promise((f) => setTimeout(f, 700)); await r.continue().catch(() => {}); };
+        await p.route('**/api/cobranca-revendas', lenta);
+        await campo('E-mail de quem paga', 'sem-arroba');
+        await p.getByText('Este e-mail não parece válido.').waitFor();
+        igual((await revenda()).email_financeiro, null, 'e-mail torto não grava');
+        await p.getByLabel('E-mail de quem paga', { exact: true }).fill('fin@exemplo.com');
+        await p.waitForTimeout(1000);
+        await p.getByLabel('E-mail de quem paga', { exact: true }).press('Enter');
+        await chega('e-mail', async () => (await revenda()).email_financeiro, 'fin@exemplo.com');
+        await p.unroute('**/api/cobranca-revendas', lenta);
+        await campo('CEP', '77001000');
+        await chega('o CEP traz a rua', async () => { const r = await revenda(); return [r.cep, r.logradouro, r.bairro, r.cidade, r.uf]; }, ['77001-000', 'Rua do CEP', 'Centro', 'Palmas', 'TO']);
+        await p.getByLabel('Conta em que o dinheiro entra').selectOption({ label: 'Banco' });
+        await p.locator('[data-falta]').waitFor({ state: 'detached' });
+
+        // Preço e quem entra na conta mudam o próximo boleto na hora.
+        const proximo = async () => (await p.locator('[data-proximo]').innerText()).replace(/\s/g, ' ');
+        igual(await proximo(), 'R$ 89,90', 'antes');
+        const preco = p.getByLabel('Preço por cliente de AlfaGym');
+        await preco.fill('100'); await preco.press('Enter');
+        await chega('preço novo', proximo, 'R$ 100');
+        await preco.fill('cem'); await preco.press('Enter');
+        await chega('o que não é preço volta', () => preco.inputValue(), '100,00');
+        await p.getByLabel('Cobrar Loja Cortesia').check();
+        await chega('mais um', proximo, 'R$ 200');
+        await p.getByLabel('Cobrar Loja Três').uncheck();
+        await chega('menos um', proximo, 'R$ 100');
+        igual([await um('SELECT valor_excedente_unidade FROM precos_atacado WHERE revenda_id=6'), (await sql('SELECT faturavel FROM cliente_sistema WHERE cliente_id IN (72,73) ORDER BY cliente_id')).map((l) => l.faturavel)], ['100.00', [0, 1]], 'gravado');
+
+        // Emitir o que ainda não tem, e outro no lugar do que venceu.
+        const pago = (id) => sql('SELECT status,mp_status,mp_payment_id,CAST(data_vencimento AS CHAR) AS vence FROM cobrancas WHERE id=?', [id]).then((l) => l[0]);
+        await da(40).getByRole('button', { name: 'Emitir boleto' }).click();
+        let d = p.getByRole('dialog', { name: 'Emitir boleto' });
+        igual(await d.getByLabel('Novo vencimento').count(), 0, 'com o vencimento que já tem');
+        await d.getByRole('button', { name: 'Emitir boleto' }).click();
+        await p.getByText('Boleto de R$ 179,80 emitido').waitFor();
+        await da(40).getByText('Boleto a pagar').waitFor();
+        await da(40).getByRole('button', { name: 'Copiar número' }).click();
+        certo((await p.evaluate(() => navigator.clipboard.readText())).startsWith('23790.'), 'copiou');
+        await p.foto('70-cobranca-com-boleto');
+        noMercadoPago[700] = { id: 700, status: 'cancelled', status_detail: 'expired' };
+        await da(41).getByRole('button', { name: 'Emitir outro boleto' }).click();
+        d = p.getByRole('dialog', { name: 'Emitir outro boleto' });
+        const dia = await d.getByLabel('Novo vencimento').inputValue();
+        await d.getByRole('button', { name: 'Emitir boleto' }).click();
+        await da(41).getByText('Boleto a pagar').waitFor();
+        const [novo, velho] = [await pago(40), await pago(41)];
+        igual([velho.vence, velho.mp_status, novo.mp_payment_id !== velho.mp_payment_id && velho.mp_payment_id !== '700'], [dia, 'pending', true], 'o outro boleto');
+        igual(pedidosAoMercadoPago.map(([m, u, k]) => [m, u, k]), [['POST', '/v1/payments', 'matriz-cobranca-40'], ['GET', '/v1/payments/700', undefined], ['POST', '/v1/payments', 'matriz-cobranca-41-depois-de-700']], 'o que foi pedido');
+        igual([pedidosAoMercadoPago[0][3].transaction_amount, pedidosAoMercadoPago[0][3].payer.email], [179.8, 'fin@exemplo.com'], 'o pedido');
+
+        // Ainda não pago; depois pago: a baixa entra uma vez, e a tela muda sem recarregar.
+        await da(40).getByRole('button', { name: 'Conferir' }).click();
+        await p.getByText('Ainda não foi pago.').waitFor();
+        noMercadoPago[novo.mp_payment_id] = { status: 'approved', transaction_amount: 179.8 };
+        await da(40).getByRole('button', { name: 'Conferir' }).click();
+        await p.getByText('A baixa foi feita no Caixa.').waitFor();
+        await da(40).getByText('Paga', { exact: true }).waitFor();
+        igual([(await pago(40)).status, await um('SELECT CAST(saldo AS CHAR) FROM contas_financeiras WHERE id=1'), await um("SELECT COUNT(*) FROM movimentacoes_financeiras WHERE descricao<>'Antes'")], ['pago', '279.80', 1], 'a baixa');
+        // O que a rotina do PHP muda aparece aqui.
+        await sql("UPDATE cobrancas SET mp_status='rejected', mp_status_detail='rejected_by_bank' WHERE id=41");
+        await da(41).getByText('o banco não aceitou').waitFor();
+        // Antes de emitir outro, descobre que o recusado foi pago: nada sai em dobro, e o motivo aparece na janela.
+        noMercadoPago[velho.mp_payment_id] = { status: 'approved', transaction_amount: 89.9 };
+        const antes = pedidosAoMercadoPago.length;
+        await da(41).getByRole('button', { name: 'Emitir outro boleto' }).click();
+        await d.getByRole('button', { name: 'Emitir boleto' }).click();
+        await d.getByRole('alert').getByText('Não emiti outro: o boleto antigo está pago').waitFor();
+        igual([pedidosAoMercadoPago.slice(antes).map((x) => x[0]), (await pago(41)).status], [['GET'], 'pago'], 'não saiu outro');
+        await p.foto('71-cobranca-antigo-pago');
+        await d.getByRole('button', { name: 'Cancelar' }).click();
+
+        // Parar e voltar a cobrar por cliente.
+        await p.getByRole('button', { name: 'Parar de cobrar esta revenda por cliente' }).click();
+        await p.getByRole('button', { name: 'Parar de cobrar por cliente' }).click();
+        await p.getByText('não paga por cliente').waitFor();
+        igual((await revenda()).cobranca_por_cliente, 0, 'parou');
+        await p.getByRole('button', { name: 'Cobrar por cliente' }).click();
+        await p.getByRole('button', { name: 'Confirmar' }).click();
+        await chega('voltou', async () => (await revenda()).cobranca_por_cliente, 1);
+
+        // Quem só lê, e quem não vê.
+        const l = await como(2);
+        await l.goto(`${URL_}cobranca-revendas?revenda=6`);
+        await l.locator('[data-cobranca="41"]').waitFor();
+        igual([await l.locator('main input').count(), await l.getByRole('button', { name: /Emitir|Conferir|Preencher|por cliente/ }).count()], [0, 0], 'só leitura');
+        const q = await (await l.request.get(`${URL_}api/quadro`)).json();
+        const manda = async (m, o, data = {}) => (await l.request.fetch(`${URL_}api/cobranca-revendas/${o}`, { method: m, headers: { 'X-CSRF-TOKEN': q.token }, data })).status();
+        igual([await manda('PUT', '6', { dia: 3 }), await manda('PUT', '6/precos/7', { valor: 1 }), await manda('PUT', '6/clientes/72', { sistema: 7, cobra: true }), await manda('POST', 'boletos/41/emitir'), await manda('POST', 'boletos/41/conferir')], [403, 403, 403, 403, 403], 'recusas');
+        const v = await como(4);
+        igual([(await v.request.get(`${URL_}api/cobranca-revendas`)).status(), (await v.request.get(`${URL_}api/cobranca-revendas/porta`)).status()], [403, 403], 'quem não vê');
+        await sql(`${semReceitas}; DELETE FROM notificacoes WHERE tipo='cobranca_revendas'; DELETE FROM perfil_permissao WHERE permissao_id=21; DELETE FROM permissoes WHERE id=21`);
+    },
     async 'faturamento: gerar uma, valor que muda, já cobrada e o que mudou depois'() {
         await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'faturamento','x'),(21,'cobranca_revendas','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,imprimir) VALUES (1,20,1,1,1),(1,21,1,0,0); ${cenarioDoFaturamento}`);
         const p = await como(1);
@@ -1830,7 +1955,12 @@ const testes = {
         await sql('DELETE FROM cliente_modulo WHERE modulo_id IN (91,92); DELETE FROM modulos WHERE id IN (91,92)');
         await sul.getByText('Módulo pago').waitFor({ state: 'detached' });
         await norte.getByText('1 fica de fora').waitFor();
-        igual(await norte.getByRole('link', { name: 'Escolher quem é cobrado' }).getAttribute('href'), `http://127.0.0.1:${8190 + parte}/financeiro/cobranca-revendas`, 'onde se escolhe');
+        await norte.getByRole('button', { name: 'Escolher quem é cobrado' }).click();
+        await p.waitForURL('**/cobranca-revendas?revenda=6');
+        await p.getByRole('region', { name: 'Clientes e preços' }).getByText('Loja Cortesia').waitFor();
+        igual(await p.getByRole('checkbox').count(), 0, 'quem só lê não escolhe');
+        await p.goBack();
+        await sul.waitFor();
         const baixada = await p.request.get(`${URL_}api/faturamento/planilha`);
         certo((await baixada.text()).includes('Revenda Norte;AlfaGym;1;'), 'planilha');
         // Só a Norte. No meio da conferência entra mais um cliente nela: a tela mostra o valor novo e pede para conferir.
@@ -2375,7 +2505,7 @@ const testes = {
         const p = await como(2);
         await p.goto(`${URL_}faturamento`);
         await p.getByRole('region', { name: 'Revenda Sul' }).waitFor();
-        igual([await p.getByRole('checkbox').count(), await p.getByRole('button', { name: /^Gerar|marcar todas/i }).count(), await p.getByRole('link', { name: 'Exportar' }).count(), await p.getByRole('link', { name: 'Escolher quem é cobrado' }).count()], [0, 0, 0, 0], 'quem só lê');
+        igual([await p.getByRole('checkbox').count(), await p.getByRole('button', { name: /^Gerar|marcar todas/i }).count(), await p.getByRole('link', { name: 'Exportar' }).count(), await p.getByRole('button', { name: 'Escolher quem é cobrado' }).count()], [0, 0, 0, 0], 'quem só lê');
         const mes = (await (await p.request.get(`${URL_}api/faturamento`)).json()).competencia;
         const manda = async (q) => (await q.request.post(`${URL_}api/faturamento`, { headers: { 'X-CSRF-TOKEN': (await (await q.request.get(`${URL_}api/quadro`)).json()).token }, data: { competencia: mes, revendas: [{ id: 5, total: 9990 }] } })).status();
         igual([await manda(p), (await p.request.get(`${URL_}api/faturamento/planilha`)).status()], [403, 403], 'e a porta também recusa');
@@ -2456,4 +2586,5 @@ servidor.kill('SIGKILL');
 matriz.close();
 alfamonitor.close();
 sistema.close();
+mercadoPago.close();
 await db.end();

@@ -11,7 +11,7 @@ export const TIPOS: Record<Tipo, string> = {
 };
 
 /** As palavras são as do Mercado Pago. `vivo`: ainda pode ser pago pelo cliente. */
-const BOLETOS: Record<string, { nome: string; cor: string | null; vivo?: boolean }> = {
+export const BOLETOS: Record<string, { nome: string; cor: string | null; vivo?: boolean }> = {
     pending: { nome: 'Boleto a pagar', cor: 'brand-text', vivo: true },
     in_process: { nome: 'Boleto em análise', cor: 'brand-text', vivo: true },
     approved: { nome: 'Boleto pago', cor: 'good' },

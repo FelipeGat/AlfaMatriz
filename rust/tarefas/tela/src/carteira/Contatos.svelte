@@ -26,8 +26,9 @@
         if (await gravar([...lista, item])) fechar();
     }
     async function corrigir(el: HTMLInputElement, i: number) {
-        const texto = arrumar(el.value);
-        if (texto !== de(lista[i]!) && !await gravar(texto ? lista.map((x, k) => (k === i ? { ...x, [campo]: texto } : x)) : lista.filter((_, k) => k !== i))) el.value = de(lista[i]!);
+        const digitado = el.value;
+        const texto = arrumar(digitado);
+        if (texto !== de(lista[i]!) && !await gravar(texto ? lista.map((x, k) => (k === i ? { ...x, [campo]: texto } : x)) : lista.filter((_, k) => k !== i)) && el.value === digitado) el.value = de(lista[i]!);
     }
     const linha = 'h-[30px] max-md:h-11 min-w-0 flex-1 truncate max-md:basis-full rounded-control border !border-transparent !bg-transparent px-2 -ml-2 py-0 text-[13px] max-md:text-[16px] font-medium transition hover:!bg-chip focus:!border-brand focus:!bg-input';
     const marca = 'shrink-0 h-[24px] max-md:h-9 px-2 rounded-badge border text-[12px] font-medium whitespace-nowrap transition disabled:pointer-events-none';

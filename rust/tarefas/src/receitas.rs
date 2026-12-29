@@ -317,7 +317,7 @@ impl Banco {
             linha_digitavel: texto(&l, "mp_linha_digitavel")?,
             boleto_emitido_em: hora("mp_emitido_em")?,
             boleto_conferido_em: hora("mp_conferido_em")?,
-            boleto_erro: texto(&l, "mp_erro")?,
+            boleto_erro: crate::boletos::sem_o_da_rotina(texto(&l, "mp_erro")?),
             boleto_automatico: l.try_get::<i64, _>("por_cliente")? != 0,
             linhas,
             anexos,

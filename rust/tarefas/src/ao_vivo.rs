@@ -38,6 +38,8 @@ pub struct Publicador {
     despesas: watch::Sender<Option<String>>,
     /// A marca do Caixa.
     caixa: watch::Sender<Option<String>>,
+    /// A marca da Cobrança de revendas.
+    boletos: watch::Sender<Option<String>>,
     /// Muda a cada vez que o servidor sobe, para uma versão antiga nunca parecer atual.
     partida: i64,
     contador: AtomicU64,
@@ -60,6 +62,7 @@ impl Publicador {
             receitas: watch::channel(None).0,
             despesas: watch::channel(None).0,
             caixa: watch::channel(None).0,
+            boletos: watch::channel(None).0,
             partida: Utc::now().timestamp_millis(),
             contador: AtomicU64::new(0),
             fila: tokio::sync::Mutex::new(()),
@@ -290,6 +293,26 @@ impl Publicador {
         self.caixa.subscribe()
     }
 
+    /// Sem ninguém olhando, nem pergunta ao banco. Como as Receitas, usa a marca do Faturamento.
+    pub async fn atualizar_boletos(&self, banco: &Banco) -> sqlx::Result<()> {
+        if self.boletos.receiver_count() == 0 {
+            return Ok(());
+        }
+        let lida = self.faturamento.borrow().clone();
+        let Some(faturamento) = lida else { return Ok(()) };
+        let nova = Some(banco.marca_dos_boletos(&faturamento).await?);
+        self.boletos.send_if_modified(|atual| {
+            let mudou = *atual != nova;
+            atual.clone_from(&nova);
+            mudou
+        });
+        Ok(())
+    }
+
+    pub fn assinar_boletos(&self) -> watch::Receiver<Option<String>> {
+        self.boletos.subscribe()
+    }
+
     pub fn atual(&self) -> Arc<Quadro> {
         self.tx.borrow().clone()
     }
@@ -346,6 +369,9 @@ pub async fn vigiar(banco: Banco, publicador: Arc<Publicador>) {
         }
         if let Err(e) = publicador.atualizar_caixa(&banco).await {
             eprintln!("quadro: não leu o caixa ({e})");
+        }
+        if let Err(e) = publicador.atualizar_boletos(&banco).await {
+            eprintln!("quadro: não leu a cobrança de revendas ({e})");
         }
 
         let marca = match banco.assinatura().await {

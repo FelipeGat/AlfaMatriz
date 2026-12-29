@@ -1,5 +1,6 @@
 <script lang="ts">
     import { slide } from 'svelte/transition';
+    import { cobrancas } from '../cobranca/estado.svelte';
     import { reais } from '../funil/formato';
     import Icone from '../Icone.svelte';
     import Marca from '../Marca.svelte';
@@ -18,6 +19,10 @@
     function verCobranca(id: number) {
         receitas.ir({ ver: String(id) });
         ui.tela = 'receitas';
+    }
+    function verQuemPaga() {
+        cobrancas.ir({ revenda: r.id });
+        ui.tela = 'cobranca-revendas';
     }
     let c = $derived(r.cobranca);
     let marcavel = $derived(!c && r.total > 0 && quadro.eu.faturamento.gerar);
@@ -86,7 +91,7 @@
         <footer class="flex flex-wrap items-center gap-x-5 border-t border-line px-4 py-2 max-md:py-0.5 text-[12.5px]">
             {#if quantos}<button type="button" onclick={() => (vendo = !vendo)} aria-expanded={vendo} class={link}>{vendo ? 'Esconder os clientes' : `Ver ${quantos === 1 ? 'o cliente' : `os ${inteiro(quantos)} clientes`}`}</button>{/if}
             {#if c && quadro.eu.faturamento.cobrancas}<button type="button" onclick={() => verCobranca(c!.id)} class={link}>Abrir a cobrança</button>{/if}
-            {#if r.por_cliente && !c && quadro.eu.faturamento.regras}<a href="{quadro.casa}/financeiro/cobranca-revendas" class={link}>Escolher quem é cobrado</a>{/if}
+            {#if r.por_cliente && !c && quadro.eu.faturamento.regras}<button type="button" onclick={verQuemPaga} class={link}>Escolher quem é cobrado</button>{/if}
         </footer>
     {/if}
     {#if vendo}

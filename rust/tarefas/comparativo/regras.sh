@@ -39,13 +39,25 @@ if (str_ends_with($c, '/desbloquear')) { $certo(['status' => 'ativo']); }
 if (str_ends_with($c, '/bloquear')) { $certo(['status' => 'bloqueado']); }
 $fim(404, []);
 P
+# O Mercado Pago de mentira: nenhum boleto sai daqui. Quem está em pagamentos.json responde o que o teste escolheu.
+cat > "$LOG/mercadopago.php" <<'P'
+<?php $c = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH); $d = json_decode(file_get_contents('php://input'), true);
+header('Content-Type: application/json');
+file_put_contents('/var/log/regras/mp.txt', json_encode([str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'Guzzle') ? 'php' : 'rust', [$_SERVER['REQUEST_METHOD'], $c, $_SERVER['HTTP_AUTHORIZATION'] ?? '', $_SERVER['HTTP_X_IDEMPOTENCY_KEY'] ?? '', $d]])."\n", FILE_APPEND | LOCK_EX);
+if ($_SERVER['REQUEST_METHOD'] === 'GET') { $id = basename($c); $p = json_decode(@file_get_contents('/var/log/regras/pagamentos.json') ?: '[]', true); exit(json_encode($p[$id] ?? ['id' => (int) $id, 'status' => 'pending', 'status_detail' => 'pending_waiting_payment'])); }
+if ($d['transaction_amount'] == 66.66) { http_response_code(400); exit('{"message":"bad","cause":[{"description":"<b>CEP</b> não encontrado"}]}'); }
+$id = 70000 + (int) preg_replace('/\D/', '', $d['external_reference']);
+http_response_code(201); echo json_encode(['id' => $id, 'status' => 'pending', 'status_detail' => 'pending_waiting_payment', 'date_of_expiration' => $d['date_of_expiration'], 'barcode' => ['content' => '237'.$id], 'transaction_details' => ['external_resource_url' => "https://exemplo.invalid/$id", 'digitable_line' => "23790.$id"]]);
+P
 composer install -q --no-interaction --no-progress > "$LOG/composer" 2>&1 || falhou composer
 mkdir -p /srv/app /srv/anexos-rust
 tar -c --exclude=./node_modules --exclude=./.git --exclude=./rust . | tar -x -C /srv/app
 cd /srv/app
 cp .env.example .env
 sed -i 's/^APP_ENV=.*/APP_ENV=staging/; s/^APP_DEBUG=.*/APP_DEBUG=true/; s#^APP_URL=.*#APP_URL=http://127.0.0.1:8001#' .env
-printf 'ALFAMONITOR_URL=https://monitor.exemplo\nALFAMONITOR_API_URL=http://127.0.0.1:8003\nALFAMONITOR_API_TOKEN=segredo\n' >> .env
+printf 'ALFAMONITOR_URL=https://monitor.exemplo\nALFAMONITOR_API_URL=http://127.0.0.1:8003\nALFAMONITOR_API_TOKEN=segredo\nMERCADOPAGO_ACCESS_TOKEN=segredo\n' >> .env
+grep -q 'https://api.mercadopago.com' app/Services/MercadoPago/MercadoPago.php || falhou mercadopago
+sed -i 's#https://api.mercadopago.com#http://127.0.0.1:8005#' app/Services/MercadoPago/MercadoPago.php
 mkdir -p storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache storage/app/public public/build
 # As telas do PHP pedem o manifesto do Vite, que aqui não interessa.
 cat > "$LOG/manifesto.php" <<'P'
@@ -70,8 +82,9 @@ echo "bancos prontos em ${SECONDS}s"
 ( cd public && PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php ) > "$LOG/servidor-php" 2>&1 &
 ( PHP_CLI_SERVER_WORKERS=2 php -S 127.0.0.1:8003 "$LOG/monitor.php" ) > "$LOG/servidor-monitor" 2>&1 &
 ( PHP_CLI_SERVER_WORKERS=2 php -S 127.0.0.1:8004 "$LOG/contrato.php" ) > "$LOG/servidor-contrato" 2>&1 &
+( PHP_CLI_SERVER_WORKERS=2 php -S 127.0.0.1:8005 "$LOG/mercadopago.php" ) > "$LOG/servidor-mercadopago" 2>&1 &
 APP_KEY=$(sed -n 's/^APP_KEY=//p' .env)
 ( cd /srv; env APP_KEY="$APP_KEY" APP_NAME=AlfaMatriz APP_URL=http://127.0.0.1:8001 SESSION_LIFETIME=40 DB_DATABASE=rust \
-  FILESYSTEM_PUBLIC_ROOT=/srv/anexos-rust ALFAMONITOR_URL=https://monitor.exemplo ALFAMONITOR_API_URL=http://127.0.0.1:8003 ALFAMONITOR_API_TOKEN=segredo QUADRO_PORTA=8140 "$AQUI/target/debug/tarefas" ) > "$LOG/servidor-rust" 2>&1 &
+  FILESYSTEM_PUBLIC_ROOT=/srv/anexos-rust ALFAMONITOR_URL=https://monitor.exemplo ALFAMONITOR_API_URL=http://127.0.0.1:8003 ALFAMONITOR_API_TOKEN=segredo MERCADOPAGO_ACCESS_TOKEN=segredo MERCADOPAGO_URL=http://127.0.0.1:8005 QUADRO_PORTA=8140 "$AQUI/target/debug/tarefas" ) > "$LOG/servidor-rust" 2>&1 &
 sleep 2
 APP_KEY="$APP_KEY" php "$AQUI/comparativo/regras.php" || { echo "--- rust"; tail -20 "$LOG/servidor-rust"; exit 1; }

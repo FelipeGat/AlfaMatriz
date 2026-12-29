@@ -365,3 +365,26 @@ async fn o_caixa_da_demonstracao() {
         assert_eq!(r.status().as_u16(), status, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn a_cobranca_de_revendas_da_demonstracao() {
+    let app = app();
+    let b = json(&app, "/api/cobranca-revendas").await;
+    let revendas = b["revendas"].as_array().unwrap();
+    assert!(revendas[0]["por_cliente"].as_bool().unwrap() && revendas.iter().any(|r| !r["por_cliente"].as_bool().unwrap()));
+    for (metodo, uri, corpo) in [
+        ("PUT", "/api/cobranca-revendas/3", r#"{"dia":10}"#),
+        ("PUT", "/api/cobranca-revendas/3/precos/1", r#"{"valor":1}"#),
+        ("PUT", "/api/cobranca-revendas/3/clientes/1", r#"{"sistema":1,"cobra":false}"#),
+        ("POST", "/api/cobranca-revendas/boletos/300/emitir", "{}"),
+        ("POST", "/api/cobranca-revendas/boletos/300/conferir", ""),
+    ] {
+        let r = Request::builder().method(metodo).uri(uri).header("content-type", "application/json").body(Body::from(corpo)).unwrap();
+        let r = app.clone().oneshot(r).await.unwrap();
+        assert!(r.status().is_client_error() && r.status() != 404 && r.status() != 405, "{metodo} {uri}: {}", r.status());
+    }
+    for (uri, status) in [("/cobranca-revendas?revenda=3", 200), ("/api/cobranca-revendas/porta", 204)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}

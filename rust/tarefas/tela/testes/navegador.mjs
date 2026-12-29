@@ -43,7 +43,7 @@ async function pagina(url, { viewport = COMPUTADOR, claro = false, ...resto } = 
     p.on('pageerror', (e) => p.erros.push(e.message));
     p.on('console', (m) => m.type() === 'error' && p.erros.push(m.text()));
     await p.goto(url);
-    await p.locator('article, tr[data-revenda], tr[data-cliente], [data-produto], [data-projeto], [data-receita], [data-corpo-da-receita], [data-despesa], [data-corpo-da-despesa], [data-movimento], [data-corpo-da-conta]').first().waitFor({ state: 'attached' });
+    await p.locator('article, tr[data-revenda], tr[data-cliente], [data-produto], [data-projeto], [data-receita], [data-corpo-da-receita], [data-despesa], [data-corpo-da-despesa], [data-movimento], [data-corpo-da-conta], [data-cobranca]').first().waitFor({ state: 'attached' });
     p.foto = (nome) => p.screenshot({ path: `${prints}/${nome}.png` });
     p.semVazar = async (onde) => {
         const sobra = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -1649,6 +1649,107 @@ const testes = {
         await p.getByRole('button', { name: /^Recorrentes/ }).click();
         await p.getByText('Nada se repete todo mês ainda').waitFor();
         await p.foto('192-recorrentes-vazio');
+    },
+    async 'cobrança de revendas: a conta, os boletos, os clientes e os dados'() {
+        const p = await pagina(NORMAL + 'cobranca-revendas');
+        const d = await (await fetch(NORMAL + 'api/cobranca-revendas')).json();
+        const texto = async (l) => (await l.innerText()).replace(/\s/g, ' ');
+        const falado = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: c % 100 ? 2 : 0 }).replace(/\s/g, ' ');
+        const soma = (l) => l.reduce((n, c) => n + c.valor, 0);
+        const r = d.revendas[0];
+        const abertas = r.cobrancas.filter((c) => c.status === 'pendente');
+        const perdidas = abertas.filter((c) => ['rejected', 'cancelled'].includes(c.boleto?.status));
+        igual([await p.title(), await p.locator('h1').innerText()], ['Cobrança de revendas', 'Cobrança de revendas'], 'título');
+        igual([await texto(p.locator('[data-proximo]')), await texto(p.locator('[data-aberto]')), await p.locator('[data-cobranca]').count()], [falado(r.proximo.total), falado(soma(abertas)), r.cobrancas.length], 'os números');
+        certo((await texto(p.locator('[data-perdidas]'))).includes(falado(soma(perdidas))) && perdidas.length === 2, 'sem boleto válido');
+        await p.foto('201-cobranca-de-revendas');
+        // Cada situação oferece só o que serve para ela.
+        const acoes = async (id) => p.locator(`[data-cobranca="${id}"] td`).last().locator('a, button').allInnerTexts();
+        igual([await acoes(300), await acoes(301), await acoes(303), await acoes(305)], [['Abrir', 'Copiar número', 'Conferir'], ['Emitir outro boleto'], [], []], 'o que fazer');
+        await p.locator('[data-cobranca="301"]').getByRole('button', { name: 'Emitir outro boleto' }).click();
+        const janela = p.getByRole('dialog', { name: 'Emitir outro boleto' });
+        const dia = janela.getByLabel('Novo vencimento');
+        certo((await texto(janela)).includes(falado(r.cobrancas[1].valor)) && await dia.getAttribute('min') > d.hoje, 'valor e dia');
+        await p.foto('202-emitir-outro-boleto');
+        await janela.getByRole('button', { name: 'Cancelar' }).click();
+        await p.locator('[data-dados-do-boleto]').scrollIntoViewIfNeeded();
+        await p.locator('[data-corpo-da-cobranca]').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+        await p.foto('203-cobranca-clientes-e-dados');
+        const parar = p.getByRole('button', { name: 'Parar de cobrar esta revenda por cliente' });
+        await parar.click();
+        await p.getByText('sem boleto. As que já saíram').waitFor();
+        await p.getByRole('button', { name: 'Deixar como está' }).click();
+        await parar.waitFor();
+
+        // A que tem dados faltando: diz o que falta e leva até lá.
+        await p.getByLabel('Revenda', { exact: true }).selectOption('5');
+        igual(new URL(p.url()).search, '?revenda=5', 'no endereço');
+        await p.locator('[data-falta]').getByText('o e-mail, o CEP, a rua e a conta do Caixa').waitFor();
+        await p.getByText('AlfaJornada fica fora da conta até ter preço.').waitFor();
+        await p.foto('204-cobranca-faltando-dados');
+        await p.getByRole('button', { name: 'Preencher' }).click();
+        await p.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'E-mail de quem paga');
+        await p.waitForTimeout(500);
+        await p.foto('205-cobranca-preencher');
+        // E a que não paga por cliente.
+        await p.getByLabel('Revenda', { exact: true }).selectOption('1');
+        await p.getByRole('button', { name: 'Cobrar por cliente' }).click();
+        await p.getByText('passam a somar os clientes marcados').waitFor();
+        igual(await p.getByRole('button', { name: /Emitir/ }).count(), 0, 'sem boleto');
+        await p.foto('206-cobranca-nao-por-cliente');
+        await p.getByLabel('Revenda', { exact: true }).selectOption('4');
+        await p.getByText('não tem cliente ativo').waitFor();
+        // A cobrança leva à receita, e o "voltar" volta para a mesma revenda.
+        await p.getByLabel('Revenda', { exact: true }).selectOption('3');
+        await p.locator('[data-cobranca="300"]').getByRole('button', { name: /^Licenciamento/ }).click();
+        await p.waitForURL('**/receitas?ver=300');
+        await p.goBack();
+        await p.waitForURL('**/cobranca-revendas?revenda=3');
+        await p.locator('[data-cobranca="300"]').waitFor();
+        await p.goto(`${NORMAL}cobranca-revendas?revenda=99`);
+        await p.getByText('A revenda pedida não está ativa').waitFor();
+        await p.locator('[data-cobranca="300"]').waitFor();
+    },
+    async 'cobrança de revendas no claro, no celular, no pior caso, vazia e com erro'() {
+        await Promise.all([['claro', NORMAL, { claro: true }], ['celular', NORMAL, { viewport: CELULAR }], ['pior', PIOR, {}], ['pior-celular', PIOR, { viewport: CELULAR, claro: true }], ['meio', PIOR, { viewport: { width: 900, height: 1000 } }]].map(async ([modo, base, opcoes]) => {
+            const p = await pagina(base + 'cobranca-revendas', opcoes);
+            const foto = (nome) => p.screenshot({ path: `${prints}/${nome}-${modo}.png` });
+            const rolar = (y) => p.locator('[data-corpo-da-cobranca]').evaluate((e, y) => (e.scrollHeight > e.clientHeight ? e : document.scrollingElement).scrollTo(0, y), y);
+            await foto('207-cobranca');
+            for (const id of ['3', '5', '1']) {
+                await p.getByLabel('Revenda', { exact: true }).selectOption(id);
+                await p.semVazar(`revenda ${id} (${modo})`);
+                certo(await p.locator('[data-corpo-da-cobranca]').evaluate((e) => e.scrollWidth <= e.clientWidth), `revenda ${id} passa da largura (${modo})`);
+                igual(await p.locator('[data-tabela] td, [data-produto] li, dl > div').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).length), 0, `texto por cima do vizinho na revenda ${id} (${modo})`);
+            }
+            await p.getByLabel('Revenda', { exact: true }).selectOption('3');
+            await rolar(620);
+            await foto('208-cobranca-meio');
+            await rolar(99999);
+            await foto('209-cobranca-fim');
+            await rolar(0);
+            await p.locator('[data-cobranca="301"]').getByRole('button', { name: 'Emitir outro boleto' }).click();
+            await p.waitForTimeout(250);
+            await foto('210-emitir');
+        }));
+        const responder = async (corpo) => {
+            const p = await pagina(NORMAL + 'cobranca-revendas');
+            await p.route('**/api/cobranca-revendas', (r) => r.fulfill(corpo));
+            return p;
+        };
+        const d = await (await fetch(NORMAL + 'api/cobranca-revendas')).json();
+        const vazia = await responder({ json: { ...d, revendas: [] } });
+        await vazia.reload();
+        await vazia.getByText('Nenhuma revenda ativa').waitFor();
+        const sem = await responder({ json: { ...d, configurado: false } });
+        await sem.reload();
+        await sem.getByText('O Mercado Pago não está ligado neste servidor').waitFor();
+        const caida = await responder({ status: 500, json: { erro: 'Caiu.' } });
+        await caida.reload();
+        await caida.getByText('Não consegui abrir a cobrança de revendas.').waitFor();
+        await caida.unroute('**/api/cobranca-revendas');
+        await caida.getByRole('button', { name: 'Tentar de novo' }).click();
+        await caida.locator('[data-cobranca="300"]').waitFor();
     },
     async 'caixa: saldo, contas, extrato, filtros e a origem de cada lançamento'() {
         const p = await pagina(NORMAL + 'caixa');

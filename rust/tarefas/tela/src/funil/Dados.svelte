@@ -21,14 +21,16 @@
     const contato = 'relative z-10 shrink-0 text-[12.5px] font-medium text-brand-text hover:underline underline-offset-2 max-md:py-3';
     type Campo = 'cpf_cnpj' | 'email' | 'telefone';
     async function mudar(el: HTMLInputElement, campo: Campo, arrumar: (t: string) => string) {
-        el.value = arrumar(el.value);
-        if (!await salvar({ [campo]: el.value || null })) el.value = l[campo] ?? '';
+        const digitado = (el.value = arrumar(el.value));
+        // O que se escreveu enquanto gravava não se apaga.
+        if (!await salvar({ [campo]: digitado || null }) && el.value === digitado) el.value = l[campo] ?? '';
     }
     async function valorar(el: HTMLInputElement) {
-        const v = emCentavos(el.value);
+        const digitado = el.value;
+        const v = emCentavos(digitado);
         if (v === undefined) avisar('Escreva o valor assim: 1.500 ou 1.500,50.', true);
         else await salvar({ valor: v });
-        el.value = l.valor === null ? '' : reais(l.valor);
+        if (el.value === digitado) el.value = l.valor === null ? '' : reais(l.valor);
     }
     async function escolher(el: HTMLSelectElement, dados: object, gravado: string) {
         if (!await salvar(dados)) el.value = gravado;

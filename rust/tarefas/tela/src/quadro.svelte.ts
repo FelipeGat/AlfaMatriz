@@ -2,7 +2,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { daCasa, irParaOLogin, ligacao, pedir } from './api';
 import type { Completo, Etapa, EtapaNaTela, Eu, Menu, Mudanca, Ordem, Pessoa, Sino, Sistema, Tarefa, Tipo } from './tipos';
 
-const NINGUEM: Eu = { id: 0, nome: '', email: '', ler: false, incluir: false, editar: false, excluir: false, triar: false, admin: false, exibicao: false, agenda: { ler: false, incluir: false, editar: false }, funil: { ler: false, incluir: false, editar: false, excluir: false, so_os_meus: false }, produtos: { ler: false, incluir: false, editar: false, excluir: false, historico: false }, faturamento: { ler: false, gerar: false, exportar: false, cobrancas: false, regras: false }, receitas: { ler: false, incluir: false, editar: false, excluir: false, baixar: false, historico: false, boletos: false }, caixa: { ler: false, incluir: false, editar: false, excluir: false, historico: false }, despesas: { ler: false, incluir: false, editar: false, excluir: false, baixar: false, historico: false }, revendas: { ler: false, incluir: false, editar: false, excluir: false }, clientes: { ler: false, incluir: false, editar: false, excluir: false, liberar: false, suspender: false }, monitor: { ler: false, exportar: false, hostinger: false }, manutencao: { ler: false, editar: false } };
+const NINGUEM: Eu = { id: 0, nome: '', email: '', ler: false, incluir: false, editar: false, excluir: false, triar: false, admin: false, exibicao: false, agenda: { ler: false, incluir: false, editar: false }, funil: { ler: false, incluir: false, editar: false, excluir: false, so_os_meus: false }, produtos: { ler: false, incluir: false, editar: false, excluir: false, historico: false }, faturamento: { ler: false, gerar: false, exportar: false, cobrancas: false, regras: false }, receitas: { ler: false, incluir: false, editar: false, excluir: false, baixar: false, historico: false, boletos: false }, boletos: { ler: false, editar: false, emitir: false }, caixa: { ler: false, incluir: false, editar: false, excluir: false, historico: false }, despesas: { ler: false, incluir: false, editar: false, excluir: false, baixar: false, historico: false }, revendas: { ler: false, incluir: false, editar: false, excluir: false }, clientes: { ler: false, incluir: false, editar: false, excluir: false, liberar: false, suspender: false }, monitor: { ler: false, exportar: false, hostinger: false }, manutencao: { ler: false, editar: false } };
 
 /** O quadro que o servidor mandou, mantido em dia pela conexão ao vivo. */
 class Quadro {
@@ -26,6 +26,7 @@ class Quadro {
     aoMexerNasReceitas: (marca: string) => void = () => {};
     aoMexerNasDespesas: (marca: string) => void = () => {};
     aoMexerNoCaixa: (marca: string) => void = () => {};
+    aoMexerNosBoletos: (marca: string) => void = () => {};
     minutos = $state<number | null>(null);
     demo = $state(false);
     hoje = $state(0);
@@ -185,6 +186,7 @@ class Quadro {
         c.addEventListener('receitas', (e) => this.aoMexerNasReceitas(e.data));
         c.addEventListener('despesas', (e) => this.aoMexerNasDespesas(e.data));
         c.addEventListener('caixa', (e) => this.aoMexerNoCaixa(e.data));
+        c.addEventListener('cobranca-revendas', (e) => this.aoMexerNosBoletos(e.data));
         c.addEventListener('sair', (e) => {
             c.close();
             irParaOLogin(e.data);
