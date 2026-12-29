@@ -1,0 +1,22 @@
+<b>📋 AlfaMatriz — Changelog 28/12/2026</b>
+<i>Faturamento refeito</i>
+
+<b>💰 Faturamento</b>
+• <b>Tecnologia nova:</b> a tela saiu do PHP e roda em Rust. Dados, login e permissões são os mesmos.
+• <b>Escolha de quem cobrar:</b> dá para gerar só as revendas marcadas.
+• <b>Conferência antes de gerar:</b> uma janela mostra o valor e o vencimento de cada revenda. Se algum valor mudar nesse meio-tempo, nada é gerado e a tela avisa.
+• <b>Clientes sem preço:</b> a tela mostra quem usa um produto e não está sendo cobrado.
+• <b>Depois de cobrar:</b> se entrar ou sair cliente, aparece quanto a cobrança daria hoje.
+• Cada revenda mostra os clientes que entram na conta e os que ficam de fora, com o motivo.
+
+<b>🛠️ Correções</b>
+• A prévia contava clientes que não eram cobrados. Agora o valor da tela é o mesmo da cobrança.
+• As caixas de seleção das revendas não faziam nada. Agora funcionam.
+
+<b>ℹ️ Continua igual</b>
+• O fechamento automático do último dia do mês, às 20h, e o envio dos boletos.
+
+<b>🔗 Acesso</b>
+• O menu e os links antigos já abrem a tela nova. Se ela sair do ar, a antiga abre no lugar.
+
+<i>Alfa Soluções Tecnológicas</i>
