@@ -62,7 +62,7 @@
                             {:else if l.calculo}{l.calculo}
                             {:else if l.situacao === 'cobra'}{reais(l.licenca)} de licença{l.valor_modulos ? ` + módulos ${reais(l.valor_modulos)}` : ''}
                             {:else}—{/if}
-                            {#each l.modulos as m (m.codigo)}<p class="sub">{m.nome}: {reais(m.valor)}, {plural(m.clientes, 'cliente', 'clientes')}</p>{/each}
+                            {#each l.modulos.filter((m) => m.valor) as m (m.codigo)}<p class="sub">{m.nome}: {reais(m.valor)}, {plural(m.clientes, 'cliente', 'clientes')}</p>{/each}
                         </td>
                         <td class="n font-medium">{l.situacao === 'cobra' ? reais(l.valor) : '—'}</td>
                     </tr>

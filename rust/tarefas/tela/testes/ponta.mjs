@@ -1805,6 +1805,12 @@ const testes = {
         const total = async (r) => (await r.locator('[data-total]').innerText()).replace(/\s/g, ' ');
         await sul.waitFor();
         igual([await total(sul), await total(norte)], ['R$ 99,90', 'R$ 89,90'], 'a conta de cada uma');
+        // Módulo sem valor não enche a conta; o que tem valor aparece.
+        await sql(`INSERT INTO modulos (id,sistema_id,codigo,nome) VALUES (91,7,'gratis','Módulo sem valor'),(92,7,'pago','Módulo pago'); INSERT INTO cliente_modulo (cliente_id,modulo_id,status,valor_mensal) VALUES (70,91,'ativo',NULL),(70,92,'ativo',10)`);
+        await sul.getByText('Módulo pago').waitFor();
+        igual([await sul.getByText('Módulo sem valor').count(), await total(sul)], [0, 'R$ 109,90'], 'módulos');
+        await sql('DELETE FROM cliente_modulo WHERE modulo_id IN (91,92); DELETE FROM modulos WHERE id IN (91,92)');
+        await sul.getByText('Módulo pago').waitFor({ state: 'detached' });
         await norte.getByText('1 fica de fora').waitFor();
         igual(await norte.getByRole('link', { name: 'Escolher quem é cobrado' }).getAttribute('href'), `http://127.0.0.1:${8190 + parte}/financeiro/cobranca-revendas`, 'onde se escolhe');
         const baixada = await p.request.get(`${URL_}api/faturamento/planilha`);
