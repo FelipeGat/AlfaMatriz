@@ -1,0 +1,25 @@
+<b>📋 AlfaMatriz — Changelog 29/12/2026</b>
+<i>Despesas refeita</i>
+
+<b>💸 Despesas</b>
+• <b>Tecnologia nova:</b> a tela saiu do PHP e roda em Rust. Dados, login e permissões são os mesmos.
+• <b>Desenho novo:</b> as despesas aparecem em grupos, como em atraso, a vencer, previstas e pagas, com a soma de cada um.
+• <b>Detalhes ao lado:</b> clicar na despesa abre os dados, a nota fiscal, o boleto e quem mexeu.
+• <b>Baixa em várias:</b> dá para escolher várias despesas e pagar de uma vez.
+• <b>Desfazer pagamento:</b> a despesa volta a ficar em aberto e a saída é tirada do Caixa.
+• <b>Despesa paga:</b> para mudar o valor ou a conta, ou para remover, é preciso desfazer o pagamento antes.
+• <b>Correção:</b> despesa cancelada não entra mais na soma do que há a pagar.
+• No celular, cada despesa vira um cartão.
+
+<b>🔁 Contas que se repetem</b>
+• Ficam na mesma tela, na aba Recorrentes, com o total por mês, o que falta pagar e quando cada uma acaba.
+• Em Nova despesa, escolha "Uma vez só" ou "Todo mês". Para compra parcelada, diga quantas vezes.
+• Dá para pausar e reativar, e lançar a conta de um mês antes da hora.
+
+<b>🔔 Acompanhamentos</b>
+• <b>Correção:</b> no filtro "De quem é", o número do botão escolhido voltou a aparecer no tema escuro.
+
+<b>🔗 Acesso</b>
+• O menu e os links antigos já abrem a tela nova. Se ela sair do ar, a antiga abre no lugar.
+
+<i>Alfa Soluções Tecnológicas</i>
