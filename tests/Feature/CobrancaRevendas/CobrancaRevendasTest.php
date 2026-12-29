@@ -170,6 +170,52 @@ class CobrancaRevendasTest extends TestCase
         $this->assertSame(1, $this->conta->movimentacoes()->count(), 'Pago não volta a ser conferido nem baixado');
     }
 
+    /** A tela nova troca o boleto vencido por outro. Se isso acontece durante a consulta, a resposta é do antigo. */
+    public function test_resposta_do_boleto_antigo_nao_vale_para_o_novo(): void
+    {
+        $this->cenario();
+        app(FaturamentoService::class)->gerarParaCompetencia('2026-10');
+        $c = Cobranca::where('tipo', 'locacao_sistema')->sole();
+        $c->forceFill(['mp_payment_id' => '700', 'mp_status' => 'pending'])->save();
+        $status = 'cancelled';
+        Http::fake(function () use ($c, &$status) {
+            Cobranca::whereKey($c->id)->toBase()->update(['mp_payment_id' => '800', 'mp_status' => 'pending']);
+
+            return Http::response(['id' => 700, 'status' => $status, 'transaction_amount' => 259.7]);
+        });
+        $gravado = fn () => [$c->refresh()->mp_payment_id, $c->mp_status, $c->status, $c->mp_conferido_em];
+        $avisos = fn () => \App\Models\Notificacao::where('destinatario_id', $this->felipe->id)->where('nivel', 'critico')->pluck('titulo')->all();
+
+        $this->artisan('cobrancas:conferir-boletos')->assertSuccessful();
+        $this->assertSame(['800', 'pending', 'pendente', null], $gravado());
+        $this->assertSame([], $avisos());
+
+        // Pago o antigo, o dinheiro entrou: não dá baixa sozinho, mas alguém fica sabendo.
+        $c->forceFill(['mp_payment_id' => '700'])->save();
+        $status = 'approved';
+        $this->artisan('cobrancas:conferir-boletos')->assertSuccessful();
+        $this->assertSame(['800', 'pending', 'pendente', null], $gravado());
+        $this->assertSame(['Boleto antigo pago: INVEST SOLUCOES'], $avisos());
+    }
+
+    public function test_cobranca_apagada_durante_a_conferencia_nao_para_as_outras(): void
+    {
+        $this->cenario();
+        app(FaturamentoService::class)->gerarParaCompetencia('2026-10');
+        $some = Cobranca::where('tipo', 'locacao_sistema')->sole();
+        $some->forceFill(['mp_payment_id' => '700', 'mp_status' => 'pending'])->save();
+        $outra = $some->replicate();
+        $outra->forceFill(['mp_payment_id' => '701', 'competencia' => '2026-09'])->save();
+        Http::fake(function (Request $r) use ($some) {
+            Cobranca::whereKey($some->id)->toBase()->delete();
+
+            return Http::response(['id' => 1, 'status' => 'cancelled']);
+        });
+
+        $this->artisan('cobrancas:conferir-boletos')->assertSuccessful();
+        $this->assertSame('cancelled', $outra->fresh()->mp_status);
+    }
+
     /** T-622: a tela quebrava ("format() on string") com boleto emitido e conferido. */
     public function test_tela_abre_com_boleto_emitido_e_conferido(): void
     {

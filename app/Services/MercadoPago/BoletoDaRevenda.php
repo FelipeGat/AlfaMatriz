@@ -114,8 +114,18 @@ class BoletoDaRevenda
         $p = $this->mp->pagamento($cobranca->mp_payment_id);
         $status = (string) ($p['status'] ?? 'desconhecido');
 
-        DB::transaction(function () use ($cobranca, $p, $status) {
-            $c = Cobranca::with('revenda')->whereKey($cobranca->id)->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use ($cobranca, $p, $status) {
+            $c = Cobranca::with('revenda')->whereKey($cobranca->id)->lockForUpdate()->first();
+            // Enquanto o Mercado Pago respondia, a cobrança foi apagada ou ganhou outro boleto: a
+            // resposta é do antigo, e gravá-la marcaria o novo como cancelado.
+            if (! $c || $c->mp_payment_id !== $cobranca->mp_payment_id) {
+                Log::info('Conferência do boleto antigo descartada', ['cobranca' => $cobranca->id, 'pagamento' => $cobranca->mp_payment_id, 'status' => $status]);
+                if ($status === 'approved') {
+                    $this->avisar('Boleto antigo pago: '.($c?->revenda?->nome ?? $cobranca->revenda?->nome), 'A cobrança #'.$cobranca->id.($c ? ' já tem outro boleto' : ' foi apagada').'. Confira e dê a baixa à mão.', 'alert-triangle', 'critico');
+                }
+
+                return $c?->mp_status ?? $status;
+            }
             $antes = $c->mp_status;
             $c->forceFill(['mp_status' => $status, 'mp_status_detail' => $p['status_detail'] ?? null, 'mp_conferido_em' => now()])->save();
             if ($status === 'approved' && $c->status === 'pendente') {
@@ -134,9 +144,9 @@ class BoletoDaRevenda
             } elseif (in_array($status, ['cancelled', 'rejected', 'refunded', 'charged_back'], true) && $antes !== $status) {
                 $this->avisar('Boleto '.$status.': '.$c->revenda?->nome, 'Cobrança #'.$c->id.' — confira e emita de novo se for o caso.', 'alert-triangle', 'critico');
             }
-        });
 
-        return $status;
+            return $status;
+        });
     }
 
     /** Avisa no sino quem tem a cobrança de revendas. */
