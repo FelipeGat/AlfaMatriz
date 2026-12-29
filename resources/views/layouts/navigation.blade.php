@@ -330,7 +330,7 @@
 
             <span x-show="naoLidas > 0" x-cloak x-text="naoLidas"
                   aria-live="polite"
-                  class="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-crit text-white
+                  class="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-crit-solid text-white
                          font-sans tabular text-[9px] font-semibold leading-[15px] text-center"></span>
         </button>
 
