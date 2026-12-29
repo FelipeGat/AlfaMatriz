@@ -1,0 +1,20 @@
+<b>📋 AlfaMatriz — Changelog 29/12/2026</b>
+<i>Projetos refeita</i>
+
+<b>📁 Projetos</b>
+• <b>Tecnologia nova:</b> a tela saiu do PHP e roda em Rust. Dados, login e permissões são os mesmos.
+• <b>Desenho novo:</b> uma linha por projeto, com quantas tarefas há na fila, em andamento, em revisão, em staging e em produção.
+• <b>Emperradas:</b> mostra as tarefas travadas, com prazo vencido, esperando resposta ou há mais de 14 dias na mesma etapa. A fila não entra nos 14 dias.
+• <b>Ritmo:</b> quantas tarefas cada projeto concluiu por semana, nas últimas oito.
+• <b>Última atualização:</b> a data e a versão do que foi publicado por último.
+• <b>Detalhes ao lado:</b> clicar no projeto abre as tarefas de cada etapa, os compromissos, as concluídas, as atualizações e as reuniões compartilhadas com você.
+• <b>Ao vivo:</b> quando uma tarefa muda no quadro, os números mudam na hora.
+• No celular, cada projeto vira um cartão.
+
+<b>➖ Saíram da tela</b>
+• A porcentagem, a situação e o resumo de cada projeto.
+
+<b>🔗 Acesso</b>
+• O menu e os links antigos já abrem a tela nova. Se ela sair do ar, a antiga abre no lugar.
+
+<i>Alfa Soluções Tecnológicas</i>
