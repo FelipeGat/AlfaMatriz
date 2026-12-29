@@ -1,0 +1,18 @@
+<b>📋 AlfaMatriz — Changelog 29/12/2026</b>
+<i>Caixa refeito</i>
+
+<b>🏦 Caixa</b>
+• <b>Tecnologia nova:</b> a tela saiu do PHP e roda em Rust. Dados, login e permissões são os mesmos.
+• <b>Tudo numa tela só:</b> o saldo, as contas e o extrato, que antes ficavam em telas separadas.
+• <b>Saldo:</b> um gráfico mostra como ele andou e, quando está positivo, a tela diz quantos dias de despesas ele cobre.
+• <b>Acertar saldo:</b> diga quanto o banco mostra e em que dia. A diferença entra no extrato como acerto, sem contar como dinheiro que entrou ou saiu, e dá para desfazer.
+• <b>Previsto:</b> como o saldo fica no fim do mês, contando o que falta receber e pagar.
+• <b>Extrato:</b> busca, escolha do mês ou das datas, e filtro do que entrou, do que saiu e dos acertos. Clicar no lançamento abre a receita ou a despesa de onde ele veio.
+• <b>Conta ao lado:</b> clicar na conta abre os dados, onde ela é usada e quem mexeu.
+• <b>Conta com lançamento não é removida:</b> só desativada, para o extrato não se perder.
+• No celular, a tabela vira uma lista fácil de ler.
+
+<b>🔗 Acesso</b>
+• O menu e os links antigos já abrem a tela nova. Se ela sair do ar, a antiga abre no lugar.
+
+<i>Alfa Soluções Tecnológicas</i>
