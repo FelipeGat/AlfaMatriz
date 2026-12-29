@@ -1,19 +1,20 @@
 <script lang="ts">
+    import { mesCurto, pago, quandoVence, type Grupo } from '../financeiro/lancamentos.svelte';
     import { reais } from '../funil/formato';
     import Icone from '../Icone.svelte';
     import Tabela from '../monitor/Tabela.svelte';
     import { quadro } from '../quadro.svelte';
     import Selo from '../Selo.svelte';
     import { diaInteiro } from '../texto';
-    import { boletoDe, deQuem, mesCurto, quandoVence, recebido, receitas, TIPOS, type Grupo } from './estado.svelte';
+    import { boletoDe, deQuem, receitas, TIPOS } from './estado.svelte';
     import type { Prevista, Receita } from './tipos';
 
     /** `cartoes`: onde a tabela não cabe, uma receita por cartão. */
-    let { grupos, cartoes }: { grupos: Grupo[]; cartoes: boolean } = $props();
+    let { grupos, cartoes }: { grupos: Grupo<Receita, Prevista>[]; cartoes: boolean } = $props();
     let edita = $derived(quadro.eu.receitas.editar);
-    const marcaveis = (g: Grupo) => (edita ? g.receitas.filter((r) => r.status === 'pendente') : []);
+    const marcaveis = (g: Grupo<Receita, Prevista>) => (edita ? g.itens.filter((r) => r.status === 'pendente') : []);
     /** Uma linha só já diz o valor: repetir em cima seria ruído. */
-    const conta = (g: Grupo) => g.receitas.length + (g.previstas?.length ?? 0);
+    const conta = (g: Grupo<Receita, Prevista>) => g.itens.length + (g.previstas?.length ?? 0);
     const cor = (dia: string) => (dia < receitas.hoje ? 'text-crit' : dia === receitas.hoje ? 'text-warn' : 'text-ink-mute');
     const daRevenda = (r: Receita) => (r.cliente && r.revenda ? r.revenda.nome : '');
     /** A descrição que a pessoa escreveu costuma já dizer o tipo ou o mês. */
@@ -27,7 +28,7 @@
 </script>
 
 {#snippet marcar(r: Receita)}<label class="flex h-10 w-9 max-md:h-11 max-md:w-11 cursor-pointer items-center justify-center"><input type="checkbox" checked={receitas.marcadas.has(r.id)} onchange={() => receitas.marcar(r.id)} aria-label="Escolher {r.descricao}, {deQuem(r)}" class={caixa}></label>{/snippet}
-{#snippet nomeDoGrupo(g: Grupo)}
+{#snippet nomeDoGrupo(g: Grupo<Receita, Prevista>)}
     <span class="text-[13.5px] font-semibold {g.cor ? '' : 'text-ink'}" style={g.cor ? `color: rgb(var(--${g.cor}))` : undefined}>{g.nome}</span>
     <span class="ml-1.5 tabular text-[12.5px] font-normal text-ink-mute">{conta(g)}</span>
 {/snippet}
@@ -41,8 +42,8 @@
     {:else}<p class="tabular text-ink">{diaInteiro(r.vencimento)}</p>{#if r.status === 'pendente'}<p class="text-[11.5px] {cor(r.vencimento)}">{quandoVence(r.vencimento, receitas.hoje)}</p>{/if}{/if}
 {/snippet}
 {#snippet valor(r: Receita)}
-    <p class="tabular text-[14px] font-semibold {r.status === 'cancelado' ? 'text-ink-mute line-through' : 'text-ink'}">{reais(r.status === 'pago' ? recebido(r) : r.valor)}</p>
-    {#if r.status === 'pago' && recebido(r) !== r.valor}<p class="text-[11.5px] font-normal text-ink-mute">de {reais(r.valor)}</p>{/if}
+    <p class="tabular text-[14px] font-semibold {r.status === 'cancelado' ? 'text-ink-mute line-through' : 'text-ink'}">{reais(r.status === 'pago' ? pago(r) : r.valor)}</p>
+    {#if r.status === 'pago' && pago(r) !== r.valor}<p class="text-[11.5px] font-normal text-ink-mute">de {reais(r.valor)}</p>{/if}
 {/snippet}
 {#snippet dePrevista(p: Prevista)}{p.vencimento < receitas.hoje ? `o vencimento seria ${diaInteiro(p.vencimento)}, e ainda não foi cobrada` : `vence ${quandoVence(p.vencimento, receitas.hoje).replace('vence ', '')}`}{/snippet}
 
@@ -52,7 +53,7 @@
             <div class="flex items-baseline justify-between gap-3 px-0.5"><h2>{@render nomeDoGrupo(g)}</h2><span class="tabular text-[13px] font-semibold text-ink-dim">{reais(g.soma)}</span></div>
             {#if g.nota}<p class="px-0.5 text-[12.5px] leading-[1.45] text-ink-mute">{g.nota}</p>{/if}
             <ul class="mt-2 grid gap-2.5" style="grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr))">
-                {#each g.receitas as r (r.id)}
+                {#each g.itens as r (r.id)}
                     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
                     <li data-receita={r.id} data-acabou-de-mudar={receitas.mudaram.has(r.id) || undefined} onclick={(e) => clicar(e, r)} class="flex min-w-0 cursor-pointer flex-col rounded-panel border bg-subtle p-3.5 transition hover:border-brand {receitas.marcadas.has(r.id) ? 'border-brand' : 'border-line'}">
                         <div class="flex min-w-0 items-start gap-3">
@@ -65,7 +66,7 @@
                             <div class="min-w-0 flex-1 text-[12.5px]">{@render quando(r)}</div>
                             <div class="flex shrink-0 flex-col items-end gap-1.5 text-[12px]">{@render estado(r)}</div>
                         </div>
-                        {#if edita && r.status === 'pendente'}<button type="button" onclick={() => (receitas.recebendo = [r])} class="mt-3 w-full {receber}">Dar baixa</button>{/if}
+                        {#if edita && r.status === 'pendente'}<button type="button" onclick={() => (receitas.baixando = [r])} class="mt-3 w-full {receber}">Dar baixa</button>{/if}
                     </li>
                 {/each}
                 {#each g.previstas ?? [] as p (`${p.revenda.id}-${p.competencia}`)}
@@ -87,7 +88,7 @@
                     <th scope="colgroup" colspan="4" class={edita ? '!pl-2' : ''}><div class="flex items-baseline gap-3"><div class="shrink-0">{@render nomeDoGrupo(g)}</div>{#if g.nota}<span class="min-w-0 truncate font-normal" title={g.nota}>{g.nota}</span>{/if}</div></th>
                     <th class="n !text-ink">{reais(g.soma)}</th><th></th>
                 </tr>
-                {#each g.receitas as r (r.id)}
+                {#each g.itens as r (r.id)}
                     <tr class="meio cursor-pointer" data-receita={r.id} data-acabou-de-mudar={receitas.mudaram.has(r.id) || undefined} onclick={(e) => clicar(e, r)}>
                         {#if edita}<td class="marcar !py-0">{#if r.status === 'pendente'}{@render marcar(r)}{/if}</td>{/if}
                         <td class={edita ? '!pl-2' : ''}>{@render quando(r)}</td>
@@ -95,7 +96,7 @@
                         <td><p class="line-clamp-2 leading-[1.4] [overflow-wrap:anywhere]" title={r.descricao}>{r.descricao}</p><p class="sub">{sobre(r)}</p></td>
                         <td><div class="flex flex-wrap items-center gap-1.5">{@render estado(r)}</div></td>
                         <td class="n">{@render valor(r)}</td>
-                        <td class="n !pl-0">{#if edita && r.status === 'pendente'}<button type="button" onclick={() => (receitas.recebendo = [r])} class={receber}>Dar baixa</button>{/if}</td>
+                        <td class="n !pl-0">{#if edita && r.status === 'pendente'}<button type="button" onclick={() => (receitas.baixando = [r])} class={receber}>Dar baixa</button>{/if}</td>
                     </tr>
                 {/each}
                 {#each g.previstas ?? [] as p (`${p.revenda.id}-${p.competencia}`)}

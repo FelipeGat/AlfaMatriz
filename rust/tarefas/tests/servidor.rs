@@ -290,3 +290,45 @@ async fn as_receitas_da_demonstracao() {
         assert_eq!(r.status().as_u16(), status, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn as_despesas_da_demonstracao() {
+    let app = app();
+    let d = json(&app, "/api/despesas").await;
+    let (hoje, de, ate) = (d["hoje"].as_str().unwrap(), d["periodo"]["de"].as_str().unwrap(), d["periodo"]["ate"].as_str().unwrap());
+    assert!(de <= hoje && hoje <= ate);
+    for r in d["itens"].as_array().unwrap() {
+        assert_eq!(&json(&app, &format!("/api/despesas/{}", r["id"])).await["despesa"], r);
+    }
+    for r in d["recorrentes"].as_array().unwrap() {
+        let f = json(&app, &format!("/api/despesas/recorrentes/{}", r["id"])).await;
+        assert_eq!(&f["recorrente"], r);
+        assert!(f["lancadas"].as_array().unwrap().iter().all(|x| x["recorrente"] == r["id"]));
+    }
+    assert_eq!(json(&app, "/api/despesas?mes=2026-99&de=x").await["periodo"], d["periodo"]);
+    assert!(json(&app, "/api/despesas?mes=todos").await["periodo"]["de"].is_null());
+    assert!(!json(&app, "/api/despesas/listas").await.as_array().unwrap().is_empty());
+    for (metodo, uri, corpo) in [
+        ("POST", "/api/despesas", r#"{"descricao":"X"}"#),
+        ("POST", "/api/despesas/baixar", r#"{"ids":[401]}"#),
+        ("POST", "/api/despesas/lancar", r#"{"mes":"2026-12"}"#),
+        ("POST", "/api/despesas/recorrentes", r#"{"descricao":"X"}"#),
+        ("PUT", "/api/despesas/recorrentes/1", r#"{"ativa":false}"#),
+        ("DELETE", "/api/despesas/recorrentes/1", ""),
+        ("PUT", "/api/despesas/401", r#"{"valor":1}"#),
+        ("DELETE", "/api/despesas/401", ""),
+        ("POST", "/api/despesas/401/baixar", "{}"),
+        ("POST", "/api/despesas/401/desfazer", ""),
+        ("POST", "/api/despesas/401/cancelar", ""),
+        ("POST", "/api/despesas/401/reabrir", ""),
+        ("DELETE", "/api/despesas/anexos/1", ""),
+    ] {
+        let r = Request::builder().method(metodo).uri(uri).header("content-type", "application/json").body(Body::from(corpo)).unwrap();
+        let r = app.clone().oneshot(r).await.unwrap();
+        assert!(r.status().is_client_error() && r.status() != 404 && r.status() != 405, "{metodo} {uri}: {}", r.status());
+    }
+    for (uri, status) in [("/despesas", 200), ("/api/despesas/porta", 204), ("/api/despesas/999", 404), ("/api/despesas/recorrentes/999", 404)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}

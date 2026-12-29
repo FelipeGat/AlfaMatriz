@@ -3,7 +3,7 @@
     import Dado from './Dado.svelte';
 
     /** Uma linha da ficha que se edita no lugar. Grava ao sair ou no Enter; recusada, volta ao que era. */
-    let { rotulo, valor, salvar, edita, exemplo = '', maximo = 255, arrumar = (t) => t.trim(), mostrar = (t) => t, tipo = 'text', opcoes, falado, casas, children }: {
+    let { rotulo, valor, salvar, edita, exemplo = '', maximo = 255, arrumar = (t) => t.trim(), mostrar = (t) => t, tipo = 'text', opcoes, grupos = [], falado, casas, children }: {
         rotulo: string; valor: string | null; salvar: (v: string | null) => Promise<boolean>; edita: boolean; exemplo?: string; maximo?: number;
         arrumar?: (t: string) => string;
         /** Como o gravado aparece, quando é diferente do que se guarda. */
@@ -12,11 +12,13 @@
         /** Com opções, é uma lista de escolher. `falado` é o que se lê quando nenhuma delas está marcada. */
         opcoes?: (readonly [string, string])[];
         falado?: string;
+        /** Mais opções, separadas por assunto. */
+        grupos?: [string, { id: number; nome: string }[]][];
         casas?: string;
         /** Um atalho ao lado do valor: ligar, buscar o CEP. */
         children?: Snippet;
     } = $props();
-    let escolhida = $derived(opcoes?.find((o) => o[0] === (valor ?? ''))?.[1]);
+    let escolhida = $derived(opcoes?.find((o) => o[0] === (valor ?? ''))?.[1] ?? grupos.flatMap(([, l]) => l).find((x) => String(x.id) === valor)?.nome);
     let texto = $derived(valor ? mostrar(valor) : '');
     // Vazio é só um traço; o exemplo aparece quando a pessoa entra no campo.
     let dentro = $state(false);
@@ -31,7 +33,7 @@
 <Dado {rotulo} vazio={!valor} editavel={edita} {casas}>
     {#if opcoes}
         <span class="truncate" title={escolhida}>{escolhida ?? falado ?? '—'}</span>
-        {#if edita}<select value={valor ?? ''} aria-label={rotulo} onchange={(e) => mudar(e.currentTarget)} class="absolute inset-0 h-full w-full cursor-pointer opacity-0">{#each opcoes as [v, r] (v)}<option value={v}>{r}</option>{/each}</select>{/if}
+        {#if edita}<select value={valor ?? ''} aria-label={rotulo} onchange={(e) => mudar(e.currentTarget)} class="absolute inset-0 h-full w-full cursor-pointer opacity-0">{#each opcoes as [v, r] (v)}<option value={v}>{r}</option>{/each}{#each grupos as [nome, l] (nome)}<optgroup label={nome}>{#each l as x (x.id)}<option value={String(x.id)}>{x.nome}</option>{/each}</optgroup>{/each}</select>{/if}
     {:else if edita}
         {#if tipo === 'date' && !dentro}<span class="truncate">{texto || '—'}</span>{/if}
         <input type={tipo} value={tipo === 'date' ? valor ?? '' : texto} maxlength={tipo === 'date' ? undefined : maximo} aria-label={rotulo} placeholder={dentro ? exemplo : '—'} title={texto} autocomplete="off"

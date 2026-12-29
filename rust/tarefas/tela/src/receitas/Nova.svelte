@@ -1,5 +1,6 @@
 <script lang="ts">
     import Janela from '../carteira/Janela.svelte';
+    import { emReais } from '../financeiro/lancamentos.svelte';
     import { emCentavos } from '../funil/formato';
     import { frase, limparRecados } from '../recados.svelte';
     import { receitas, TIPOS } from './estado.svelte';
@@ -11,7 +12,7 @@
     const r = rascunho;
     const id = (n?: number | null) => String(n ?? '');
     let d = $state({
-        tipo: (r.tipo ?? 'avulsa') as Tipo, revenda: id(r.revenda), cliente: id(r.cliente), descricao: r.descricao ?? '', valor: r.valor ? (r.valor / 100).toFixed(2).replace('.', ',') : '',
+        tipo: (r.tipo ?? 'avulsa') as Tipo, revenda: id(r.revenda), cliente: id(r.cliente), descricao: r.descricao ?? '', valor: r.valor ? emReais(r.valor) : '',
         vencimento: '', competencia: r.competencia ?? '', conta: id(r.conta ?? (receitas.ativas.length === 1 ? receitas.ativas[0]!.id : null)), forma: r.forma ?? '', sistema: id(r.sistema),
     });
     const antes = JSON.stringify($state.snapshot(d));

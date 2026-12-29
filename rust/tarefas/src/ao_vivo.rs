@@ -34,6 +34,8 @@ pub struct Publicador {
     faturamento: watch::Sender<Option<String>>,
     /// A marca das Receitas.
     receitas: watch::Sender<Option<String>>,
+    /// A marca das Despesas.
+    despesas: watch::Sender<Option<String>>,
     /// Muda a cada vez que o servidor sobe, para uma versão antiga nunca parecer atual.
     partida: i64,
     contador: AtomicU64,
@@ -54,6 +56,7 @@ impl Publicador {
             produtos: watch::channel(None).0,
             faturamento: watch::channel(None).0,
             receitas: watch::channel(None).0,
+            despesas: watch::channel(None).0,
             partida: Utc::now().timestamp_millis(),
             contador: AtomicU64::new(0),
             fila: tokio::sync::Mutex::new(()),
@@ -248,6 +251,24 @@ impl Publicador {
         self.receitas.subscribe()
     }
 
+    /// Sem ninguém olhando, nem pergunta ao banco.
+    pub async fn atualizar_despesas(&self, banco: &Banco) -> sqlx::Result<()> {
+        if self.despesas.receiver_count() == 0 {
+            return Ok(());
+        }
+        let nova = Some(banco.marca_das_despesas().await?);
+        self.despesas.send_if_modified(|atual| {
+            let mudou = *atual != nova;
+            atual.clone_from(&nova);
+            mudou
+        });
+        Ok(())
+    }
+
+    pub fn assinar_despesas(&self) -> watch::Receiver<Option<String>> {
+        self.despesas.subscribe()
+    }
+
     pub fn atual(&self) -> Arc<Quadro> {
         self.tx.borrow().clone()
     }
@@ -298,6 +319,9 @@ pub async fn vigiar(banco: Banco, publicador: Arc<Publicador>) {
         }
         if let Err(e) = publicador.atualizar_receitas(&banco).await {
             eprintln!("quadro: não leu as receitas ({e})");
+        }
+        if let Err(e) = publicador.atualizar_despesas(&banco).await {
+            eprintln!("quadro: não leu as despesas ({e})");
         }
 
         let marca = match banco.assinatura().await {

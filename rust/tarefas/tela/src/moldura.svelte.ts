@@ -7,6 +7,7 @@ import { manutencao } from './manutencao/estado.svelte';
 import { monitor } from './monitor/estado.svelte';
 import { produtos } from './produtos/estado.svelte';
 import { projetos } from './projetos/estado.svelte';
+import { despesas } from './despesas/estado.svelte';
 import { receitas } from './receitas/estado.svelte';
 import { quadro } from './quadro.svelte';
 import { avisar, frase } from './recados.svelte';
@@ -109,7 +110,7 @@ class Moldura {
         e.preventDefault();
         this.gaveta = false;
         // O menu sempre abre no começo, inclusive para quem está num cliente do Monitor ou com o Funil filtrado.
-        const doComeco = { funil, monitor, manutencao, revendas: carteira, produtos, faturamento, receitas, projetos }[item.tela as string];
+        const doComeco = { funil, monitor, manutencao, revendas: carteira, produtos, faturamento, receitas, despesas, projetos }[item.tela as string];
         if (doComeco) doComeco.ir({});
         if (item.tela === ui.tela) return;
         if (doComeco) ui.tela = item.tela;

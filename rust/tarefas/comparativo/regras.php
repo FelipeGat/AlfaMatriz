@@ -10,10 +10,10 @@ const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_iten
     'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes',
     'vigia_erros', 'vigia_ignorados', 'leads', 'lead_comentarios', 'lead_anexos', 'clientes', 'cliente_emails', 'cliente_telefones', 'cliente_sistema',
     'revendas', 'origens_externas', 'sistemas', 'precos_atacado', 'cobrancas', 'faturamento_snapshot',
-    'contas_financeiras', 'movimentacoes_financeiras'];
+    'contas_financeiras', 'movimentacoes_financeiras', 'contas_pagar', 'contas_fixas_pagar'];
 const COPIA = [...COMPARA, 'users', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
     'suporte_atendimentos', 'cliente_contratos', 'modulos', 'cliente_modulo', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
-    'vigia_erros_horas', 'atualizacoes', 'atualizacao_tarefa'];
+    'vigia_erros_horas', 'atualizacoes', 'atualizacao_tarefa', 'fornecedores', 'categorias', 'subcategorias', 'contas', 'centros_custo'];
 
 function copiar(array $tabelas): void
 {
@@ -119,7 +119,7 @@ function linhas(string $banco): array
                     unset($j['origem_type'], $j['origem_id']);
                 }
                 // O histórico de lá escreve 10.1 e 0; o daqui, 10.10 e 0.00. O dinheiro é o mesmo.
-                if (is_array($j) && in_array($l['auditavel_type'] ?? '', ['App\\Models\\Cobranca', 'App\\Models\\MovimentacaoFinanceira'], true)) {
+                if (is_array($j) && in_array($l['auditavel_type'] ?? '', ['App\\Models\\Cobranca', 'App\\Models\\MovimentacaoFinanceira', 'App\\Models\\ContaPagar', 'App\\Models\\ContaFixaPagar'], true)) {
                     foreach (['valor', 'valor_pago', 'saldo_resultante'] as $x) {
                         foreach (['de', 'para'] as $lado) {
                             if (isset($j[$x][$lado])) {
@@ -293,7 +293,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', 'receitas' => '/cobrancas', 'projetos' => '/vixcard/projetos', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', 'receitas' => '/cobrancas', 'despesas' => '/contas-pagar', 'projetos' => '/vixcard/projetos', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -411,7 +411,7 @@ $mover = function (string $nome, string $quem, int $id, string $para, array $d =
     passo("mover: $nome", $quem, ['POST', "/tarefas/$id/mover", $p, $arq], ['POST', "/api/tarefas/$id/mover", ['para' => $para, 'de' => $de] + $d, $arq]);
 };
 $editar = fn (string $nome, string $quem, int $id, array $d) => passo("editar: $nome", $quem, ['PUT', "/tarefas/$id", ['no_lugar' => 1] + $traduz($d)], ['PUT', "/api/tarefas/$id", $d]);
-$simples = fn (string $nome, string $quem, string $m, string $php, array $dp, string $rust, array $dr) => passo($nome, $quem, [$m, $php, $dp], [$m, $rust, $dr]);
+$simples = fn (string $nome, string $quem, string $m, string $php, array $dp, string $rust, array $dr, ?string $la = null) => passo($nome, $quem, [$m, $php, $dp], [$la ?? $m, $rust, $dr]);
 $mensagem = fn (string $nome, string $quem, int $id, string $corpo, ?int $para = null) => passo("conversa: $nome", $quem, ['POST', "/chat/$id", ['corpo' => $corpo, 'pergunta_para_id' => $para]], ['POST', "/api/conversas/$id", ['texto' => $corpo, 'para' => $para]]);
 $testar = fn (string $nome, string $quem, int $id, bool $ok, ?string $notas = null) => passo("veredito: $nome", $quem, ['POST', "/tarefas/$id/testar", ['aprovado' => $ok, 'notas' => $notas]], ['POST', "/api/tarefas/$id/veredito", ['aprovado' => $ok, 'nota' => $notas]]);
 $bloquear = fn (string $nome, string $quem, int $id, ?string $motivo = null) => passo("bloquear: $nome", $quem, ['POST', "/tarefas/$id/bloquear", ['motivo' => $motivo]], ['POST', "/api/tarefas/$id/bloquear", ['motivo' => $motivo]]);
@@ -437,6 +437,9 @@ if (getenv('SO') === 'projetos') {
 }
 if (getenv('SO') === 'receitas') {
     goto receitas;
+}
+if (getenv('SO') === 'despesas') {
+    goto despesas;
 }
 
 // Arquivos de verdade.
@@ -1815,6 +1818,107 @@ foreach ($login as $q => $l) {
     confere("receitas: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/receitas', [$l['cookie']])[0], pedir('GET', RUST.'/api/receitas/porta', [$l['cookie']])[0] < 300]);
 }
 if (getenv('SO') === 'receitas') {
+    exit($falhas ? 1 : 0);
+}
+
+// ---- despesas -------------------------------------------------------------------------------
+despesas:
+$lerSessao = $lerDaSessao;
+foreach (['auditorias', 'contas_pagar', 'contas_fixas_pagar', 'movimentacoes_financeiras', 'contas_financeiras', 'fornecedores'] as $t) {
+    $db->exec("DELETE FROM teste.$t");
+}
+$banco = por('contas_financeiras', ['nome' => 'Banco', 'tipo' => 'corrente', 'saldo' => 80]);
+$gaveta = por('contas_financeiras', ['nome' => 'Gaveta', 'tipo' => 'caixa']);
+foreach ([['entrada', '100.10', '2026-01-10'], ['saida', '20.05', '2027-12-01'], ['ajuste', '0.33', '2026-03-01']] as [$x, $v, $quando]) {
+    por('movimentacoes_financeiras', ['conta_financeira_id' => $banco, 'tipo' => $x, 'descricao' => $x, 'valor' => $v, 'saldo_resultante' => 0, 'data' => $quando]);
+}
+$rede = por('fornecedores', ['razao_social' => 'Rede Ltda', 'nome_fantasia' => 'Rede', 'ativo' => 1]);
+$centro = por('centros_custo', ['nome' => 'Alfa', 'ativo' => 1]);
+$luz = por('contas', ['nome' => 'Luz', 'ativo' => 1, 'subcategoria_id' => por('subcategorias', ['nome' => 'Casa', 'categoria_id' => por('categorias', ['nome' => 'Fixas'])])]);
+copiar([...COPIA, ...COMPARA]);
+
+const DA_DESPESA = ['fornecedor' => 'fornecedor_id', 'categoria' => 'conta_id', 'centro' => 'centro_custo_id', 'conta' => 'conta_financeira_id', 'vencimento' => 'data_vencimento', 'forma' => 'forma_pagamento', 'dia' => 'dia_vencimento', 'inicio' => 'data_inicio', 'fim' => 'data_fim', 'ativa' => 'ativo'];
+$paraPhp = function (array $d): array {
+    $p = [];
+    foreach ($d as $k => $v) {
+        $p[DA_DESPESA[$k] ?? $k] = $k === 'valor' ? $v / 100 : $v;
+    }
+
+    return $p;
+};
+$lancar = function (string $nome, string $q, array $d) use ($simples, $paraPhp, $ultimoEm) {
+    $simples("despesas: lançar $nome", $q, 'POST', '/contas-pagar', $paraPhp($d), '/api/despesas', $d);
+
+    return $ultimoEm('contas_pagar');
+};
+$cheia = ['descricao' => 'Conserto', 'valor' => 120050, 'vencimento' => '2026-12-10', 'fornecedor' => $rede, 'categoria' => $luz, 'centro' => $centro, 'conta' => $banco, 'forma' => 'PIX'];
+$d1 = $lancar('completa', 'ana', $cheia);
+$d2 = $lancar('só o preciso', 'ana', ['descricao' => 'Café', 'valor' => 9990, 'vencimento' => '2026-11-30']);
+$lancar('sem descrição', 'ana', ['descricao' => ''] + $cheia);
+$lancar('com descrição grande demais', 'ana', ['descricao' => str_repeat('a', 256)] + $cheia);
+$lancar('com vencimento que não existe', 'ana', ['vencimento' => '2026-02-30'] + $cheia);
+$lancar('de fornecedor que não existe', 'ana', ['fornecedor' => 99999] + $cheia);
+$lancar('de categoria que não existe', 'ana', ['categoria' => 99999] + $cheia);
+$lancar('sem poder', 'tudo', $cheia);
+$mudar = fn (string $nome, string $q, int $id, array $antes, array $d) => $simples("despesas: mudar $nome", $q, 'PUT', "/contas-pagar/$id", $paraPhp($d + $antes), "/api/despesas/$id", $d);
+$mudar('valor e vencimento', 'ana', $d1, $cheia, ['valor' => 99999, 'vencimento' => '2027-01-05']);
+$agora = ['valor' => 99999, 'vencimento' => '2027-01-05'] + $cheia;
+$mudar('nada', 'ana', $d1, $agora, ['descricao' => 'Conserto']);
+$mudar('tirando fornecedor, categoria, centro e forma', 'ana', $d1, $agora, ['fornecedor' => null, 'categoria' => null, 'centro' => null, 'forma' => null]);
+$mudar('sem poder', 'tudo', $d1, $cheia, ['valor' => 1]);
+$baixar = fn (string $nome, string $q, int $id, array $d = []) => $simples("despesas: baixa $nome", $q, 'POST', "/contas-pagar/$id/baixar", array_filter(['valor_pago' => isset($d['valor']) ? $d['valor'] / 100 : null, 'data_pagamento' => $d['data'] ?? null]), "/api/despesas/$id/baixar", $d);
+$baixar('sem conta', 'ana', $d2);
+$baixar('sem poder', 'tudo', $d1);
+$baixar('com juros, em dia passado', 'ana', $d1, ['valor' => 101037, 'data' => '2026-02-15']);
+$baixar('da que não existe', 'ana', 99999);
+$varias = [];
+foreach ([[$banco, 1010], [$gaveta, 2020], [$banco, 3033]] as $i => [$c, $v]) {
+    $varias[] = $lancar("para pagar junto, $i", 'ana', ['descricao' => "Junto $i", 'valor' => $v, 'conta' => $c] + $cheia);
+}
+$simples('despesas: baixa de várias, sem poder', 'tudo', 'POST', '/contas-pagar/baixar-em-massa', ['ids' => $varias], '/api/despesas/baixar', ['ids' => $varias]);
+$simples('despesas: baixa de várias, de duas contas', 'ana', 'POST', '/contas-pagar/baixar-em-massa', ['ids' => $varias], '/api/despesas/baixar', ['ids' => $varias]);
+confere('despesas: o saldo é a soma do que passou', $db->query('SELECT SUM(IF(tipo="saida",-valor,valor)) FROM teste.movimentacoes_financeiras GROUP BY conta_financeira_id ORDER BY conta_financeira_id')->fetchAll(PDO::FETCH_COLUMN), $db->query('SELECT saldo FROM rust.contas_financeiras ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+$simples('despesas: remover, sem poder', 'tudo', 'DELETE', "/contas-pagar/$d2", [], "/api/despesas/$d2", []);
+$simples('despesas: remover', 'ana', 'DELETE', "/contas-pagar/$d2", [], "/api/despesas/$d2", []);
+$simples('despesas: remover a que não existe', 'ana', 'DELETE', "/contas-pagar/$d2", [], "/api/despesas/$d2", []);
+// As que se repetem: cadastrar já lança a deste mês.
+$mes = date('Y-m');
+$fixa = function (string $nome, string $q, array $d) use ($simples, $paraPhp, $ultimoEm) {
+    $simples("recorrente: cadastrar $nome", $q, 'POST', '/contas-fixas-pagar', $paraPhp($d), '/api/despesas/recorrentes', $d);
+
+    return $ultimoEm('contas_fixas_pagar');
+};
+$todoMes = ['descricao' => 'Aluguel', 'valor' => 250000, 'dia' => 31, 'inicio' => '2026-01-20', 'fim' => null, 'fornecedor' => $rede, 'categoria' => $luz, 'centro' => $centro, 'conta' => $banco, 'forma' => 'boleto'];
+$f1 = $fixa('completa', 'ana', $todoMes);
+$f2 = $fixa('que só começa depois', 'ana', ['descricao' => 'Depois', 'dia' => 5, 'inicio' => date('Y-m-01', strtotime('first day of next month'))] + $todoMes);
+$fixa('que já terminou', 'ana', ['descricao' => 'Terminou', 'fim' => '2026-03-31'] + $todoMes);
+$fixa('com fim antes do começo', 'ana', ['fim' => '2026-01-01'] + $todoMes);
+$fixa('com dia 32', 'ana', ['dia' => 32] + $todoMes);
+$fixa('sem dizer o começo', 'ana', ['inicio' => ''] + $todoMes);
+$fixa('sem poder', 'tudo', $todoMes);
+confere('recorrente: só a que vale lançou a conta do mês', [(int) um("SELECT COUNT(*) FROM teste.contas_pagar WHERE competencia='$mes'")], [1]);
+$mudarFixa = fn (string $nome, string $q, int $id, array $antes, array $d) => $simples("recorrente: mudar $nome", $q, 'PUT', "/contas-fixas-pagar/$id", $paraPhp($d + $antes + ['ativa' => 1]), "/api/despesas/recorrentes/$id", $d);
+$mudarFixa('o valor e o dia', 'ana', $f1, $todoMes, ['valor' => 260010, 'dia' => 30]);
+$mudarFixa('sem poder', 'tudo', $f1, $todoMes, ['valor' => 1]);
+$simples('recorrente: pausar', 'ana', 'POST', "/contas-fixas-pagar/$f1/pausar", [], "/api/despesas/recorrentes/$f1", ['ativa' => false], 'PUT');
+$simples('recorrente: reativar', 'ana', 'POST', "/contas-fixas-pagar/$f1/pausar", [], "/api/despesas/recorrentes/$f1", ['ativa' => true], 'PUT');
+$que_vem = date('Y-m', strtotime('first day of next month'));
+$simples('recorrente: lançar um mês, sem poder', 'tudo', 'POST', '/contas-fixas-pagar/gerar', ['competencia' => $que_vem], '/api/despesas/lancar', ['mes' => $que_vem]);
+// As previstas, antes de o mês que vem ser lançado. No dia 15: do 29 em diante o PHP lê "2027-02" como março e perde o mês.
+exec("cd /srv/app && DB_DATABASE=teste php artisan tinker --execute='Illuminate\\Support\\Carbon::setTestNow(now()->day(15)); foreach (app(App\\Services\\ProjecaoFinanceira::class)->despesas(null, null) as \$p) { echo \"P|\".\$p[\"descricao\"].\"|\".\$p[\"fornecedor\"].\"|\".\$p[\"competencia\"].\"|\".\$p[\"vencimento\"]->format(\"Y-m-d\").\"|\".round(\$p[\"valor\"] * 100).PHP_EOL; }' 2>&1", $doPhp);
+$todas = json_decode(pedir('GET', RUST.'/api/despesas?mes=todos', [$login['ana']['cookie']])[1], true);
+confere('despesas: previstas ('.count($todas['previstas']).')', array_values(preg_grep('/^P\|/', $doPhp)), array_map(fn ($p) => "P|{$p['descricao']}|{$p['fornecedor']['nome']}|{$p['competencia']}|{$p['vencimento']}|{$p['valor']}", $todas['previstas']));
+$simples('recorrente: lançar um mês inteiro', 'ana', 'POST', '/contas-fixas-pagar/gerar', ['competencia' => $que_vem], '/api/despesas/lancar', ['mes' => $que_vem]);
+$simples('recorrente: remover, sem poder', 'tudo', 'DELETE', "/contas-fixas-pagar/$f1", [], "/api/despesas/recorrentes/$f1", []);
+$simples('recorrente: remover', 'ana', 'DELETE', "/contas-fixas-pagar/$f1", [], "/api/despesas/recorrentes/$f1", []);
+$todas = json_decode(pedir('GET', RUST.'/api/despesas?mes=todos', [$login['ana']['cookie']])[1], true);
+$d = json_decode(pedir('GET', RUST.'/api/despesas', [$login['ana']['cookie']])[1], true);
+confere('despesas: quantas de todos os meses', [(int) um('SELECT COUNT(*) FROM teste.contas_pagar'), true], [count($todas['itens']), count($d['itens']) > 0 && str_contains(pedir('GET', PHP_.'/contas-pagar', [$login['ana']['cookie']])[1], 'Junto 1')]);
+foreach ($login as $q => $l) {
+    $n = pedir('GET', PHP_.'/contas-pagar', [$l['cookie']])[0];
+    confere("despesas: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/despesas', [$l['cookie']])[0], pedir('GET', RUST.'/api/despesas/porta', [$l['cookie']])[0] < 300]);
+}
+if (getenv('SO') === 'despesas') {
     exit($falhas ? 1 : 0);
 }
 

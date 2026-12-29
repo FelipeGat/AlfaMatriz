@@ -43,7 +43,7 @@ async function pagina(url, { viewport = COMPUTADOR, claro = false, ...resto } = 
     p.on('pageerror', (e) => p.erros.push(e.message));
     p.on('console', (m) => m.type() === 'error' && p.erros.push(m.text()));
     await p.goto(url);
-    await p.locator('article, tr[data-revenda], tr[data-cliente], [data-produto], [data-projeto], [data-receita], [data-corpo-da-receita]').first().waitFor({ state: 'attached' });
+    await p.locator('article, tr[data-revenda], tr[data-cliente], [data-produto], [data-projeto], [data-receita], [data-corpo-da-receita], [data-despesa], [data-corpo-da-despesa]').first().waitFor({ state: 'attached' });
     p.foto = (nome) => p.screenshot({ path: `${prints}/${nome}.png` });
     p.semVazar = async (onde) => {
         const sobra = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -1469,6 +1469,184 @@ const testes = {
         await p.getByRole('button', { name: 'Tentar de novo' }).click();
         await p.getByText(/^Nenhuma receita em/).waitFor();
         await p.foto('173-receitas-vazio');
+    },
+    async 'despesas: grupos, filtros, baixa, o painel e as recorrentes'() {
+        const p = await pagina(NORMAL + 'despesas');
+        const d = await (await fetch(NORMAL + 'api/despesas')).json();
+        const real = (c) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: c % 100 ? 2 : 0 }).format(c / 100);
+        const soma = (l) => l.reduce((n, r) => n + r.valor, 0);
+        const { hoje, periodo: { de, ate } } = d;
+        const abertas = d.itens.filter((r) => r.status === 'em_aberto');
+        const atrasadas = abertas.filter((r) => r.vencimento < hoje);
+        const pagas = d.itens.filter((r) => r.pago_em >= de && r.pago_em <= ate);
+        const numero = (n) => p.locator('[data-numeros] li').nth(n).locator('strong').innerText();
+        const grupo = (g) => p.locator(`tr[data-grupo=${g}]`);
+        const linhas = p.locator('tr[data-despesa]');
+        const quieto = () => p.locator('[data-corpo-das-despesas][aria-busy=false]').waitFor();
+        igual([await p.title(), await p.locator('h1').innerText()], ['Despesas', 'Despesas'], 'título');
+        igual([await numero(0), await numero(2), await numero(3)], [real(soma(atrasadas)), real(pagas.reduce((n, r) => n + r.valor_pago, 0)), real(soma(abertas))], 'números do alto');
+        igual(await numero(1), real(soma(abertas.filter((r) => r.vencimento >= de && r.vencimento <= ate)) + soma(d.previstas)), 'a pagar: lançado e previsto');
+        certo((await grupo('atraso').innerText()).includes(real(soma(atrasadas))), 'soma do atraso');
+        igual(await p.locator('tr[data-prevista]').count(), d.previstas.length, 'previstas');
+        await p.foto('174-despesas');
+        await grupo('atraso').getByRole('checkbox').check();
+        const barra = p.getByRole('region', { name: 'Despesas escolhidas' });
+        certo((await barra.innerText()).includes(real(soma(atrasadas))), 'soma das escolhidas');
+        await barra.getByRole('button', { name: 'Dar baixa' }).click();
+        const janela = p.getByRole('dialog', { name: `Dar baixa em ${atrasadas.length} despesas` });
+        await p.waitForTimeout(250);
+        await p.foto('175-despesas-baixa-de-varias');
+        const conta = janela.getByLabel(/^Conta da|^De que conta/);
+        if (await conta.count()) await conta.selectOption({ label: 'Banco da Alfa' });
+        await janela.getByRole('button', { name: 'Confirmar pagamento' }).click();
+        await janela.getByRole('alert').waitFor();
+        await janela.getByRole('button', { name: 'Cancelar' }).click();
+        if (await janela.count()) await janela.getByRole('button', { name: 'Descartar' }).click();
+        await barra.getByRole('button', { name: 'Desmarcar' }).click();
+        // Filtros.
+        await p.getByRole('button', { name: /^Em atraso/ }).click();
+        igual(await linhas.count(), atrasadas.length, 'só as atrasadas');
+        await p.getByRole('button', { name: 'Voltar ao mês' }).click();
+        await p.getByRole('searchbox').fill('ar-condicionado');
+        igual(await linhas.count(), 1, 'busca pela descrição');
+        await p.getByRole('searchbox').fill('213,50');
+        igual(await linhas.count(), 1, 'busca pelo valor');
+        await p.getByRole('searchbox').fill('nada disso');
+        await p.getByText('Nenhuma despesa com esses filtros').waitFor();
+        await p.getByRole('button', { name: 'Limpar os filtros' }).click();
+        await p.locator('[data-filtro=tipo]').click();
+        await p.locator('[data-secao=tipo]').getByRole('button', { name: 'Avulsa' }).click();
+        igual([await linhas.count(), await p.locator('tr[data-prevista]').count()], [d.itens.filter((r) => !r.repete).length, 0], 'só as avulsas');
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
+        await p.locator('[data-filtro=fornecedor]').click();
+        await p.locator('[data-secao=fornecedor]').getByRole('button', { name: 'Fibra Rápida' }).click();
+        igual(await linhas.count(), d.itens.filter((r) => r.fornecedor?.nome === 'Fibra Rápida').length, 'de um fornecedor');
+        await p.getByRole('button', { name: 'Limpar', exact: true }).click();
+        // O mês que vem é só previsão, e se lança de uma vez.
+        await p.getByRole('button', { name: 'Mês seguinte' }).click();
+        await quieto();
+        await p.locator('tr[data-prevista]').nth(5).waitFor();
+        await p.getByRole('button', { name: /^Lançar as 7 de / }).waitFor();
+        await p.foto('176-despesas-mes-seguinte');
+        // Os links das telas antigas.
+        for (const [link, situacao] of [['status=em_aberto', 'aberta'], ['status_filtro=vencido', 'atraso'], ['status_filtro=pago', 'paga']]) {
+            await p.goto(`${NORMAL}despesas?${link}`);
+            igual(await p.getByRole('combobox', { name: 'Situação' }).inputValue(), situacao, link);
+        }
+        // O painel de uma que se repete.
+        const energia = d.itens.find((r) => r.recorrente && r.status === 'em_aberto');
+        const painel = p.locator('[data-corpo-da-despesa]');
+        await p.goto(`${NORMAL}despesas?ver=401`);
+        await painel.getByRole('heading', { name: 'Quem mexeu' }).waitFor();
+        await p.waitForTimeout(250);
+        await p.foto('177-despesa');
+        await painel.getByRole('button', { name: 'Dar baixa' }).click();
+        const uma = p.getByRole('dialog', { name: 'Dar baixa' });
+        await uma.getByLabel('Quanto saiu, em reais').fill('400');
+        await uma.getByText('juros ou multa').waitFor();
+        await p.waitForTimeout(250);
+        await p.foto('178-despesa-baixa');
+        await uma.getByRole('button', { name: 'Fechar' }).click();
+        await uma.getByRole('button', { name: 'Descartar' }).click();
+        await p.goto(`${NORMAL}despesas?ver=406`);
+        await painel.getByRole('button', { name: 'Desfazer pagamento' }).click();
+        await painel.getByText('o Caixa não muda').waitFor();
+        await p.waitForTimeout(250);
+        await p.foto('179-despesa-paga-por-fora');
+        await p.goto(`${NORMAL}despesas?ver=${energia.id}`);
+        await painel.getByRole('button', { name: /Ver a recorrente/ }).click();
+        const fixa = p.locator('[data-corpo-da-recorrente]');
+        await fixa.getByRole('heading', { name: 'Contas já lançadas' }).waitFor();
+        igual(new URL(p.url()).search, `?fixa=${energia.recorrente}`, 'o endereço diz qual recorrente');
+        await p.waitForTimeout(250);
+        await p.foto('180-recorrente');
+        await fixa.getByRole('button', { name: /^Mês/ }).first().click();
+        await painel.waitFor();
+        await p.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+        // As recorrentes.
+        await p.getByRole('navigation', { name: 'Despesas' }).getByRole('button', { name: /^Recorrentes/ }).click();
+        const mes = hoje.slice(0, 7);
+        const vale = d.recorrentes.filter((x) => x.ativa && x.inicio.slice(0, 7) <= mes && (!x.fim || x.fim.slice(0, 7) >= mes));
+        igual(await numero(0), real(soma(vale)), 'por mês');
+        igual(await p.locator('tr.grupo').evaluateAll((l) => l.map((e) => e.dataset.grupo)), ['ativas', 'pausadas', 'terminadas'], 'grupos');
+        await p.foto('181-recorrentes');
+        await p.getByRole('searchbox').fill('aluguel da sala');
+        igual(await p.locator('tr[data-recorrente]').count(), 1, 'busca nas recorrentes');
+        await p.getByRole('button', { name: 'Limpar a busca' }).click();
+        // Nova: daqui já vem como a que se repete.
+        await p.getByRole('button', { name: 'Nova despesa' }).click();
+        const nova = p.getByRole('dialog', { name: 'Nova despesa' });
+        igual(await nova.getByRole('button', { name: 'Todo mês' }).getAttribute('aria-pressed'), 'true', 'já em todo mês');
+        await nova.getByLabel('Do que é').fill('Notebook');
+        await nova.getByLabel('Valor por mês, em reais').fill('475,80');
+        await nova.getByLabel('Vence todo dia').fill('31');
+        await nova.getByLabel('Quantas vezes', { exact: true }).last().fill('10');
+        await nova.getByText('A conta deste mês já entra na lista').waitFor();
+        await nova.getByText(/^A última é a de/).waitFor();
+        await p.waitForTimeout(250);
+        await p.foto('182-despesa-nova-todo-mes');
+        await nova.getByRole('button', { name: 'Uma vez só' }).click();
+        await nova.getByLabel('Vence em').waitFor();
+        await p.foto('183-despesa-nova');
+        await nova.getByRole('button', { name: 'Cancelar' }).click();
+        await nova.getByRole('button', { name: 'Descartar' }).click();
+        await p.goto(`${NORMAL}despesas?ver=99999`);
+        await painel.getByText('Esta despesa não existe mais.').waitFor();
+        igual(p.erros.filter((e) => !e.includes('status of 4')), [], 'erros');
+    },
+    async 'despesas no claro, no celular, no pior caso, carregando e com erro'() {
+        await Promise.all([['claro', NORMAL, { claro: true }], ['celular', NORMAL, { viewport: CELULAR }], ['pior', PIOR, {}], ['pior-celular', PIOR, { viewport: CELULAR, claro: true }], ['meio', PIOR, { viewport: { width: 900, height: 1000 } }]].map(async ([modo, base, opcoes]) => {
+            const p = await pagina(base + 'despesas', opcoes);
+            const foto = (nome) => p.screenshot({ path: `${prints}/${nome}-${modo}.png` });
+            const cabe = async (onde, corpo) => {
+                await p.semVazar(`${onde} (${modo})`);
+                const largo = await p.locator(corpo).evaluate((e) => e.scrollWidth - e.clientWidth);
+                certo(largo <= 0, `${onde} passa ${largo}px (${modo})`);
+            };
+            const limpa = async (onde, item) => igual(await p.locator(`[data-tabela] td, li[${item}]`).evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).length), 0, `${onde}: texto por cima do vizinho (${modo})`);
+            await foto('184-despesas');
+            await cabe('despesas', '[data-corpo-das-despesas]');
+            await limpa('despesas', 'data-despesa');
+            await p.locator('[data-despesa]').first().getByRole('checkbox').check();
+            await p.locator('[data-corpo-das-despesas]').evaluate((e) => e.scrollTo(0, 99999));
+            certo(await p.getByRole('region', { name: 'Despesas escolhidas' }).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top > 0 && r.bottom <= innerHeight; }), `a barra das escolhidas fica à vista (${modo})`);
+            await foto('185-despesas-fim');
+            await p.goto(`${base}despesas?ver=401`);
+            await p.locator('[data-corpo-da-despesa]').getByRole('heading', { name: 'Quem mexeu' }).waitFor();
+            await p.waitForTimeout(250);
+            await foto('186-despesa');
+            await cabe('despesa', '[data-corpo-da-despesa]');
+            await p.goto(`${base}despesas?visao=recorrentes`);
+            await p.locator('[data-recorrente]').first().waitFor();
+            await foto('187-recorrentes');
+            await cabe('recorrentes', '[data-corpo-das-recorrentes]');
+            await limpa('recorrentes', 'data-recorrente');
+            await p.goto(`${base}despesas?visao=recorrentes&fixa=7`);
+            await p.locator('[data-corpo-da-recorrente]').getByRole('heading', { name: 'Quem mexeu' }).waitFor();
+            await p.waitForTimeout(250);
+            await foto('188-recorrente');
+            await cabe('recorrente', '[data-corpo-da-recorrente]');
+            await p.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+            await p.getByRole('button', { name: 'Nova despesa' }).click();
+            await p.getByLabel('Vence todo dia').fill('1');
+            await p.waitForTimeout(250);
+            await foto('189-despesa-nova');
+            await p.semVazar(`nova (${modo})`);
+            igual(p.erros, [], `erros (${modo})`);
+        }));
+        const p = await pagina(NORMAL + 'despesas');
+        await p.route('**/api/despesas?*', (r) => r.abort());
+        await p.reload();
+        await p.getByText('Não consegui abrir as despesas.').waitFor();
+        await p.foto('190-despesas-erro');
+        await p.unroute('**/api/despesas?*');
+        await p.route('**/api/despesas?*', async (r) => { const v = await r.fetch(); r.fulfill({ json: { ...await v.json(), itens: [], previstas: [], recorrentes: [] } }); });
+        await p.getByRole('button', { name: 'Tentar de novo' }).click();
+        await p.getByText(/^Nenhuma despesa em/).waitFor();
+        await p.foto('191-despesas-vazio');
+        await p.getByRole('button', { name: /^Recorrentes/ }).click();
+        await p.getByText('Nada se repete todo mês ainda').waitFor();
+        await p.foto('192-recorrentes-vazio');
     },
 };
 

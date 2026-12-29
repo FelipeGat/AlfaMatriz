@@ -42,6 +42,8 @@ use crate::funil_demo;
 use crate::produtos::{self, Catalogo};
 use crate::projetos::{Historia as HistoriaDoProjeto, Projetos};
 use crate::projetos_demo;
+use crate::despesas::{self, Despesas};
+use crate::despesas_demo;
 use crate::receitas::{self, Receitas};
 use crate::receitas_demo;
 use crate::produtos_demo;
@@ -365,6 +367,20 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/projetos", get(os_projetos))
         .route("/api/projetos/porta", get(porta_dos_projetos))
         .route("/api/projetos/{id}", get(historia_do_projeto))
+        .route("/api/despesas", get(as_despesas).post(criar_despesa))
+        .route("/api/despesas/porta", get(porta_das_despesas))
+        .route("/api/despesas/listas", get(listas_da_despesa))
+        .route("/api/despesas/baixar", post(pagar_despesas))
+        .route("/api/despesas/lancar", post(lancar_recorrentes))
+        .route("/api/despesas/recorrentes", post(criar_recorrente))
+        .route("/api/despesas/recorrentes/{id}", get(ficha_da_recorrente).put(mudar_recorrente).delete(excluir_recorrente))
+        .route("/api/despesas/{id}", get(ficha_da_despesa).put(mudar_despesa).delete(excluir_despesa))
+        .route("/api/despesas/{id}/baixar", post(pagar_despesa))
+        .route("/api/despesas/{id}/desfazer", post(desfazer_pagamento))
+        .route("/api/despesas/{id}/cancelar", post(cancelar_despesa))
+        .route("/api/despesas/{id}/reabrir", post(reabrir_despesa))
+        .route("/api/despesas/{id}/anexos", post(anexar_a_despesa).layer(DefaultBodyLimit::max(40 << 20)))
+        .route("/api/despesas/anexos/{id}", get(ver_anexo_da_despesa).delete(excluir_anexo_da_despesa))
         .route("/api/receitas", get(as_receitas).post(criar_receita))
         .route("/api/receitas/porta", get(porta_das_receitas))
         .route("/api/receitas/listas", get(listas_da_receita))
@@ -543,6 +559,7 @@ async fn transmitir(
     let mut catalogos = e.publicador.assinar_produtos();
     let mut faturamentos = e.publicador.assinar_faturamento();
     let mut recebimentos = e.publicador.assinar_receitas();
+    let mut pagamentos = e.publicador.assinar_despesas();
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -611,6 +628,12 @@ async fn transmitir(
             _ = faturamentos.changed() => {
                 let marca = faturamentos.borrow_and_update().clone().unwrap_or_default();
                 if sessao.quem.faturamento.ler && tx.send(Ok(Event::default().event("faturamento").data(marca))).await.is_err() {
+                    return;
+                }
+            }
+            _ = pagamentos.changed() => {
+                let marca = pagamentos.borrow_and_update().clone().unwrap_or_default();
+                if sessao.quem.despesas.ler && tx.send(Ok(Event::default().event("despesas").data(marca))).await.is_err() {
                     return;
                 }
             }
@@ -1710,6 +1733,219 @@ async fn historia_do_projeto(State(e): State<Estado>, l: Leitor, Path(id): Path<
     historia.map(Json).ok_or(Falha::Acao(Erro::NaoAchou("Este projeto não existe mais.")))
 }
 
+// ---- Despesas -------------------------------------------------------------------------------
+
+fn ve_as_despesas(l: &Ligado) -> Result<(), Falha> {
+    if l.quem().despesas.ler { Ok(()) } else { Err(sem_permissao()) }
+}
+
+async fn porta_das_despesas(l: Ligado) -> Resposta<StatusCode> {
+    ve_as_despesas(&l)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn as_despesas(State(e): State<Estado>, l: Ligado, Query(q): Query<receitas::Quando>) -> Resposta<Json<Despesas>> {
+    ve_as_despesas(&l)?;
+    let hoje = registro::agora().date();
+    let periodo = q.periodo(hoje);
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => despesas_demo::despesas(periodo, hoje, demo.1),
+        Fonte::Banco { banco, .. } => banco.despesas(periodo).await?,
+    }))
+}
+
+async fn ficha_da_despesa(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta<Json<despesas::Ficha>> {
+    ve_as_despesas(&l)?;
+    let ficha = match &e.fonte {
+        Fonte::Demo(demo) => despesas_demo::ficha(id, registro::agora(), demo.1),
+        Fonte::Banco { banco, .. } => banco.ficha_da_despesa(id, l.quem()).await?,
+    };
+    ficha.map(Json).ok_or(Falha::Acao(Erro::NaoAchou("Esta despesa não existe mais.")))
+}
+
+async fn ficha_da_recorrente(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta<Json<despesas::FichaDaRecorrente>> {
+    ve_as_despesas(&l)?;
+    let ficha = match &e.fonte {
+        Fonte::Demo(demo) => despesas_demo::ficha_da_recorrente(id, registro::agora(), demo.1),
+        Fonte::Banco { banco, .. } => banco.ficha_da_recorrente(id, l.quem()).await?,
+    };
+    ficha.map(Json).ok_or(Falha::Acao(Erro::NaoAchou("Esta recorrente não existe mais.")))
+}
+
+/// Os fornecedores, para o formulário. Só quem lança ou muda precisa deles.
+async fn listas_da_despesa(State(e): State<Estado>, l: Ligado) -> Resposta<Json<Vec<receitas::Nome>>> {
+    let eu = l.quem().despesas;
+    if !(eu.ler && (eu.incluir || eu.editar)) {
+        return Err(sem_permissao());
+    }
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => despesas_demo::fornecedores(demo.1),
+        Fonte::Banco { banco, .. } => banco.fornecedores().await?,
+    }))
+}
+
+/// Grava e avisa quem mais está olhando.
+async fn valer_nas_despesas(w: &Escrita, a: Acao) -> Result<(), Falha> {
+    a.valer().await?;
+    if let Err(e) = w.publicador.atualizar_despesas(&w.banco).await {
+        eprintln!("quadro: não leu as despesas ({e})");
+    }
+    Ok(())
+}
+
+async fn criar_despesa(w: Escrita, Json(d): Json<despesas::Dados>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.incluir)?;
+    let mut a = w.acao().await?;
+    let id = a.criar_despesa(d).await?;
+    valer_nas_despesas(&w, a).await?;
+    Ok(Json(json!({ "aviso": "Despesa lançada.", "id": id })))
+}
+
+async fn mudar_despesa(w: Escrita, Path(id): Path<Id>, Json(d): Json<despesas::Dados>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.editar)?;
+    let mut a = w.acao().await?;
+    a.mudar_despesa(id, d).await?;
+    valer_nas_despesas(&w, a).await?;
+    Ok(aviso("Despesa atualizada."))
+}
+
+async fn excluir_despesa(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.excluir)?;
+    let mut a = w.acao().await?;
+    let caminhos = a.excluir_despesa(id).await?;
+    valer_nas_despesas(&w, a).await?;
+    anexos::apagar(&w.casa.pasta, &caminhos).await;
+    Ok(aviso("Despesa removida."))
+}
+
+async fn pagar_despesa(w: Escrita, Path(id): Path<Id>, Json(b): Json<receitas::Baixa>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.editar)?;
+    let mut a = w.acao().await?;
+    a.pagar_despesa(id, b).await?;
+    valer_nas_despesas(&w, a).await?;
+    Ok(aviso("Paga. A saída está no Caixa."))
+}
+
+async fn pagar_despesas(w: Escrita, Json(b): Json<receitas::BaixaDeVarias>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.editar)?;
+    let mut a = w.acao().await?;
+    let n = a.pagar_despesas(b).await?;
+    valer_nas_despesas(&w, a).await?;
+    Ok(aviso(if n == 1 { "Paga. A saída está no Caixa.".into() } else { format!("{n} despesas pagas. As saídas estão no Caixa.") }))
+}
+
+async fn desfazer_pagamento(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.editar)?;
+    let mut a = w.acao().await?;
+    let havia = a.desfazer_pagamento(id).await?;
+    valer_nas_despesas(&w, a).await?;
+    Ok(aviso(if havia { "Pagamento desfeito. O dinheiro voltou para o Caixa." } else { "Pagamento desfeito. O Caixa não mudou." }))
+}
+
+async fn cancelar_despesa(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.editar)?;
+    let mut a = w.acao().await?;
+    a.cancelar_despesa(id, true).await?;
+    valer_nas_despesas(&w, a).await?;
+    Ok(aviso("Despesa cancelada."))
+}
+
+async fn reabrir_despesa(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.editar)?;
+    let mut a = w.acao().await?;
+    a.cancelar_despesa(id, false).await?;
+    valer_nas_despesas(&w, a).await?;
+    Ok(aviso("Despesa em aberto de novo."))
+}
+
+async fn criar_recorrente(w: Escrita, Json(d): Json<despesas::Dados>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.incluir)?;
+    let mut a = w.acao().await?;
+    let (id, lancada) = a.criar_recorrente(d).await?;
+    valer_nas_despesas(&w, a).await?;
+    let aviso = if lancada.is_some() { "Recorrente cadastrada. A conta deste mês já está na lista." } else { "Recorrente cadastrada." };
+    Ok(Json(json!({ "aviso": aviso, "id": id })))
+}
+
+async fn mudar_recorrente(w: Escrita, Path(id): Path<Id>, Json(d): Json<despesas::Dados>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.editar)?;
+    let mut a = w.acao().await?;
+    let frase = match d.ativa {
+        Some(true) => "Recorrente reativada.",
+        Some(false) => "Recorrente pausada. Não lança mais nada até ser reativada.",
+        None => "Recorrente atualizada. Vale para as próximas contas.",
+    };
+    a.mudar_recorrente(id, d).await?;
+    valer_nas_despesas(&w, a).await?;
+    Ok(aviso(frase))
+}
+
+async fn excluir_recorrente(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.excluir)?;
+    let mut a = w.acao().await?;
+    a.excluir_recorrente(id).await?;
+    valer_nas_despesas(&w, a).await?;
+    Ok(aviso("Recorrente removida. As contas já lançadas continuam na lista."))
+}
+
+/// Nascem contas novas: pede incluir, e não editar, como no PHP.
+async fn lancar_recorrentes(w: Escrita, Json(l): Json<despesas::Lancar>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.incluir)?;
+    let mut a = w.acao().await?;
+    let ids = a.lancar_recorrentes(l).await?;
+    valer_nas_despesas(&w, a).await?;
+    let frase = if ids.len() == 1 { "Conta lançada.".into() } else { format!("{} contas lançadas.", ids.len()) };
+    Ok(Json(json!({ "aviso": frase, "id": ids[0] })))
+}
+
+async fn anexar_a_despesa(w: Escrita, Path(id): Path<Id>, corpo: Multipart) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.incluir)?;
+    let (d, arquivos) = formulario::<DoAnexo>(corpo).await?;
+    if arquivos.is_empty() {
+        return regra("Escolha um arquivo.")?;
+    }
+    anexos::conferir(&arquivos, false, Dono::Despesa)?;
+    let mut a = w.acao().await?;
+    let prontos = anexos::gravar(&w.casa.pasta, arquivos, Dono::Despesa).await?;
+    let gravou = match a.anexar_a_despesa(id, &d.tipo, &prontos).await {
+        Ok(()) => valer_nas_despesas(&w, a).await,
+        Err(e) => Err(e.into()),
+    };
+    if gravou.is_err() {
+        anexos::apagar_prontos(&w.casa.pasta, &prontos).await;
+    }
+    gravou.map(|()| feito())
+}
+
+async fn ver_anexo_da_despesa(State(e): State<Estado>, l: Ligado, Path(id): Path<Id>) -> Resposta<Response> {
+    if !(l.quem().despesas.ler && l.quem().despesas.baixar) {
+        return Err(sem_permissao());
+    }
+    let sumiu = || Erro::NaoAchou("Anexo não encontrado no servidor.");
+    let Fonte::Banco { banco, casa, .. } = &e.fonte else { return Err(sumiu().into()) };
+    let (despesa, caminho, nome) = banco.arquivo_da_despesa(id).await?.ok_or_else(sumiu)?;
+    let arquivo = anexos::dentro(&casa.pasta, &caminho).ok_or_else(sumiu)?;
+    let bytes = tokio::fs::read(arquivo).await.map_err(|_| sumiu())?;
+    banco.anotar_download_da_despesa(l.quem(), despesa, &nome).await?;
+    Ok(sem_guardar(bytes, nome))
+}
+
+async fn excluir_anexo_da_despesa(w: Escrita, Path(id): Path<Id>) -> Resposta {
+    w.exige(|q| q.despesas.ler && q.despesas.excluir)?;
+    let mut a = w.acao().await?;
+    let caminhos = a.excluir_anexo_da_despesa(id).await?;
+    valer_nas_despesas(&w, a).await?;
+    anexos::apagar(&w.casa.pasta, &caminhos).await;
+    Ok(feito())
+}
+
+/// Guardado no navegador, o segundo download não passaria por aqui e ninguém saberia dele.
+fn sem_guardar(pdf: Vec<u8>, nome: String) -> Response {
+    let mut r = entregar(pdf, "application/pdf".into(), "application/pdf", nome);
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
 // ---- Receitas -------------------------------------------------------------------------------
 
 fn ve_as_receitas(l: &Ligado) -> Result<(), Falha> {
@@ -1862,10 +2098,7 @@ async fn ver_anexo_da_receita(State(e): State<Estado>, l: Ligado, Path(id): Path
     let arquivo = anexos::dentro(&casa.pasta, &caminho).ok_or_else(sumiu)?;
     let bytes = tokio::fs::read(arquivo).await.map_err(|_| sumiu())?;
     banco.anotar_download_da_receita(l.quem(), receita, &nome).await?;
-    let mut r = entregar(bytes, "application/pdf".into(), "application/pdf", nome);
-    // Guardado no navegador, o segundo download não passaria por aqui e ninguém saberia dele.
-    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(r)
+    Ok(sem_guardar(bytes, nome))
 }
 
 async fn excluir_anexo_da_receita(w: Escrita, Path(id): Path<Id>) -> Resposta {

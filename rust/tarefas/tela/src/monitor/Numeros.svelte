@@ -15,7 +15,7 @@
 
 {#snippet miolo(n: Numero)}
     <span class="block text-[12px] text-ink-mute">{n.rotulo}</span>
-    <strong class="mt-1.5 block font-display tabular text-[25px] {String(n.valor).length > 12 ? 'max-md:text-[17px]' : 'max-md:text-[21px]'} leading-none font-semibold tracking-[-0.02em]" style={n.tom ? `color: rgb(var(--${n.tom}))` : undefined}>{n.valor}</strong>
+    <strong class="mt-1.5 block font-display tabular text-[25px] {String(n.valor).length > 16 ? 'max-md:text-[14px]' : String(n.valor).length > 12 ? 'max-md:text-[17px]' : 'max-md:text-[21px]'} leading-none font-semibold tracking-[-0.02em]" style={n.tom ? `color: rgb(var(--${n.tom}))` : undefined}>{n.valor}</strong>
     {#if n.detalhe}<span class="mt-2 block text-[12px] text-ink-mute">{n.detalhe}</span>{/if}
 {/snippet}
 

@@ -180,6 +180,12 @@ const cenarioDasReceitas = `DELETE FROM cobranca_anexos; DELETE FROM movimentaco
     INSERT INTO movimentacoes_financeiras (conta_financeira_id,tipo,descricao,valor,saldo_resultante,data) VALUES (1,'entrada','Antes',100,100,'2026-01-01');
     INSERT INTO cobrancas (id,descricao,valor,data_vencimento,status,tipo,conta_financeira_id,cliente_id,revenda_id) VALUES (1,'Mensalidade',50,'2026-02-10','pendente','locacao_cliente',1,70,5),(2,'Aula',20,DATE(${AGORA}),'pendente','avulsa',NULL,NULL,NULL),(3,'Velha',9,'2026-03-01','cancelado','avulsa',1,70,5)`;
 const semReceitas = `DELETE FROM cobranca_anexos; DELETE FROM movimentacoes_financeiras; DELETE FROM contas_financeiras; DELETE FROM cobrancas; DELETE FROM precos_atacado; DELETE FROM cliente_sistema; DELETE FROM clientes; DELETE FROM revendas; DELETE FROM perfil_permissao WHERE permissao_id IN (22,23) OR (permissao_id=9 AND perfil_id=2); DELETE FROM permissoes WHERE id IN (22,23); UPDATE perfil_permissao SET incluir=0, editar=0, excluir=0, imprimir=0 WHERE permissao_id=9`;
+const semDespesas = `DELETE FROM conta_pagar_anexos; DELETE FROM contas_pagar; DELETE FROM contas_fixas_pagar; DELETE FROM movimentacoes_financeiras; DELETE FROM contas_financeiras; DELETE FROM fornecedores; DELETE FROM contas; DELETE FROM subcategorias; DELETE FROM categorias; DELETE FROM centros_custo; DELETE FROM perfil_permissao WHERE permissao_id IN (22,24); DELETE FROM permissoes WHERE id IN (22,24)`;
+const cenarioDasDespesas = `${semDespesas}; INSERT INTO permissoes (id,recurso,descricao) VALUES (24,'contas_pagar','x');
+    INSERT INTO contas_financeiras (id,nome,tipo,saldo) VALUES (1,'Banco','corrente',100),(2,'Gaveta','caixa',0);
+    INSERT INTO movimentacoes_financeiras (conta_financeira_id,tipo,descricao,valor,saldo_resultante,data) VALUES (1,'entrada','Antes',100,100,'2026-01-01');
+    INSERT INTO fornecedores (id,razao_social,nome_fantasia,ativo) VALUES (5,'Rede Ltda','Rede',1); INSERT INTO categorias (id,nome) VALUES (1,'Fixas'); INSERT INTO subcategorias (id,categoria_id,nome) VALUES (1,1,'Casa'); INSERT INTO contas (id,subcategoria_id,nome,ativo) VALUES (1,1,'Luz',1); INSERT INTO centros_custo (id,nome,ativo) VALUES (1,'Alfa',1);
+    INSERT INTO contas_pagar (id,descricao,valor,data_vencimento,status,conta_financeira_id,fornecedor_id,data_pagamento,valor_pago) VALUES (1,'Conta de luz',50,'2026-02-10','em_aberto',1,5,NULL,NULL),(2,'Café',20,DATE(${AGORA}),'em_aberto',NULL,NULL,NULL,NULL),(3,'Velha',9,'2026-03-01','cancelado',1,NULL,NULL,NULL),(4,'Paga pelo Gestor',70,DATE(${AGORA}),'pago',NULL,5,DATE(${AGORA}),70)`;
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
 const semFaturamento = `DELETE FROM cobrancas; DELETE FROM faturamento_snapshot; DELETE FROM precos_atacado; DELETE FROM cliente_sistema; DELETE FROM clientes; DELETE FROM revendas; DELETE FROM notificacoes WHERE tipo='faturamento'; DELETE FROM perfil_permissao WHERE permissao_id IN (20,21); DELETE FROM permissoes WHERE id IN (20,21)`;
 const testes = {
@@ -2061,6 +2067,191 @@ const testes = {
         certo(barra.y + barra.height <= conversas.y && barra.y > 0, `a barra (${JSON.stringify(barra)}) e o Conversas (${JSON.stringify(conversas)})`);
         await m.foto('84-receitas-celular');
         await sql(semReceitas);
+    },
+    async 'despesas: lançar, pagar, desfazer, várias juntas, anexo e quem mexeu'() {
+        await sql(`${cenarioDasDespesas}; INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir,imprimir) VALUES (1,24,1,1,1,1,1); INSERT INTO permissoes (id,recurso,descricao) VALUES (22,'auditoria','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (1,22,1)`);
+        const p = await como(1);
+        await p.getByRole('navigation', { name: 'Menu principal' }).getByRole('link', { name: 'Despesas' }).click();
+        const linha = (id) => p.locator(`tr[data-despesa="${id}"]`);
+        const painel = p.locator('[data-corpo-da-despesa]');
+        const saldo = (c) => um('SELECT saldo FROM contas_financeiras WHERE id=?', [c]);
+        const situacao = (id) => um('SELECT status FROM contas_pagar WHERE id=?', [id]);
+        await linha(1).waitFor();
+        await p.foto('90-despesas');
+        await p.getByRole('button', { name: 'Nova despesa' }).click();
+        const nova = p.getByRole('dialog', { name: 'Nova despesa' });
+        await nova.getByLabel('Do que é').fill('Conserto do ar');
+        await nova.getByLabel('Valor, em reais').fill('1.250,50');
+        await nova.getByLabel('Vence em').fill('2027-01-15');
+        await nova.getByLabel('Fornecedor').selectOption({ label: 'Rede' });
+        await nova.getByLabel('Categoria').selectOption({ label: 'Luz' });
+        await nova.getByRole('button', { name: 'Lançar despesa' }).click();
+        await painel.getByText('Conserto do ar').first().waitFor();
+        const id = await um('SELECT MAX(id) FROM contas_pagar');
+        const c = (await sql('SELECT * FROM contas_pagar WHERE id=?', [id]))[0];
+        igual([c.valor, c.status, c.tipo, c.fornecedor_id, c.conta_id, c.centro_custo_id, c.conta_financeira_id], ['1250.50', 'em_aberto', 'avulsa', 5, 1, 1, null], 'gravada');
+        await painel.getByRole('textbox', { name: 'Valor', exact: true }).fill('300');
+        await p.keyboard.press('Enter');
+        await chega('valor novo', () => um('SELECT valor FROM contas_pagar WHERE id=?', [id]), '300.00');
+        // O anexo: só PDF, também pela porta.
+        const arquivo = painel.locator('input[type=file]').first();
+        await arquivo.setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: png });
+        await painel.getByRole('alert').getByText('não é PDF').waitFor();
+        await arquivo.setInputFiles({ name: 'nota de janeiro.pdf', mimeType: 'application/pdf', buffer: PDF });
+        const link = painel.getByRole('link', { name: /nota.de.janeiro\.pdf/ });
+        await link.waitFor();
+        const baixado = await p.request.get(new URL(await link.getAttribute('href'), URL_).href);
+        igual([baixado.status(), baixado.headers()['cache-control'], (await baixado.body()).equals(PDF)], [200, 'no-store', true], 'baixar o anexo');
+        const token = (await (await p.request.get(`${URL_}api/quadro`)).json()).token;
+        const r = await p.request.post(`${URL_}api/despesas/${id}/anexos`, { headers: { 'X-CSRF-TOKEN': token }, multipart: { dados: JSON.stringify({ tipo: 'nf' }), anexos: { name: 'x.pdf', mimeType: 'application/pdf', buffer: png } } });
+        igual([r.status(), await um('SELECT COUNT(*) FROM conta_pagar_anexos')], [422, 1], 'PNG que se diz PDF');
+        // Pagar com juros, e a conta escolhida na hora.
+        await painel.getByRole('button', { name: 'Dar baixa' }).click();
+        const baixa = p.getByRole('dialog', { name: 'Dar baixa' });
+        await baixa.getByLabel('Quanto saiu, em reais').fill('320');
+        await baixa.getByText('juros ou multa').waitFor();
+        await baixa.getByLabel('De que conta').selectOption({ label: 'Banco' });
+        await baixa.getByRole('button', { name: 'Confirmar pagamento' }).click();
+        await painel.getByText('Paga', { exact: true }).first().waitFor();
+        igual([await situacao(id), await saldo(1), await um("SELECT CONCAT(tipo,' ',valor) FROM movimentacoes_financeiras ORDER BY id DESC LIMIT 1")], ['pago', '-220.00', 'saida 320.00'], 'paga, e o saldo');
+        await painel.getByText(/baixou o arquivo/).waitFor();
+        await p.foto('91-despesa-paga');
+        const manda = (metodo, onde, data) => p.request.fetch(`${URL_}api/despesas/${onde}`, { method: metodo, headers: { 'X-CSRF-TOKEN': token }, data });
+        for (const [m, o, d] of [['PUT', id, { valor: 1 }], ['DELETE', id], ['POST', `${id}/baixar`, {}], ['POST', `${id}/cancelar`]]) certo(!(await manda(m, o, d)).ok(), `paga recusa ${m} ${o}`);
+        const desfazer = async () => {
+            await painel.getByRole('button', { name: 'Desfazer pagamento' }).click();
+            await painel.getByRole('button', { name: 'Confirmar' }).click();
+            await painel.getByRole('button', { name: 'Dar baixa' }).waitFor();
+        };
+        await desfazer();
+        igual([await situacao(id), await saldo(1), await um('SELECT COUNT(*) FROM movimentacoes_financeiras')], ['em_aberto', '100.00', 1], 'a saída saiu do Caixa');
+        // Cancelar, reabrir e remover.
+        await p.getByRole('button', { name: 'Mais ações' }).click();
+        await p.getByRole('button', { name: 'Cancelar despesa' }).click();
+        await painel.getByText('Cancelada', { exact: true }).first().waitFor();
+        await painel.getByRole('button', { name: 'Reabrir' }).click();
+        await painel.getByText('Em aberto', { exact: true }).first().waitFor();
+        await p.getByRole('button', { name: 'Mais ações' }).click();
+        await p.getByRole('button', { name: 'Remover despesa' }).click();
+        await p.getByRole('button', { name: 'Confirmar' }).click();
+        await painel.waitFor({ state: 'detached' });
+        igual([await um('SELECT COUNT(*) FROM contas_pagar WHERE id=?', [id]), await um('SELECT COUNT(*) FROM conta_pagar_anexos')], [0, 0], 'removida com o anexo');
+        // A que o Gestor pagou nunca passou pelo Caixa daqui.
+        await p.goto(`${URL_}despesas?ver=4`);
+        await painel.getByText('Paga por fora').waitFor();
+        await desfazer();
+        igual([await situacao(4), await saldo(1), await saldo(2), await um('SELECT COUNT(*) FROM movimentacoes_financeiras')], ['em_aberto', '100.00', '0.00', 1], 'o Caixa não muda');
+        await p.keyboard.press('Escape');
+        await painel.waitFor({ state: 'detached' });
+        // Duas juntas. No meio, outra pessoa cancela uma: não sai nenhuma, e a janela diz por quê.
+        await linha(1).getByRole('checkbox').check();
+        await linha(2).getByRole('checkbox').check();
+        await p.getByRole('region', { name: 'Despesas escolhidas' }).getByRole('button', { name: 'Dar baixa' }).click();
+        const varias = p.getByRole('dialog', { name: 'Dar baixa em 2 despesas' });
+        await sql("UPDATE contas_pagar SET status='cancelado' WHERE id=2");
+        await varias.getByLabel('Conta da que está sem').selectOption({ label: 'Gaveta' });
+        await varias.getByRole('button', { name: 'Confirmar pagamento' }).click();
+        await varias.getByRole('alert').getByText('não está mais em aberto').waitFor();
+        igual([await situacao(1), await saldo(1), await saldo(2)], ['em_aberto', '100.00', '0.00'], 'nada pela metade');
+        await sql("UPDATE contas_pagar SET status='em_aberto' WHERE id=2");
+        await varias.getByRole('button', { name: 'Confirmar pagamento' }).click();
+        await varias.waitFor({ state: 'detached' });
+        igual([await situacao(1), await situacao(2), await saldo(1), await saldo(2)], ['pago', 'pago', '50.00', '-20.00'], 'as duas, cada uma da sua conta');
+        // O que muda por fora chega sozinho.
+        await sql("INSERT INTO contas_pagar (id,descricao,valor,data_vencimento) VALUES (90,'Chegou agora',7,'2026-01-01')");
+        await linha(90).waitFor();
+        await sql(semDespesas);
+    },
+    async 'despesas que se repetem: cadastrar, mudar, pausar, remover, e lançar o mês'() {
+        await sql(`${cenarioDasDespesas}; INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir,imprimir) VALUES (1,24,1,1,1,1,1)`);
+        const p = await como(1);
+        await p.goto(`${URL_}despesas?visao=recorrentes`);
+        const painel = p.locator('[data-corpo-da-recorrente]');
+        const lancadas = () => um('SELECT COUNT(*) FROM contas_pagar WHERE conta_fixa_pagar_id IS NOT NULL');
+        await p.getByText('Nada se repete todo mês ainda').waitFor();
+        await p.getByRole('button', { name: /^Nova / }).click();
+        const nova = p.getByRole('dialog', { name: 'Nova despesa' });
+        await nova.getByRole('button', { name: 'Todo mês' }).click();
+        await nova.getByLabel('Do que é').fill('Aluguel');
+        await nova.getByLabel('Valor por mês, em reais').fill('2500');
+        await nova.getByLabel('Vence todo dia').fill('31');
+        await nova.getByLabel('Quantas vezes').last().fill('3');
+        await nova.getByLabel('Conta de onde sai').selectOption({ label: 'Banco' });
+        await nova.getByRole('button', { name: 'Cadastrar recorrente' }).click();
+        await painel.getByText('entra sozinha todo dia 1º').waitFor();
+        const f = (await sql(`SELECT *, DATE_FORMAT(data_inicio,'%Y-%m-%d')=DATE_FORMAT(${AGORA},'%Y-%m-01') AS inicio_certo, DATE_FORMAT(data_fim,'%Y-%m-%d')=DATE_FORMAT(LAST_DAY(${AGORA}+INTERVAL 2 MONTH),'%Y-%m-%d') AS fim_certo FROM contas_fixas_pagar`))[0];
+        igual([f.valor, f.dia_vencimento, f.ativo, f.conta_financeira_id, f.inicio_certo, f.fim_certo], ['2500.00', 31, 1, 1, 1, 1], 'a recorrente');
+        const deste = (await sql(`SELECT *, DATE_FORMAT(data_vencimento,'%Y-%m-%d')=DATE_FORMAT(LAST_DAY(${AGORA}),'%Y-%m-%d') AS no_fim FROM contas_pagar WHERE conta_fixa_pagar_id=?`, [f.id]));
+        igual([deste.length, deste[0].valor, deste[0].tipo, deste[0].status, deste[0].no_fim], [1, '2500.00', 'fixa', 'em_aberto', 1], 'e a conta deste mês');
+        // O valor novo é das próximas; a já lançada fica.
+        await painel.getByRole('textbox', { name: 'Valor por mês' }).fill('2600');
+        await p.keyboard.press('Enter');
+        await chega('valor novo', () => um('SELECT valor FROM contas_fixas_pagar WHERE id=?', [f.id]), '2600.00');
+        igual(await um('SELECT valor FROM contas_pagar WHERE id=?', [deste[0].id]), '2500.00', 'a lançada fica');
+        await p.foto('92-recorrente');
+        // Sem a conta do mês, dá para lançar; duas vezes não.
+        await sql('DELETE FROM contas_pagar WHERE id=?', [deste[0].id]);
+        await painel.getByRole('button', { name: 'Lançar agora' }).click();
+        await painel.getByRole('button', { name: 'Lançar agora' }).waitFor({ state: 'detached' });
+        igual(await lancadas(), 1, 'lançada de novo');
+        const q = await (await p.request.get(`${URL_}api/quadro`)).json();
+        const mes = (await (await p.request.get(`${URL_}api/despesas`)).json()).hoje.slice(0, 7);
+        igual([(await p.request.post(`${URL_}api/despesas/lancar`, { headers: { 'X-CSRF-TOKEN': q.token }, data: { mes, recorrentes: [f.id] } })).status(), await lancadas()], [422, 1], 'nunca em dobro');
+        await painel.getByRole('button', { name: 'Pausar' }).click();
+        await painel.getByText('Pausada', { exact: true }).waitFor();
+        igual([await um('SELECT ativo FROM contas_fixas_pagar WHERE id=?', [f.id]), (await (await p.request.get(`${URL_}api/despesas?mes=todos`)).json()).previstas.length], [0, 0], 'pausada não prevê');
+        await painel.getByRole('button', { name: 'Reativar' }).click();
+        await painel.getByText('Ativa', { exact: true }).waitFor();
+        igual((await (await p.request.get(`${URL_}api/despesas?mes=todos`)).json()).previstas.length, 2, 'as duas que faltam');
+        await p.getByRole('button', { name: 'Mais ações' }).click();
+        await p.getByRole('button', { name: 'Remover recorrente' }).click();
+        await p.getByRole('button', { name: 'Confirmar' }).click();
+        await painel.waitFor({ state: 'detached' });
+        igual([await um('SELECT COUNT(*) FROM contas_fixas_pagar'), await um("SELECT COUNT(*) FROM contas_pagar WHERE tipo='fixa'")], [0, 1], 'a conta já lançada continua');
+        await sql(semDespesas);
+    },
+    async 'despesas: quem só lê, quem não vê, e no celular'() {
+        await sql(`${cenarioDasDespesas}; INSERT INTO conta_pagar_anexos (id,conta_pagar_id,tipo,nome_original,nome_arquivo,caminho,tamanho) VALUES (5,1,'nf','a.pdf','a.pdf','anexos/contas-pagar/a.pdf',9); INSERT INTO contas_fixas_pagar (id,descricao,valor,dia_vencimento,data_inicio) VALUES (3,'Internet',99,5,'2026-01-01'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler) VALUES (2,24,1)`);
+        const p = await como(2);
+        await p.goto(`${URL_}despesas?ver=1`);
+        const painel = p.locator('[data-corpo-da-despesa]');
+        await painel.getByText('a.pdf').waitFor();
+        await p.locator('tr[data-despesa="1"]').waitFor();
+        igual([await p.getByRole('checkbox').count(), await p.getByRole('button', { name: /Dar baixa|Nova despesa|Mais ações|^Lançar/ }).count(), await painel.getByRole('link').count(), await painel.locator('input').count(), await painel.getByText('Quem mexeu').count()], [0, 0, 0, 0, 0], 'quem só lê');
+        await p.goto(`${URL_}despesas?visao=recorrentes&fixa=3`);
+        const fixa = p.locator('[data-corpo-da-recorrente]');
+        await fixa.getByText('Internet').first().waitFor();
+        igual([await fixa.locator('input, select').count(), await p.getByRole('button', { name: /Pausar|Lançar agora|Mais ações/ }).count()], [0, 0], 'nem na recorrente');
+        const tentar = async (q) => {
+            const token = (await (await q.request.get(`${URL_}api/quadro`)).json()).token;
+            const r = [];
+            for (const [m, o, data] of [['POST', '', { descricao: 'x', valor: 1, vencimento: '2027-01-01' }], ['PUT', '/1', { valor: 1 }], ['DELETE', '/1'], ['POST', '/1/baixar', {}], ['POST', '/baixar', { ids: [1] }], ['POST', '/1/desfazer'], ['POST', '/1/cancelar'], ['POST', '/1/reabrir'], ['DELETE', '/anexos/5'], ['GET', '/anexos/5'], ['GET', '/listas'],
+                ['POST', '/recorrentes', { descricao: 'x', valor: 1, dia: 1, inicio: '2027-01-01' }], ['PUT', '/recorrentes/3', { valor: 1 }], ['DELETE', '/recorrentes/3'], ['POST', '/lancar', { mes: '2027-01' }]])
+                r.push((await q.request.fetch(`${URL_}api/despesas${o}`, { method: m, headers: { 'X-CSRF-TOKEN': token }, data })).status());
+            return r;
+        };
+        igual(await tentar(p), Array(15).fill(403), 'e a porta também recusa');
+        const v = await como(4);
+        const status = [];
+        for (const o of ['', '/1', '/porta', '/recorrentes/3']) status.push((await v.request.get(`${URL_}api/despesas${o}`)).status());
+        igual(status, [403, 403, 403, 403], 'quem não vê');
+        igual(await tentar(v), Array(15).fill(403), 'nem mexe');
+        igual(await v.getByRole('link', { name: 'Despesas' }).count(), 0, 'nem no menu');
+        // Lançar o mês faz nascer conta: pede incluir, e não editar.
+        const lancar = async () => (await p.request.post(`${URL_}api/despesas/lancar`, { headers: { 'X-CSRF-TOKEN': (await (await p.request.get(`${URL_}api/quadro`)).json()).token }, data: { mes: (await (await p.request.get(`${URL_}api/despesas`)).json()).hoje.slice(0, 7) } })).status();
+        await sql('UPDATE perfil_permissao SET editar=1 WHERE perfil_id=2 AND permissao_id=24');
+        const soEdita = await lancar();
+        await sql('UPDATE perfil_permissao SET editar=0, incluir=1 WHERE perfil_id=2 AND permissao_id=24');
+        igual([soEdita, await lancar(), await um('SELECT COUNT(*) FROM contas_pagar WHERE conta_fixa_pagar_id=3')], [403, 200, 1], 'lançar o mês');
+        await sql('INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,editar) VALUES (1,24,1,1)');
+        const m = await como(1, { viewport: CELULAR });
+        await m.goto(`${URL_}despesas`);
+        await m.locator('li[data-despesa="1"]').getByRole('checkbox').check();
+        const caixa = (l) => l.boundingBox();
+        const [barra, conversas] = [await caixa(m.getByRole('region', { name: 'Despesas escolhidas' })), await caixa(m.getByRole('button', { name: /conversas/i }).last())];
+        certo(barra.y + barra.height <= conversas.y && barra.y > 0, `a barra (${JSON.stringify(barra)}) e o Conversas (${JSON.stringify(conversas)})`);
+        await m.foto('93-despesas-celular');
+        await sql(semDespesas);
     },
     async 'faturamento: quem só lê e quem não vê, e o aviso de quem gerou'() {
         await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'faturamento','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir) VALUES (1,20,1,1),(2,20,1,0); DELETE FROM perfil_permissao WHERE perfil_id=2 AND permissao_id IN (9); ${cenarioDoFaturamento}`);

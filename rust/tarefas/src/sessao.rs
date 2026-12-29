@@ -101,6 +101,20 @@ pub struct NoFaturamento {
     pub regras: bool,
 }
 
+/// O que a pessoa pode em Despesas.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct EmDespesas {
+    pub ler: bool,
+    pub incluir: bool,
+    /// Mudar, pagar, desfazer, cancelar, pausar e lançar o mês.
+    pub editar: bool,
+    pub excluir: bool,
+    /// Levar embora a nota e o boleto anexados.
+    pub baixar: bool,
+    /// Quem mexeu no quê: só para quem vê a Auditoria.
+    pub historico: bool,
+}
+
 /// O que a pessoa pode em Receitas.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct EmReceitas {
@@ -154,6 +168,7 @@ pub struct Quem {
     pub produtos: EmProdutos,
     pub faturamento: NoFaturamento,
     pub receitas: EmReceitas,
+    pub despesas: EmDespesas,
     /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
     #[serde(skip)]
     pub leituras: BTreeSet<String>,
@@ -178,7 +193,7 @@ impl Quem {
 
     /// Tem ao menos uma das telas daqui. A Agenda não conta sozinha: ela mostra prazos de tarefas.
     pub fn entra(&self) -> bool {
-        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler || self.produtos.ler || self.faturamento.ler || self.receitas.ler || self.ve_a_carteira()
+        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler || self.produtos.ler || self.faturamento.ler || self.receitas.ler || self.despesas.ler || self.ve_a_carteira()
     }
 
     /// Revendas e Clientes são duas abas da mesma tela: uma delas basta para abrir.
@@ -433,6 +448,13 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
                 quem.faturamento.gerar |= pode("incluir")?;
                 quem.faturamento.exportar |= pode("imprimir")?;
             }
+            Some("contas_pagar") => {
+                quem.despesas.ler |= pode("ler")?;
+                quem.despesas.incluir |= pode("incluir")?;
+                quem.despesas.editar |= pode("editar")?;
+                quem.despesas.excluir |= pode("excluir")?;
+                quem.despesas.baixar |= pode("imprimir")?;
+            }
             Some("cobrancas") => {
                 quem.receitas.ler |= pode("ler")?;
                 quem.receitas.incluir |= pode("incluir")?;
@@ -451,6 +473,7 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
     quem.faturamento.cobrancas = quem.le("cobrancas");
     quem.faturamento.regras = quem.le("cobranca_revendas");
     quem.receitas.historico = quem.le("auditoria");
+    quem.despesas.historico = quem.receitas.historico;
     quem.receitas.boletos = quem.le("cobranca_revendas");
     quem.produtos.historico = quem.le("auditoria");
     quem.funil.so_os_meus = !quem.le("dashboard");

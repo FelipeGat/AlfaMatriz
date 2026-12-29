@@ -293,6 +293,37 @@ pub const COBRANCA_ANEXO: Modelo = Modelo {
     textos: &["tipo", "nome_original", "nome_arquivo", "caminho"],
 };
 
+pub const DESPESA: Modelo = Modelo {
+    tabela: "contas_pagar",
+    classe: "App\\Models\\ContaPagar",
+    recurso: "contas_pagar",
+    nome: "descricao",
+    corta_o_nome: false,
+    inteiros: &["conta_fixa_pagar_id", "centro_custo_id", "conta_id", "fornecedor_id", "conta_financeira_id"],
+    textos: &["descricao", "valor", "data_vencimento", "data_pagamento", "valor_pago", "status", "tipo", "competencia", "forma_pagamento"],
+};
+
+/// A despesa que se repete todo mês.
+pub const RECORRENTE: Modelo = Modelo {
+    tabela: "contas_fixas_pagar",
+    classe: "App\\Models\\ContaFixaPagar",
+    recurso: "contas_pagar",
+    nome: "descricao",
+    corta_o_nome: false,
+    inteiros: &["centro_custo_id", "conta_id", "fornecedor_id", "conta_financeira_id", "dia_vencimento", "ativo"],
+    textos: &["descricao", "valor", "data_inicio", "data_fim", "forma_pagamento"],
+};
+
+pub const DESPESA_ANEXO: Modelo = Modelo {
+    tabela: "conta_pagar_anexos",
+    classe: "App\\Models\\ContaPagarAnexo",
+    recurso: "contas_pagar",
+    nome: "nome_original",
+    corta_o_nome: false,
+    inteiros: &["conta_pagar_id", "tamanho"],
+    textos: &["tipo", "nome_original", "nome_arquivo", "caminho"],
+};
+
 /// O que entrou e saiu do Caixa.
 pub const MOVIMENTACAO: Modelo = Modelo {
     tabela: "movimentacoes_financeiras",

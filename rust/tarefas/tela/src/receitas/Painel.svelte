@@ -4,6 +4,9 @@
     import Campo from '../carteira/Campo.svelte';
     import Quadro from '../carteira/Quadro.svelte';
     import Secao from '../carteira/Secao.svelte';
+    import Anexos from '../financeiro/Anexos.svelte';
+    import Historia from '../financeiro/Historia.svelte';
+    import { comEste, emReais, mesCurto, opcoesDe, pago, quandoVence } from '../financeiro/lancamentos.svelte';
     import { comoDocumento, emCentavos, reais } from '../funil/formato';
     import Texto from '../funil/Texto.svelte';
     import Icone from '../Icone.svelte';
@@ -13,9 +16,8 @@
     import { avisar, frase } from '../recados.svelte';
     import Selo from '../Selo.svelte';
     import { data, dataEHora, diaInteiro, plural } from '../texto';
-    import Anexos from './Anexos.svelte';
-    import { boletoDe, boletoPerdido, boletoVivo, deQuem, mesCurto, opcoesDe, quandoVence, recebido, receitas, TIPOS } from './estado.svelte';
-    import type { Evento, Ficha, Listas } from './tipos';
+    import { boletoDe, boletoPerdido, boletoVivo, deQuem, receitas, TIPOS } from './estado.svelte';
+    import type { Ficha, Listas } from './tipos';
 
     let { id }: { id: number } = $props();
     let f = $state.raw<Ficha | null>(null);
@@ -26,7 +28,7 @@
     $effect(() => {
         void receitas.dados;
         const desistir = new AbortController();
-        receitas.ficha(untrack(() => id), desistir.signal).then((v) => { f = v; erro = ''; }, (e) => { if (!desistir.signal.aborted) { erro = frase(e); f = null; } });
+        receitas.ler<Ficha>(untrack(() => id), desistir.signal).then((v) => { f = v; erro = ''; }, (e) => { if (!desistir.signal.aborted) { erro = frase(e); f = null; } });
         return () => desistir.abort();
     });
     $effect(() => { if (eu.editar) receitas.listas().then((l) => (listas = l), () => {}); });
@@ -72,13 +74,9 @@
             avisar('Número do boleto copiado.');
         } catch { avisar('Não consegui copiar. Selecione o número e copie.', true); }
     }
-    // A conta, a revenda ou o cliente que saiu da lista continua nesta receita, senão o campo mostraria outro.
-    const comEste = (l: { id: number; nome: string }[], este: { id: number; nome: string } | null | undefined) => (este && !l.some((x) => x.id === este.id) ? [...l, este] : l);
     let contas = $derived(opcoesDe(comEste(receitas.ativas, receitas.conta(r?.conta ?? null)), 'Escolher na baixa'));
     let sistemas = $derived(listas?.sistemas ?? []);
 
-    const VERBOS: Record<string, string> = { criou: 'lançou esta receita', alterou: 'mudou', excluiu: 'removeu', baixou: 'baixou o arquivo' };
-    const feito = (e: Evento) => (e.arquivo ? `${VERBOS.baixou} ${e.arquivo}` : VERBOS[e.acao] ?? e.acao);
     const botao = 'h-[34px] max-md:h-11 px-3.5 rounded-control text-[12.5px] font-semibold transition inline-flex items-center justify-center gap-1.5';
     const fino = `${botao} border border-btn-line text-ink-dim hover:border-brand hover:text-brand`;
     const item = 'flex w-full items-center gap-2.5 px-3 py-2.5 max-md:min-h-11 text-left text-[13px] font-medium text-ink-dim transition hover:bg-chip hover:text-ink';
@@ -100,14 +98,14 @@
                 <p class="mt-1 text-[13px] text-ink-mute [overflow-wrap:anywhere]">{deQuem(r)}{r.documento ? ` · ${comoDocumento(r.documento)}` : ''}</p>
                 <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-line bg-panel px-3.5 py-3">
                     <div class="min-w-0 flex-1 basis-[200px]">
-                        <p class="font-display tabular text-[26px] font-semibold leading-none tracking-[-0.02em] [overflow-wrap:anywhere] {r.status === 'cancelado' ? 'text-ink-mute line-through' : ''}">{reais(r.status === 'pago' ? recebido(r) : r.valor)}</p>
+                        <p class="font-display tabular text-[26px] font-semibold leading-none tracking-[-0.02em] [overflow-wrap:anywhere] {r.status === 'cancelado' ? 'text-ink-mute line-through' : ''}">{reais(r.status === 'pago' ? pago(r) : r.valor)}</p>
                         <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-dim">
-                            {#if r.status === 'pago'}<Selo cor="good">Recebida</Selo>{r.pago_em ? `em ${diaInteiro(r.pago_em)}` : ''}{recebido(r) !== r.valor ? `, de ${reais(r.valor)}` : ''}
+                            {#if r.status === 'pago'}<Selo cor="good">Recebida</Selo>{r.pago_em ? `em ${diaInteiro(r.pago_em)}` : ''}{pago(r) !== r.valor ? `, de ${reais(r.valor)}` : ''}
                             {:else if r.status === 'cancelado'}<Selo>Cancelada</Selo>
                             {:else}<Selo cor={atrasada ? 'crit' : 'brand-text'}>{atrasada ? 'Em atraso' : 'Em aberto'}</Selo>{atrasada ? `venceu ${quandoVence(r.vencimento, receitas.hoje)}` : quandoVence(r.vencimento, receitas.hoje)}{/if}</p>
                     </div>
                     {#if edita}
-                        {#if r.status === 'pendente'}<button type="button" onclick={() => (receitas.recebendo = [r!])} class="{botao} max-sm:w-full bg-brand text-on-brand hover:bg-brand-bright">Dar baixa</button>
+                        {#if r.status === 'pendente'}<button type="button" onclick={() => (receitas.baixando = [r!])} class="{botao} max-sm:w-full bg-brand text-on-brand hover:bg-brand-bright">Dar baixa</button>
                         {:else if r.status === 'cancelado'}<button type="button" onclick={() => receitas.mandar('POST', `${id}/reabrir`)} class="{fino} max-sm:w-full">Reabrir</button>
                         {:else if r.boleto?.status !== 'approved'}<button type="button" onclick={desfazer} disabled={desfazendo === 'indo'} class="{desfazendo ? `${botao} border border-crit text-crit hover:bg-crit-tint` : fino} max-sm:w-full">{desfazendo === 'indo' ? 'Desfazendo…' : desfazendo ? 'Confirmar' : 'Desfazer recebimento'}</button>{/if}
                     {/if}
@@ -118,7 +116,7 @@
 
             <Secao titulo="Dados">
                 <Quadro>
-                    <Campo rotulo="Valor" valor={(r.valor / 100).toFixed(2).replace('.', ',')} mostrar={(t) => { const n = emCentavos(t); return n ? reais(n) : t; }} salvar={mudarValor} edita={solto} exemplo="199,90" />
+                    <Campo rotulo="Valor" valor={emReais(r.valor)} mostrar={(t) => { const n = emCentavos(t); return n ? reais(n) : t; }} salvar={mudarValor} edita={solto} exemplo="199,90" />
                     <Campo rotulo="Vencimento" valor={r.vencimento} mostrar={diaInteiro} tipo="date" salvar={mudarVencimento} {edita} />
                     <Campo rotulo="Conta em que entra" valor={r.conta ? String(r.conta) : null} opcoes={contas} salvar={numero('conta')} edita={solto} />
                     <Campo rotulo="Forma de pagamento" valor={r.forma} salvar={(v) => salvar({ forma: v })} {edita} exemplo="PIX, boleto…" mostrar={(t) => t.charAt(0).toUpperCase() + t.slice(1)} />
@@ -159,26 +157,9 @@
                 </Secao>
             {/if}
 
-            <Anexos {id} anexos={f.anexos} />
+            <Anexos lista={receitas} {id} anexos={f.anexos} {eu} />
 
-            {#if f.historico}
-                <Secao titulo="Quem mexeu">
-                    {#if f.historico.length}
-                        <ol class="ml-[5px] flex flex-col gap-4 border-l border-line">
-                            {#each f.historico as e, i (i)}
-                                <li class="relative pl-4"><span aria-hidden="true" class="absolute -left-[5px] top-[5px] h-[9px] w-[9px] rounded-full" style="background: rgb(var(--{e.acao === 'criou' ? 'good' : 'ink-mute'}))"></span>
-                                    <p class="text-[13px] leading-[1.45] [overflow-wrap:anywhere]"><span class="font-medium">{e.por}</span> {feito(e)} <span class="whitespace-nowrap text-[12.5px] text-ink-mute tabular">{diaInteiro(e.em)} às {e.em.slice(11, 16)}</span></p>
-                                    {#if e.acao === 'alterou' && e.mudou.length}
-                                        <dl class="mt-1 grid gap-x-3 gap-y-0.5 text-[12.5px]" style="grid-template-columns: minmax(96px, auto) 1fr">
-                                            {#each e.mudou as m, k (k)}<dt class="text-ink-mute">{m.campo}</dt><dd class="min-w-0 [overflow-wrap:anywhere]"><span class="text-ink-mute line-through">{m.de ?? 'vazio'}</span> <span aria-hidden="true" class="text-ink-faint">→</span> {m.para ?? 'vazio'}</dd>{/each}
-                                        </dl>
-                                    {/if}</li>
-                            {/each}
-                        </ol>
-                        {#if f.mais_historico}<a href="{quadro.casa}/auditoria?busca={encodeURIComponent(r.descricao)}" class="mt-3 inline-block text-[13px] {link}">Ver tudo na Auditoria</a>{/if}
-                    {:else}<p class="text-[13px] text-ink-mute">Nada registrado sobre esta receita ainda.</p>{/if}
-                </Secao>
-            {/if}
+            <Historia {f} busca={r.descricao} criou="lançou esta receita" />
         {:else}<p role="status" class="text-[13.5px] text-ink-dim">{erro || 'Carregando…'}</p>{/if}
     </div>
 </Modal>

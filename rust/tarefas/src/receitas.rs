@@ -9,15 +9,16 @@ use std::collections::HashMap;
 
 use chrono::{Datelike, Months, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use sqlx::{MySqlConnection, Row};
 
 use crate::acoes::{Acao, ArquivoPronto, Erro, Feito, ate, dia, presente, regra};
 use crate::banco::{Banco, instante, texto};
+use crate::caixa::{Baixado, Origem};
 use crate::dominio::{Id, Instante};
-use crate::faturamento::{self, Linha, Mes, do_detalhamento, em_reais};
+use crate::faturamento::{self, Linha, Mes, do_detalhamento};
 use crate::funil::dinheiro;
-use crate::registro::{self, COBRANCA, COBRANCA_ANEXO, Campos, MOVIMENTACAO, Valor};
+use crate::historia::{self, Campo, Como, Evento};
+use crate::registro::{self, COBRANCA, COBRANCA_ANEXO, Campos, Valor};
 use crate::sessao::Quem;
 
 /// Mais que isso numa tela só ninguém lê, e o navegador engasga.
@@ -133,22 +134,6 @@ pub struct Anexo {
     pub nome: String,
     pub tamanho: i64,
     pub em: Option<Instante>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Mudou {
-    pub campo: String,
-    pub de: Option<String>,
-    pub para: Option<String>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Evento {
-    pub acao: String,
-    pub por: String,
-    pub em: NaiveDateTime,
-    /// O arquivo que alguém baixou.
-    pub arquivo: Option<String>,
-    pub mudou: Vec<Mudou>,
 }
 
 /// O que só a ficha aberta mostra.
@@ -320,7 +305,7 @@ impl Banco {
                 })
             })
             .collect::<sqlx::Result<_>>()?;
-        let mut historico = if quem.receitas.historico { Some(self.historico_da_receita(id).await?) } else { None };
+        let mut historico = if quem.receitas.historico { Some(historia::ler(self, DA_COBRANCA, id, EVENTOS, CAMPOS).await?) } else { None };
         let mais_historico = historico.as_ref().is_some_and(|h| h.len() > EVENTOS);
         if let Some(h) = &mut historico {
             h.truncate(EVENTOS);
@@ -339,40 +324,6 @@ impl Banco {
             historico,
             mais_historico,
         }))
-    }
-
-    /// A conferência do boleto grava a hora dela de hora em hora: isso não é alguém mexendo, e enterrava o resto.
-    async fn historico_da_receita(&self, id: Id) -> sqlx::Result<Vec<Evento>> {
-        let contas: HashMap<String, String> = sqlx::query("SELECT id, nome FROM contas_financeiras")
-            .fetch_all(self.pool())
-            .await?
-            .iter()
-            .map(|l| Ok((l.try_get::<Id, _>("id")?.to_string(), l.try_get("nome")?)))
-            .collect::<sqlx::Result<_>>()?;
-        sqlx::query(
-            "SELECT acao, descricao, usuario_nome, CAST(alteracoes AS CHAR) AS alteracoes, CAST(created_at AS DATETIME) AS quando
-               FROM auditorias
-              WHERE auditavel_type = ? AND auditavel_id = ?
-                AND NOT (COALESCE(JSON_LENGTH(alteracoes), 0) = 1 AND JSON_CONTAINS_PATH(alteracoes, 'one', '$.mp_conferido_em'))
-              ORDER BY created_at DESC, id DESC LIMIT ?",
-        )
-        .bind(DA_COBRANCA)
-        .bind(id)
-        .bind(EVENTOS as u32 + 1)
-        .fetch_all(self.pool())
-        .await?
-        .iter()
-        .map(|l| {
-            let acao: String = l.try_get("acao")?;
-            Ok(Evento {
-                arquivo: if acao == "baixou" { texto(l, "descricao")? } else { None },
-                acao,
-                por: texto(l, "usuario_nome")?.unwrap_or_else(|| "Sistema".into()),
-                em: l.try_get("quando")?,
-                mudou: mudancas(texto(l, "alteracoes")?, &contas),
-            })
-        })
-        .collect()
     }
 
     pub async fn listas_da_receita(&self) -> sqlx::Result<Listas> {
@@ -411,71 +362,35 @@ impl Banco {
     }
 }
 
-/// O antes e o depois como gente lê.
-fn mudancas(json: Option<String>, contas: &HashMap<String, String>) -> Vec<Mudou> {
-    let Some(Value::Object(tudo)) = json.and_then(|j| serde_json::from_str(&j).ok()) else { return vec![] };
-    tudo.into_iter()
-        .filter_map(|(campo, par)| {
-            let nome = match campo.as_str() {
-                "descricao" => "Descrição",
-                "valor" => "Valor",
-                "data_vencimento" => "Vencimento",
-                "data_pagamento" => "Recebida em",
-                "valor_pago" => "Valor recebido",
-                "status" => "Situação",
-                "tipo" => "Tipo",
-                "competencia" => "Mês de referência",
-                "forma_pagamento" => "Forma de pagamento",
-                "conta_financeira_id" => "Conta",
-                "mp_status" => "Boleto",
-                "mp_erro" => "Erro do boleto",
-                // Números de outras tabelas e listas técnicas não dizem nada a quem lê.
-                _ => return None,
-            };
-            let ler = |lado: &str| legivel(&campo, par.get(lado)?, contas);
-            let (de, para) = (ler("de"), ler("para"));
-            (de.is_some() || para.is_some()).then(|| Mudou { campo: nome.into(), de, para })
-        })
-        .collect()
-}
-
-fn legivel(campo: &str, valor: &Value, contas: &HashMap<String, String>) -> Option<String> {
-    let cru = match valor {
-        Value::Null => return None,
-        Value::String(t) if t.trim().is_empty() => return None,
-        Value::String(t) => t.clone(),
-        outro => outro.to_string(),
-    };
-    Some(match campo {
-        "valor" | "valor_pago" => cru.parse::<f64>().map_or(cru, |v| em_reais((v * 100.0).round() as i64)),
-        "data_vencimento" | "data_pagamento" => {
-            cru.get(..10).and_then(|d| d.parse::<NaiveDate>().ok()).map_or(cru, |d| d.format("%d/%m/%Y").to_string())
-        }
-        "competencia" => Mes::ler(&cru).map_or(cru, |m| m.comeco().format("%m/%Y").to_string()),
-        "conta_financeira_id" => contas.get(&cru).cloned().unwrap_or_else(|| "conta removida".into()),
-        "status" => nome_de(&cru, &[("pendente", "Em aberto"), ("pago", "Recebida"), ("cancelado", "Cancelada")]),
-        "tipo" => nome_de(&cru, &TIPOS),
-        "mp_status" => nome_de(
-            &cru,
-            &[
-                ("pending", "Esperando pagamento"),
-                ("in_process", "Em análise"),
-                ("approved", "Pago"),
-                ("cancelled", "Cancelado"),
-                ("rejected", "Recusado"),
-                ("refunded", "Devolvido"),
-                ("charged_back", "Contestado"),
-            ],
-        ),
-        _ => cru,
-    })
-}
-fn nome_de(chave: &str, nomes: &[(&str, &str)]) -> String {
-    nomes.iter().find(|n| n.0 == chave).map_or(chave, |n| n.1).to_owned()
-}
-
 const TIPOS: [(&str, &str); 4] =
     [("locacao_sistema", "Mensalidade de revenda"), ("locacao_cliente", "Mensalidade de cliente"), ("avulsa", "Avulsa"), ("direta", "Venda direta")];
+/// Números de outras tabelas e listas técnicas não dizem nada a quem lê: ficam de fora.
+pub(crate) const CAMPOS: &[Campo] = &[
+    ("descricao", "Descrição", Como::Texto),
+    ("valor", "Valor", Como::Dinheiro),
+    ("data_vencimento", "Vencimento", Como::Dia),
+    ("data_pagamento", "Recebida em", Como::Dia),
+    ("valor_pago", "Valor recebido", Como::Dinheiro),
+    ("status", "Situação", Como::Nomes(&[("pendente", "Em aberto"), ("pago", "Recebida"), ("cancelado", "Cancelada")])),
+    ("tipo", "Tipo", Como::Nomes(&TIPOS)),
+    ("competencia", "Mês de referência", Como::Mes),
+    ("forma_pagamento", "Forma de pagamento", Como::Texto),
+    ("conta_financeira_id", "Conta", Como::De("contas_financeiras")),
+    (
+        "mp_status",
+        "Boleto",
+        Como::Nomes(&[
+            ("pending", "Esperando pagamento"),
+            ("in_process", "Em análise"),
+            ("approved", "Pago"),
+            ("cancelled", "Cancelado"),
+            ("rejected", "Recusado"),
+            ("refunded", "Devolvido"),
+            ("charged_back", "Contestado"),
+        ]),
+    ),
+    ("mp_erro", "Erro do boleto", Como::Texto),
+];
 
 // ---- o que se grava -------------------------------------------------------------------------
 
@@ -530,6 +445,15 @@ struct Trancada {
     boleto: NoBanco,
 }
 
+impl Trancada {
+    fn baixado(&self) -> Baixado<'_> {
+        Baixado { conta: self.conta, descricao: &self.descricao, valor: self.valor_pago, data: self.pago_em }
+    }
+}
+fn entrada_de(id: Id) -> Origem {
+    Origem { tipo: "entrada", classe: DA_COBRANCA, id }
+}
+
 /// Em que pé está o boleto do Mercado Pago, para o que se pode fazer com a receita.
 #[derive(Clone, Copy, PartialEq)]
 enum NoBanco {
@@ -570,16 +494,6 @@ impl Acao {
         })
     }
 
-    /// Trancadas antes de qualquer leitura, e sempre na mesma ordem: duas baixas juntas esperam uma pela outra.
-    async fn trancar_contas(&mut self, mut contas: Vec<Id>) -> Feito<()> {
-        contas.sort_unstable();
-        contas.dedup();
-        for c in contas {
-            sqlx::query("SELECT id FROM contas_financeiras WHERE id = ? FOR UPDATE").bind(c).execute(self.conexao()).await?;
-        }
-        Ok(())
-    }
-
     /// Antes de cancelar ou remover: o dinheiro do boleto não pode ficar sem dono.
     fn sem_boleto_valendo(r: &Trancada) -> Feito<()> {
         match r.boleto {
@@ -587,31 +501,6 @@ impl Acao {
             NoBanco::Pago => regra("O boleto desta receita já foi pago. Escolha a conta em que entra: a baixa sai sozinha em até uma hora."),
             _ => Ok(()),
         }
-    }
-
-    /// As baixas antigas não guardaram de qual receita vieram: essas se reconhecem pelo que foi escrito.
-    async fn entrada_da_receita(&mut self, id: Id, r: &Trancada) -> Feito<Option<Id>> {
-        Ok(sqlx::query_scalar(
-            "SELECT id FROM movimentacoes_financeiras
-              WHERE conta_financeira_id = ? AND tipo = 'entrada'
-                AND ((origem_type = ? AND origem_id = ?)
-                     OR (origem_id IS NULL AND descricao = ? AND CAST(valor * 100 AS SIGNED) = ? AND data = ?))
-              ORDER BY origem_id IS NULL, id DESC LIMIT 1 FOR UPDATE",
-        )
-        .bind(r.conta)
-        .bind(DA_COBRANCA)
-        .bind(id)
-        .bind(&r.descricao)
-        .bind(r.valor_pago)
-        .bind(r.pago_em)
-        .fetch_optional(self.conexao())
-        .await?)
-    }
-
-    async fn confere(&mut self, sql: &'static str, id: Option<Id>, frase: &str) -> Feito<()> {
-        let Some(id) = id else { return Ok(()) };
-        let achou: Option<i64> = sqlx::query_scalar(sql).bind(id).fetch_optional(self.conexao()).await?;
-        if achou.is_some() { Ok(()) } else { regra(frase) }
     }
 
     async fn colunas_da_receita(&mut self, d: Dados) -> Feito<Campos> {
@@ -690,13 +579,8 @@ impl Acao {
         if era.status == "pendente" && matches!(era.boleto, NoBanco::Vivo | NoBanco::Pago) && d.tipo.as_deref().is_some_and(|t| t != "locacao_sistema") {
             return regra("Esta receita tem boleto, e só mensalidade de revenda tem o pagamento conferido. O tipo não pode mudar agora.");
         }
-        // Com outro nome, a entrada antiga não seria mais achada na hora de desfazer.
         if era.status == "pago" && d.descricao.is_some() {
-            self.trancar_contas(era.conta.into_iter().collect()).await?;
-            if let Some(entrada) = self.entrada_da_receita(id, &era).await? {
-                let origem = vec![("origem_type", DA_COBRANCA.into()), ("origem_id", id.into())];
-                registro::regravar(self.conexao(), "movimentacoes_financeiras", entrada, origem).await?;
-            }
+            self.amarrar_no_caixa(entrada_de(id), era.baixado()).await?;
         }
         let mesma_conta = d.conta == Some(era.conta);
         let campos = self.colunas_da_receita(Dados { conta: if mesma_conta { None } else { d.conta }, ..d }).await?;
@@ -735,18 +619,7 @@ impl Acao {
             ("data_pagamento", data.into()),
         ];
         registro::alterar(self.conexao(), &quem, &COBRANCA, id, campos).await?;
-        let campos = vec![
-            ("conta_financeira_id", conta.into()),
-            ("tipo", "entrada".into()),
-            ("descricao", r.descricao.into()),
-            ("valor", dinheiro(Some(valor))?),
-            ("saldo_resultante", "0.00".into()),
-            ("data", data.into()),
-            ("origem_type", DA_COBRANCA.into()),
-            ("origem_id", id.into()),
-        ];
-        registro::inserir(self.conexao(), &quem, &MOVIMENTACAO, campos).await?;
-        self.refazer_saldo(conta).await
+        self.lancar_no_caixa(entrada_de(id), conta, r.descricao, valor, data).await
     }
 
     /// Ou entram todas, ou nenhuma.
@@ -787,13 +660,12 @@ impl Acao {
         }
         let Some(conta) = r.conta else { return regra("Não achei no Caixa a entrada desta receita. Nada foi mudado.") };
         self.trancar_contas(vec![conta]).await?;
-        let entrada = self.entrada_da_receita(id, &r).await?;
+        let entrada = self.achar_no_caixa(entrada_de(id), r.baixado()).await?;
         let Some(entrada) = entrada else { return regra("Não achei no Caixa a entrada desta receita. Nada foi mudado.") };
         let quem = self.quem.clone();
         let campos = vec![("status", "pendente".into()), ("valor_pago", Valor::Nulo), ("data_pagamento", Valor::Nulo)];
         registro::alterar(self.conexao(), &quem, &COBRANCA, id, campos).await?;
-        registro::excluir(self.conexao(), &quem, &MOVIMENTACAO, entrada).await?;
-        self.refazer_saldo(conta).await
+        self.tirar_do_caixa(entrada, conta).await
     }
 
     /// `true` cancela o que está em aberto; `false` reabre o que foi cancelado.
@@ -828,27 +700,6 @@ impl Acao {
         Ok(caminhos)
     }
 
-    /// O saldo da conta é a soma do que passou por ela, na ordem das datas.
-    async fn refazer_saldo(&mut self, conta: Id) -> Feito<()> {
-        // Quem chama já trancou a conta, antes de ler qualquer coisa: a baixa que acabou de entrar por outra janela conta.
-        let linhas = sqlx::query(
-            "SELECT id, CAST(IF(tipo = 'saida', -valor, valor) * 100 AS SIGNED) AS valor, CAST(saldo_resultante * 100 AS SIGNED) AS saldo
-               FROM movimentacoes_financeiras WHERE conta_financeira_id = ? ORDER BY data, id",
-        )
-        .bind(conta)
-        .fetch_all(self.conexao())
-        .await?;
-        let mut saldo = 0i64;
-        for l in &linhas {
-            saldo += l.try_get::<i64, _>("valor")?;
-            if l.try_get::<i64, _>("saldo")? != saldo {
-                registro::regravar(self.conexao(), "movimentacoes_financeiras", l.try_get("id")?, vec![("saldo_resultante", com_sinal(saldo))]).await?;
-            }
-        }
-        registro::regravar(self.conexao(), "contas_financeiras", conta, vec![("saldo", com_sinal(saldo))]).await?;
-        Ok(())
-    }
-
     pub async fn anexar_a_receita(&mut self, id: Id, tipo: &str, arquivos: &[ArquivoPronto]) -> Feito<()> {
         if !["nf", "boleto"].contains(&tipo) {
             return regra("Diga se é nota fiscal ou boleto.");
@@ -881,13 +732,6 @@ impl Acao {
     }
 }
 
-/// O Caixa pode estar no vermelho.
-fn com_sinal(centavos: i64) -> Valor {
-    let sinal = if centavos < 0 { "-" } else { "" };
-    let v = centavos.unsigned_abs();
-    format!("{sinal}{}.{:02}", v / 100, v % 100).into()
-}
-
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -903,29 +747,5 @@ mod testes {
         // Trocadas, as pontas se arrumam.
         assert_eq!(p("", "2026-11-20", "2026-11-03"), vale("2026-11-03", "2026-11-20"));
         assert_eq!(p("todos", "", ""), Periodo { de: None, ate: None });
-    }
-
-    #[test]
-    fn o_saldo_pode_ser_negativo() {
-        assert_eq!(com_sinal(-5), Valor::Texto("-0.05".into()));
-        assert_eq!(com_sinal(-515_444), Valor::Texto("-5154.44".into()));
-        assert_eq!(com_sinal(0), Valor::Texto("0.00".into()));
-    }
-
-    #[test]
-    fn o_historico_como_gente_le() {
-        let contas = HashMap::from([("1".to_owned(), "Banco".to_owned())]);
-        let m = mudancas(
-            Some(r#"{"valor":{"de":"10.50","para":"1200.00"},"status":{"de":"pendente","para":"pago"},"conta_financeira_id":{"de":null,"para":1},"data_pagamento":{"de":null,"para":"2026-12-29 00:00:00"},"detalhamento":{"de":null,"para":"[]"},"mp_status":{"de":"pending","para":"novidade"}}"#.into()),
-            &contas,
-        );
-        let ver = |c: &str| m.iter().find(|x| x.campo == c).map(|x| (x.de.clone().unwrap_or_default(), x.para.clone().unwrap_or_default())).unwrap();
-        assert_eq!(ver("Valor"), ("R$ 10,50".into(), "R$ 1.200,00".into()));
-        assert_eq!(ver("Situação"), ("Em aberto".into(), "Recebida".into()));
-        assert_eq!(ver("Conta"), ("".into(), "Banco".into()));
-        assert_eq!(ver("Recebida em").1, "29/12/2026");
-        assert_eq!(ver("Boleto").1, "novidade");
-        assert_eq!(m.len(), 5);
-        assert!(mudancas(Some("lixo".into()), &contas).is_empty());
     }
 }

@@ -84,6 +84,20 @@ ve 'receitas: baixa é do PHP'   'php POST /cobrancas/16/baixar' -X POST $S/cobr
 ve 'receitas: gravar é do PHP'  'php POST /cobrancas/16' -X POST $S/cobrancas/16
 ve 'receitas: anexo é do PHP'   'php GET /cobrancas/anexos/3/download' $S/cobrancas/anexos/3/download
 for r in 401 403 500; do ve "receitas com $r fica no PHP" 'php GET /cobrancas/16' -b "r=$r" $S/cobrancas/16; done
+ve 'despesas'                 '302 /quadro/despesas' $S/contas-pagar
+ve 'despesas: o link do painel antigo' '302 /quadro/despesas?status=em_aberto' "$S/contas-pagar?status=em_aberto"
+ve 'editar uma despesa'       '302 /quadro/despesas?ver=16' "$S/contas-pagar/16/edit?volta=1"
+ve 'nova despesa'             '302 /quadro/despesas' $S/contas-pagar/create
+ve 'as que se repetem'        '302 /quadro/despesas?visao=recorrentes' $S/contas-fixas-pagar
+ve 'nova que se repete'       '302 /quadro/despesas?visao=recorrentes' $S/contas-fixas-pagar/create
+ve 'editar a que se repete'   '302 /quadro/despesas?visao=recorrentes&fixa=4' $S/contas-fixas-pagar/4/edit
+ve 'despesas: lançar é do PHP'  'php POST /contas-pagar' -X POST $S/contas-pagar
+ve 'despesas: baixa é do PHP'   'php POST /contas-pagar/16/baixar' -X POST $S/contas-pagar/16/baixar
+ve 'despesas: gravar é do PHP'  'php POST /contas-pagar/16' -X POST $S/contas-pagar/16
+ve 'despesas: anexo é do PHP'   'php GET /contas-pagar/anexos/3/download' $S/contas-pagar/anexos/3/download
+ve 'despesas: gerar o mês é do PHP' 'php POST /contas-fixas-pagar/gerar' -X POST $S/contas-fixas-pagar/gerar
+ve 'despesas: pausar é do PHP'  'php POST /contas-fixas-pagar/4/pausar' -X POST $S/contas-fixas-pagar/4/pausar
+for l in contas-pagar contas-fixas-pagar; do for r in 401 403 500; do ve "$l com $r fica no PHP" "php GET /$l/16/edit" -b "r=$r" $S/$l/16/edit; done; done
 ve 'projetos'                 '302 /quadro/projetos' $S/vixcard/projetos
 ve 'projetos: a pasta antiga' '302 /quadro/projetos' "$S/vixcard/projetos?pasta=alfa"
 for r in 401 403 500; do ve "projetos com $r fica no PHP" 'php GET /vixcard/projetos?pasta=alfa' -b "r=$r" "$S/vixcard/projetos?pasta=alfa"; done

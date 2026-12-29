@@ -3,15 +3,13 @@
     import { emLevas, preparar } from '../arquivos';
     import Secao from '../carteira/Secao.svelte';
     import Icone from '../Icone.svelte';
-    import { quadro } from '../quadro.svelte';
     import { frase } from '../recados.svelte';
     import Selo from '../Selo.svelte';
     import { dataEHora, tamanho } from '../texto';
-    import { receitas } from './estado.svelte';
+    import type { Lista } from './lancamentos.svelte';
     import type { Anexo } from './tipos';
 
-    let { id, anexos }: { id: number; anexos: Anexo[] } = $props();
-    let eu = $derived(quadro.eu.receitas);
+    let { lista, id, anexos, eu }: { lista: Lista; id: number; anexos: Anexo[]; eu: { incluir: boolean; excluir: boolean; baixar: boolean } } = $props();
     let faltam = $state(0);
     let recusas = $state<string[]>([]);
     let removendo = $state<number | null>(null);
@@ -24,17 +22,17 @@
         try {
             // Vão em levas, porque o servidor tem limite por envio.
             for (const leva of emLevas(x.aceitos)) {
-                await pedir('POST', `api/receitas/${id}/anexos`, comArquivos({ tipo }, leva));
+                await pedir('POST', `api/${lista.modo.tela}/${id}/anexos`, comArquivos({ tipo }, leva));
                 faltam -= leva.length;
             }
         } catch (e) {
             recusas = [...recusas, frase(e)];
         }
         faltam = 0;
-        receitas.carregar();
+        lista.carregar();
     }
     async function remover(a: Anexo) {
-        await receitas.mandar('DELETE', `anexos/${a.id}`);
+        await lista.mandar('DELETE', `anexos/${a.id}`);
         removendo = null;
     }
 </script>
@@ -47,7 +45,7 @@
             {#each anexos as a (a.id)}
                 <li class="flex items-center gap-2.5 px-2.5 py-1.5 min-h-[44px]">
                     <span class="h-8 w-8 shrink-0 flex items-center justify-center rounded-badge bg-chip text-ink-mute"><span class="h-4 w-4"><Icone nome="documento" peso={1.5} /></span></span>
-                    {#if eu.baixar}<a href="api/receitas/anexos/{a.id}" class="min-w-0 flex-1 max-md:py-1.5 hover:text-brand-text">{@render miolo(a)}</a>{:else}<div class="min-w-0 flex-1">{@render miolo(a)}</div>{/if}
+                    {#if eu.baixar}<a href="api/{lista.modo.tela}/anexos/{a.id}" class="min-w-0 flex-1 max-md:py-1.5 hover:text-brand-text">{@render miolo(a)}</a>{:else}<div class="min-w-0 flex-1">{@render miolo(a)}</div>{/if}
                     <Selo>{a.tipo === 'nf' ? 'Nota fiscal' : 'Boleto'}</Selo>
                     {#if eu.excluir}
                         {#if removendo === a.id}

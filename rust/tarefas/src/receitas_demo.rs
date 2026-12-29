@@ -5,6 +5,7 @@ use chrono::{Days, Months, NaiveDate, NaiveDateTime};
 use crate::banco::instante;
 use crate::dominio::Id;
 use crate::faturamento::{Linha, Mes};
+use crate::historia::{Evento, Mudou};
 use crate::receitas::*;
 
 const COMPRIDO: &str = "Associação Beneficente dos Proprietários e Moradores do Loteamento Residencial Parque das Palmeiras Imperiais do Sul";

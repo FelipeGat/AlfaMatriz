@@ -968,4 +968,126 @@ CREATE TABLE `secretario_reuniao_participantes` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `reuniao_participante_unico` (`reuniao_id`,`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `centros_custo` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `nome` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `categorias` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `nome` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `tipo` enum('receita','despesa') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `subcategorias` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `categoria_id` bigint unsigned NOT NULL,
+  `nome` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `subcategorias_categoria_id_foreign` (`categoria_id`),
+  CONSTRAINT `subcategorias_categoria_id_foreign` FOREIGN KEY (`categoria_id`) REFERENCES `categorias` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `contas` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `subcategoria_id` bigint unsigned NOT NULL,
+  `nome` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `contas_subcategoria_id_foreign` (`subcategoria_id`),
+  CONSTRAINT `contas_subcategoria_id_foreign` FOREIGN KEY (`subcategoria_id`) REFERENCES `subcategorias` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `fornecedores` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `razao_social` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nome_fantasia` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cpf_cnpj` varchar(18) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `telefone` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `contas_fixas_pagar` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `centro_custo_id` bigint unsigned DEFAULT NULL,
+  `conta_id` bigint unsigned DEFAULT NULL,
+  `fornecedor_id` bigint unsigned DEFAULT NULL,
+  `conta_financeira_id` bigint unsigned DEFAULT NULL,
+  `descricao` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `valor` decimal(12,2) NOT NULL,
+  `dia_vencimento` tinyint unsigned NOT NULL,
+  `data_inicio` date NOT NULL,
+  `data_fim` date DEFAULT NULL,
+  `forma_pagamento` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `contas_fixas_pagar_centro_custo_id_foreign` (`centro_custo_id`),
+  KEY `contas_fixas_pagar_conta_id_foreign` (`conta_id`),
+  KEY `contas_fixas_pagar_fornecedor_id_foreign` (`fornecedor_id`),
+  KEY `contas_fixas_pagar_conta_financeira_id_foreign` (`conta_financeira_id`),
+  CONSTRAINT `contas_fixas_pagar_centro_custo_id_foreign` FOREIGN KEY (`centro_custo_id`) REFERENCES `centros_custo` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `contas_fixas_pagar_conta_financeira_id_foreign` FOREIGN KEY (`conta_financeira_id`) REFERENCES `contas_financeiras` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `contas_fixas_pagar_conta_id_foreign` FOREIGN KEY (`conta_id`) REFERENCES `contas` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `contas_fixas_pagar_fornecedor_id_foreign` FOREIGN KEY (`fornecedor_id`) REFERENCES `fornecedores` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `contas_pagar` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `conta_fixa_pagar_id` bigint unsigned DEFAULT NULL,
+  `centro_custo_id` bigint unsigned DEFAULT NULL,
+  `conta_id` bigint unsigned DEFAULT NULL,
+  `fornecedor_id` bigint unsigned DEFAULT NULL,
+  `conta_financeira_id` bigint unsigned DEFAULT NULL,
+  `descricao` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `valor` decimal(12,2) NOT NULL,
+  `data_vencimento` date NOT NULL,
+  `data_pagamento` date DEFAULT NULL,
+  `valor_pago` decimal(12,2) DEFAULT NULL,
+  `status` enum('em_aberto','pago','cancelado') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'em_aberto',
+  `tipo` enum('avulsa','fixa') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'avulsa',
+  `competencia` varchar(7) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'formato AAAA-MM',
+  `forma_pagamento` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `contas_pagar_centro_custo_id_foreign` (`centro_custo_id`),
+  KEY `contas_pagar_conta_id_foreign` (`conta_id`),
+  KEY `contas_pagar_fornecedor_id_foreign` (`fornecedor_id`),
+  KEY `contas_pagar_conta_financeira_id_foreign` (`conta_financeira_id`),
+  KEY `contas_pagar_status_data_vencimento_index` (`status`,`data_vencimento`),
+  KEY `contas_pagar_conta_fixa_pagar_id_foreign` (`conta_fixa_pagar_id`),
+  CONSTRAINT `contas_pagar_centro_custo_id_foreign` FOREIGN KEY (`centro_custo_id`) REFERENCES `centros_custo` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `contas_pagar_conta_financeira_id_foreign` FOREIGN KEY (`conta_financeira_id`) REFERENCES `contas_financeiras` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `contas_pagar_conta_fixa_pagar_id_foreign` FOREIGN KEY (`conta_fixa_pagar_id`) REFERENCES `contas_fixas_pagar` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `contas_pagar_conta_id_foreign` FOREIGN KEY (`conta_id`) REFERENCES `contas` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `contas_pagar_fornecedor_id_foreign` FOREIGN KEY (`fornecedor_id`) REFERENCES `fornecedores` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `conta_pagar_anexos` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `conta_pagar_id` bigint unsigned NOT NULL,
+  `tipo` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nome_original` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nome_arquivo` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `caminho` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `tamanho` int unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `conta_pagar_anexos_conta_pagar_id_foreign` (`conta_pagar_id`),
+  CONSTRAINT `conta_pagar_anexos_conta_pagar_id_foreign` FOREIGN KEY (`conta_pagar_id`) REFERENCES `contas_pagar` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET FOREIGN_KEY_CHECKS=1;
