@@ -230,7 +230,7 @@
                             Cancelar
                         </button>
                         <button type="button" @click="excluir()"
-                                class="h-7 flex-1 rounded-ctl bg-crit text-[11.5px] font-semibold text-white transition hover:brightness-110">
+                                class="h-7 flex-1 rounded-ctl bg-crit-solid text-[11.5px] font-semibold text-white transition hover:brightness-110">
                             Desmarcar
                         </button>
                     </div>

@@ -98,7 +98,7 @@
             <button type="button" onclick={alternar} title="Expandir {etapa.rotulo}" aria-label="Expandir {etapa.rotulo}"
                     class="w-full py-2.5 flex flex-col items-center gap-2.5">
                 <span class="h-[19px] min-w-[19px] px-[5px] rounded-full flex items-center justify-center tabular text-[10px] font-semibold"
-                      style="background: rgb(var(--{cor}) / var(--tint-alpha)); color: rgb(var(--{cor}))">{contador}</span>
+                      style="background: rgb(var(--{cor}) / var(--tint-alpha)); color: rgb(var(--{cor === 'brand' || cor === 'accent' ? 'brand-text' : cor}))">{contador}</span>
                 {#if parte === 'tudo'}
                     <span class="font-mono text-[11px] caixa-frase tracking-caps text-ink-mute whitespace-nowrap" style="writing-mode: vertical-rl">{etapa.rotulo}</span>
                 {/if}
@@ -109,7 +109,7 @@
                     <span class="h-[7px] w-[7px] shrink-0 rounded-full" style="background: rgb(var(--{etapa.cor}))"></span>
                     <h2 class="min-w-0 flex-1 truncate font-display text-[13.5px] font-semibold text-ink">{etapa.rotulo}</h2>
                     <span class="shrink-0 h-[19px] px-1.5 rounded-full flex items-center justify-center tabular text-[10px] font-semibold"
-                          style="background: rgb(var(--{cor}) / var(--tint-alpha)); color: rgb(var(--{cor}))"
+                          style="background: rgb(var(--{cor}) / var(--tint-alpha)); color: rgb(var(--{cor === 'brand' || cor === 'accent' ? 'brand-text' : cor}))"
                           title={limite === null
                               ? `${total.length} tarefas`
                               : `${andando} em curso de um limite de ${limite}${total.length > andando ? ` · ${total.length - andando} travada(s) fora da conta` : ''}`}>{contador}</span>

@@ -33,7 +33,7 @@
             @endunless
             <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_320px]">
                 <div class="flex flex-col items-center justify-center rounded-ctl border border-line py-4">
-                    <span class="flex h-12 w-12 items-center justify-center rounded-full" :class="gravando ? 'bg-crit text-white animate-pulse' : 'bg-crit-tint text-crit'"><span class="h-6 w-6"><x-nav-icon name="microphone" peso="1.7" /></span></span>
+                    <span class="flex h-12 w-12 items-center justify-center rounded-full" :class="gravando ? 'bg-crit-solid text-white animate-pulse' : 'bg-crit-tint text-crit'"><span class="h-6 w-6"><x-nav-icon name="microphone" peso="1.7" /></span></span>
                     <p class="mt-3 font-mono text-[21px] font-semibold text-ink" x-text="tempo || '00:00'"></p>
                     <p class="text-[12.5px] text-ink-mute" x-text="gravando ? 'Gravando…' : (enviando ? 'Enviando…' : 'Pronto para gravar')"></p>
                 </div>

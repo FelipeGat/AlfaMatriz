@@ -38,7 +38,7 @@
          style="{recolhida ? 'flex: 0 0 42px; min-width: 42px' : `flex: 1 1 262px; min-width: min(262px, 100%); ${lado.current ? 'max-width: 460px' : ''}`}; border-top: 3px solid rgb(var(--{e.cor}))">
     {#if recolhida}
         <button type="button" onclick={() => funil.recolher(e.chave, false)} title="Expandir {e.rotulo}" aria-label="Expandir {e.rotulo}" class="w-full flex-1 py-2.5 flex flex-col items-center gap-2.5 text-ink-mute transition hover:text-ink">
-            <span class="h-[19px] min-w-[19px] px-[5px] rounded-full flex items-center justify-center tabular text-[11px] font-semibold" style="background: rgb(var(--{e.cor}) / var(--tint-alpha)); color: rgb(var(--{e.cor}))">{leads.length}</span>
+            <span class="h-[19px] min-w-[19px] px-[5px] rounded-full flex items-center justify-center tabular text-[11px] font-semibold" style="background: rgb(var(--{e.cor}) / var(--tint-alpha)); color: rgb(var(--{e.cor === 'brand' || e.cor === 'accent' ? 'brand-text' : e.cor}))">{leads.length}</span>
             <span class="text-[12.5px] font-medium whitespace-nowrap" style="writing-mode: vertical-rl">{e.rotulo}</span>
         </button>
     {:else}
@@ -47,7 +47,7 @@
                 <span class="h-[7px] w-[7px] shrink-0 rounded-full" style="background: rgb(var(--{e.cor}))"></span>
                 <h2 class="min-w-0 flex-1 truncate font-display text-[13.5px] font-semibold text-ink">{e.rotulo}</h2>
                 <span class="shrink-0 h-[19px] px-1.5 rounded-full flex items-center justify-center tabular text-[11px] font-semibold" title={plural(leads.length, 'lead', 'leads')}
-                      style="background: rgb(var(--{e.cor}) / var(--tint-alpha)); color: rgb(var(--{e.cor}))">{leads.length}</span>
+                      style="background: rgb(var(--{e.cor}) / var(--tint-alpha)); color: rgb(var(--{e.cor === 'brand' || e.cor === 'accent' ? 'brand-text' : e.cor}))">{leads.length}</span>
                 <button type="button" onclick={() => funil.recolher(e.chave, true)} title="Recolher coluna" aria-label="Recolher {e.rotulo}" class="max-lg:hidden shrink-0 h-[19px] w-[19px] rounded-badge flex items-center justify-center text-ink-faint transition hover:text-brand">
                     <span class="h-3 w-3"><Icone nome="recolher" peso={2} /></span></button>
             </div>

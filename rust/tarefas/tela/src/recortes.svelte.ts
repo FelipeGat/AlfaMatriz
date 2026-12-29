@@ -122,5 +122,5 @@ class Recortes {
 export const recortes = new Recortes();
 
 /** A mesma pessoa tem sempre a mesma cor. As cores são as do sistema. */
-const TONS = ['pergunta', 'exame', 'amber', 'retorno', 'good', 'bloqueio', 'brand'];
+const TONS = ['pergunta', 'exame', 'amber', 'retorno', 'good', 'bloqueio', 'brand-text'];
 export const tomDaPessoa = (id: number) => TONS[id % TONS.length]!;

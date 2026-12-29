@@ -97,7 +97,7 @@
                     <button type="button"
                             @click="aberto = false; {{ $action ? '$refs.formulario.submit()' : "document.getElementById('".$form."').submit()" }}"
                             class="h-9 px-3.5 rounded-control text-[12.5px] font-semibold transition {{ $tomBotao }}"
-                            @if ($destrutivo) style="background: rgb(var(--crit))" @endif>
+                            @if ($destrutivo) style="background: rgb(var(--crit-solid))" @endif>
                         {{ $confirmar }}
                     </button>
                 </div>

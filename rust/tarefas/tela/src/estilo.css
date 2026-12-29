@@ -17,27 +17,49 @@
  * procurar o selo. "Baixa" é verde: neutra, ela parecia um card sem prioridade nenhuma.
  */
 article[data-prioridade] { --cor: var(--card-quadro); background-color: var(--card-quadro); }
-article[data-prioridade=critica] { --cor: rgb(var(--crit) / 0.24); }
+article[data-prioridade=critica] { --cor: rgb(var(--crit) / 0.18); }
 article[data-prioridade=alta] { --cor: rgb(var(--amber) / 0.17); }
 article[data-prioridade=media] { --cor: rgb(var(--brand) / 0.14); }
 article[data-prioridade=baixa] { --cor: rgb(var(--good) / 0.15); }
 article[data-prioridade=nao_definida] { --cor: rgb(var(--triagem) / 0.10); }
 .theme-light article[data-prioridade=critica] { --cor: rgb(var(--crit) / 0.15); }
-.theme-light article[data-prioridade=alta] { --cor: rgb(var(--amber) / 0.17); }
+.theme-light article[data-prioridade=alta] { --cor: rgb(var(--amber) / 0.13); }
 article[data-prioridade] {
     background-image: linear-gradient(var(--cor), var(--cor));
     /* Sobre fundo com cor, os cinzas mais claros perdem leitura: sobem um tom. */
     --ink-mute: var(--ink-dim);
     --ink-faint: var(--ink-dim);
 }
+/*
+ * E as cores de aviso clareiam um passo dentro do card: medidas sobre a sua cor de fundo, davam de 3,5 a
+ * 4,3:1. O fundo da tarja escurece, em vez de tingir, para elas não precisarem clarear até ficarem
+ * parecidas: seguem a mais de ΔE 27 umas das outras.
+ */
+:root:not(.theme-light) article[data-prioridade] > * {
+    --ink-dim: 192 205 210;
+    --ink-mute: 192 205 210;
+    --ink-faint: 192 205 210;
+    --brand-text: 128 216 225;
+    --good: 144 215 154;
+    --warn: 238 196 115;
+    --amber: 238 192 131;
+    --pergunta: 190 177 251;
+    --exame: 102 194 255;
+    --bloqueio: 246 172 199;
+    --retorno: 245 153 255;
+    --pergunta-tint: rgba(0, 0, 0, 0.2);
+    --exame-tint: rgba(0, 0, 0, 0.2);
+    --bloqueio-tint: rgba(0, 0, 0, 0.2);
+    --retorno-tint: rgba(0, 0, 0, 0.2);
+}
 [data-selo-prioridade] { background: var(--chip); color: rgb(var(--ink-mute)); }
-[data-selo-prioridade=critica] { background: rgb(var(--crit)); color: #fff; }
+[data-selo-prioridade=critica] { background: rgb(var(--crit-solid)); color: #fff; }
 /* Um pouco mais escuro que o âmbar da borda: o branco do tema claro precisa dele para ler. */
 [data-selo-prioridade=alta] { background: color-mix(in srgb, rgb(var(--amber)) 88%, #000); color: rgb(var(--on-brand)); }
 [data-selo-prioridade=media] { background: rgb(var(--brand) / 0.2); color: rgb(var(--brand-text)); }
 [data-selo-prioridade=baixa] { background: rgb(var(--good) / 0.2); color: rgb(var(--ink)); }
-/* Prazo vencido: o vermelho do tema escuro some sobre fundo com cor. */
-:root:not(.theme-light) article[data-prioridade] .text-crit { color: color-mix(in srgb, rgb(var(--crit)) 55%, #fff); }
+/* Prazo vencido: o vermelho do tema escuro perde leitura sobre fundo com cor. */
+:root:not(.theme-light) article[data-prioridade] .text-crit { color: color-mix(in srgb, rgb(var(--crit)) 75%, #fff); }
 
 /* Com um compromisso na mão, o ponteiro diz o gesto em qualquer lugar da tela. */
 html[data-puxando] { user-select: none; }
@@ -60,7 +82,11 @@ html[data-puxando='dias'] * { cursor: ew-resize !important; }
 /* O mapa dos projetos: as casas quase se encostam, para a linha ler como uma esteira. */
 [data-tabela] th.text-center { padding-left: 2px; padding-right: 2px; }
 [data-tabela] td.casa { padding: 8px 2px; }
-[data-tabela] tr.grupo th { padding-top: 16px; text-align: left; background: rgb(var(--head)); }
+[data-tabela] tr.grupo th { padding-top: 16px; background: rgb(var(--head)); }
+[data-tabela] tr.grupo th:not(.n) { text-align: left; }
+/* A coluna da caixinha: o clique nela não pode cair na linha. */
+[data-tabela] .marcar { padding-left: 8px; padding-right: 0; }
+[data-tabela=Receitas] thead th:first-child:empty + th { padding-left: 8px; }
 
 /* Quem saiu da ativa continua na lista, sem disputar a atenção. */
 [data-tabela] tr.apagada td > * { opacity: 0.62; }
@@ -83,7 +109,7 @@ html[data-puxando='dias'] * { cursor: ew-resize !important; }
 @page { size: A4 landscape; margin: 12mm; }
 @media print {
     aside, .abas-celular, main > header button { display: none !important; }
-    html, body, body > *, #app > :not(.print\:hidden), main[data-altura-da-janela], [data-corpo-do-monitor], [data-corpo-da-manutencao], [data-corpo-da-carteira], [data-corpo-dos-projetos] { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+    html, body, body > *, #app > :not(.print\:hidden), main[data-altura-da-janela], [data-corpo-do-monitor], [data-corpo-da-manutencao], [data-corpo-da-carteira], [data-corpo-dos-projetos], [data-corpo-das-receitas] { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
     main[data-altura-da-janela] { padding: 0 !important; }
     main > header { margin-bottom: 12px; }
     .numeros { grid-template-columns: repeat(var(--quantos), minmax(0, 1fr)) !important; }
