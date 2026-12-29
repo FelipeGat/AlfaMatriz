@@ -19,7 +19,7 @@
     import type { Snippet } from 'svelte';
 
     /** Coluna de número vai à direita: `{ n: 'Quedas' }`. */
-    type Coluna = string | { n: string; largura?: string } | { nome: string; largura: string };
+    type Coluna = string | { n: string; largura?: string } | { nome: string; largura: string; centro?: boolean };
     /** `fixa`: valem as larguras declaradas, e várias tabelas seguidas ficam com as colunas no mesmo lugar. */
     let { colunas, min, fixa = false, vazio, tem, nome, children }: { colunas: Coluna[]; min: number; fixa?: boolean; vazio: string; tem: boolean; nome: string; children: Snippet } = $props();
 </script>
@@ -28,7 +28,7 @@
     <table data-cartoes data-tabela={nome} aria-label={nome} {@attach rotular} class="{fixa ? 'md:table-fixed ' : ''}tabela-zebrada w-full border-collapse text-left" style="min-width: {min}px">
         <thead><tr>
             {#each colunas as c, i (i)}
-                <th scope="col" class={typeof c === 'object' && 'n' in c ? 'n' : ''} style={typeof c === 'object' && c.largura ? `width: ${c.largura}` : undefined}>{typeof c === 'string' ? c : 'n' in c ? c.n : c.nome}</th>
+                <th scope="col" class={typeof c === 'object' && 'n' in c ? 'n' : typeof c === 'object' && c.centro ? 'text-center' : ''} style={typeof c === 'object' && c.largura ? `width: ${c.largura}` : undefined}>{typeof c === 'string' ? c : 'n' in c ? c.n : c.nome}</th>
             {/each}
         </tr></thead>
         <tbody>

@@ -102,7 +102,7 @@ export interface Completo {
     hoje: number;
 }
 /** As telas que moram aqui; as outras ainda são páginas do AlfaMatriz. */
-export type Tela = 'tarefas' | 'agenda' | 'faturamento' | 'funil' | 'manutencao' | 'monitor' | 'produtos' | 'revendas';
+export type Tela = 'tarefas' | 'agenda' | 'faturamento' | 'funil' | 'manutencao' | 'monitor' | 'produtos' | 'projetos' | 'revendas';
 export interface ItemDoMenu { rotulo: string; caminho?: string; tela?: Tela; icone: string }
 export interface Menu {
     grupos: { nome: string; itens: ItemDoMenu[] }[];

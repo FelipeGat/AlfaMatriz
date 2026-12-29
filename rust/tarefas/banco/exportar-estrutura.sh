@@ -17,7 +17,7 @@ $p = new PDO("mysql:host=".getenv("DB_HOST").";port=".getenv("DB_PORT").";dbname
 $t = ["revendas","users","sistemas","precos_atacado","tarefas","tarefa_eventos","tarefa_comentarios","tarefa_itens","tarefa_anexos","tarefa_relatorios_teste","tarefa_entregas",
   "tarefa_referencias_git","notificacoes","auditorias","sessions","perfis","permissoes","perfil_user","perfil_permissao",
   "chat_leituras","chat_participantes","compromissos","compromisso_participantes","suporte_atendimentos","documento_pastas","documento_pasta_acessos","clientes","cliente_emails","cliente_telefones","cliente_sistema","modulos","cliente_modulo","origens_externas","cobrancas","cliente_contratos","faturamento_snapshot","leads","lead_comentarios","lead_anexos","monitor_alertas","monitor_eventos",
-  "vigia_erros","vigia_erros_horas","vigia_ignorados","atualizacoes","atualizacao_tarefa"];
+  "vigia_erros","vigia_erros_horas","vigia_ignorados","atualizacoes","atualizacao_tarefa","secretario_reunioes","secretario_reuniao_participantes"];
 $s = "-- Gerado por exportar-estrutura.sh a partir das migrações. Não edite.\nSET FOREIGN_KEY_CHECKS=0;\n";
 foreach ($t as $n) { $s .= $p->query("SHOW CREATE TABLE `$n`")->fetch(PDO::FETCH_NUM)[1].";\n"; }
 file_put_contents("rust/tarefas/banco/estrutura.sql", preg_replace("/ AUTO_INCREMENT=\d+/", "", $s)."SET FOREIGN_KEY_CHECKS=1;\n");

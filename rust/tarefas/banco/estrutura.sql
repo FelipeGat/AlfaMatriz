@@ -896,4 +896,29 @@ CREATE TABLE `atualizacao_tarefa` (
   CONSTRAINT `atualizacao_tarefa_atualizacao_id_foreign` FOREIGN KEY (`atualizacao_id`) REFERENCES `atualizacoes` (`id`) ON DELETE CASCADE,
   CONSTRAINT `atualizacao_tarefa_tarefa_id_foreign` FOREIGN KEY (`tarefa_id`) REFERENCES `tarefas` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `secretario_reunioes` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `titulo` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `origem` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `modo` varchar(8) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'reuniao',
+  `status` varchar(14) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'aguardando',
+  `mime` varchar(60) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `tamanho` int unsigned NOT NULL,
+  `sha256` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `resumo` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `sistema_id` bigint unsigned DEFAULT NULL,
+  `compromisso_id` bigint unsigned DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `sec_reunioes_sistema_fk` (`sistema_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `secretario_reuniao_participantes` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `reuniao_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `reuniao_participante_unico` (`reuniao_id`,`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 SET FOREIGN_KEY_CHECKS=1;

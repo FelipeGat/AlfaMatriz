@@ -233,3 +233,23 @@ async fn o_faturamento_da_demonstracao() {
         assert_eq!(r.status().as_u16(), status, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn os_projetos_da_demonstracao() {
+    let app = app();
+    let d = json(&app, "/api/projetos").await;
+    let q = json(&app, "/api/quadro").await;
+    let ativos = q["sistemas"].as_array().unwrap().iter().filter(|s| s["ativo"] == true && s["natureza"] != "vixcard").count();
+    let todos = d["projetos"].as_array().unwrap();
+    assert!(ativos > 2 && todos.len() == ativos);
+    for p in todos {
+        assert_eq!(p["semanas"].as_array().unwrap().len(), 8);
+        let h = json(&app, &format!("/api/projetos/{}", p["id"])).await;
+        assert_eq!(h["concluidas"].as_array().unwrap().is_empty(), p["concluidas"] == 0);
+        assert_eq!(h["publicadas"].as_array().unwrap().is_empty(), p["no_ar"].is_null());
+    }
+    for (uri, status) in [("/projetos", 200), ("/api/projetos/porta", 204), ("/api/projetos/999", 404)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}

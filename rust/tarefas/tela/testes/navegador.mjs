@@ -43,7 +43,7 @@ async function pagina(url, { viewport = COMPUTADOR, claro = false, ...resto } = 
     p.on('pageerror', (e) => p.erros.push(e.message));
     p.on('console', (m) => m.type() === 'error' && p.erros.push(m.text()));
     await p.goto(url);
-    await p.locator('article, tr[data-revenda], tr[data-cliente], [data-produto]').first().waitFor({ state: 'attached' });
+    await p.locator('article, tr[data-revenda], tr[data-cliente], [data-produto], [data-projeto]').first().waitFor({ state: 'attached' });
     p.foto = (nome) => p.screenshot({ path: `${prints}/${nome}.png` });
     p.semVazar = async (onde) => {
         const sobra = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -1185,6 +1185,126 @@ const testes = {
         await p.getByRole('button', { name: 'Tentar de novo' }).click();
         await p.getByText('Nada a cobrar em').waitFor();
         await p.foto('137-faturamento-vazio');
+    },
+    async 'projetos: as etapas, o que emperrou, o ritmo e o painel'() {
+        const p = await pagina(NORMAL + 'projetos');
+        const [q, d] = await Promise.all(['quadro', 'projetos'].map(async (c) => (await fetch(`${NORMAL}api/${c}`)).json()));
+        const casa = { aberta: 0, backlog: 0, em_desenvolvimento: 1, em_revisao: 2, em_staging: 3, em_producao: 4 };
+        const conta = (id) => q.tarefas.reduce((n, t) => { if (t.sistema === id) n[casa[t.etapa]]++; return n; }, [0, 0, 0, 0, 0]);
+        const andando = (id) => conta(id).slice(1).reduce((a, b) => a + b, 0);
+        const linhas = p.locator('tr[data-projeto]');
+        igual([await p.title(), await p.locator('h1').innerText()], ['Projetos', 'Projetos'], 'título');
+        await p.locator('[data-ritmo]').first().waitFor();
+        const lidas = await linhas.evaluateAll((l) => l.map((e) => [Number(e.dataset.projeto), [...e.querySelectorAll('td.casa')].map((c) => Number(c.textContent.trim()))]));
+        igual(lidas.length, d.projetos.length, 'todos os projetos');
+        igual(lidas.map(([, n]) => n), lidas.map(([id]) => conta(id)), 'tarefas por etapa');
+        igual(lidas.map(([id]) => andando(id)), lidas.map(([id]) => andando(id)).sort((a, b) => b - a), 'quem tem mais andando vem primeiro');
+        const numero = (n) => p.locator('[data-numeros] li').nth(n).locator('strong').innerText();
+        const todos = d.projetos.map((x) => conta(x.id));
+        igual([await numero(0), await numero(1), await numero(3)], [todos.reduce((n, c) => n + c[1], 0), todos.reduce((n, c) => n + c[2] + c[3] + c[4], 0), d.projetos.reduce((n, x) => n + x.semanas[7], 0)].map(String), 'números do alto');
+        await p.foto('140-projetos');
+        // O número de emperradas é o das tarefas que a pessoa acha abrindo cada projeto.
+        const emperradas = Number(await numero(2));
+        const porLinha = (await linhas.locator('td:nth-child(7) strong').allInnerTexts()).map(Number);
+        igual([porLinha.reduce((a, b) => a + b, 0), emperradas > 0], [emperradas, true], 'emperradas');
+        await p.getByRole('button', { name: /^Emperradas/ }).click();
+        igual([await linhas.count(), new URL(p.url()).search], [porLinha.length, '?so=emperradas'], 'só os que têm emperrada');
+        await p.foto('141-projetos-emperradas');
+        await p.reload();
+        await p.getByRole('button', { name: 'Ver todos' }).click();
+        igual(await linhas.count(), d.projetos.length, 'todos de novo');
+        // Clicar no número da etapa abre o painel já nela.
+        const alvo = lidas.find(([id]) => andando(id) > 3 && conta(id)[3] && d.projetos.find((x) => x.id === id).no_ar)[0];
+        await p.locator(`tr[data-projeto="${alvo}"] td[data-casa=em_staging]`).click();
+        const painel = p.getByRole('dialog');
+        await painel.getByRole('heading', { name: 'Atualizações publicadas' }).waitFor();
+        await p.waitForTimeout(250);
+        igual(await painel.locator('[data-faixa] > * > span:first-child').allInnerTexts(), conta(alvo).map(String), 'as etapas no painel');
+        const noAlto = () => painel.locator('[data-corpo-do-projeto]').evaluate((c) => c.querySelector('[data-lista=em_staging]').getBoundingClientRect().top - c.getBoundingClientRect().top);
+        certo(Math.abs(await noAlto()) < 40, `a etapa clicada fica no alto (${await noAlto()})`);
+        const barra = async () => (await painel.getByRole('button', { name: 'Fechar' }).boundingBox()).y;
+        certo(await barra() >= 0 && await barra() < 52, 'a barra com o fechar continua no alto');
+        await p.foto('142-projeto-na-etapa');
+        await painel.locator('[data-corpo-do-projeto]').evaluate((e) => e.scrollTo(0, 0));
+        await p.foto('143-projeto');
+        await painel.locator('[data-corpo-do-projeto]').evaluate((e) => e.scrollTo(0, 99999));
+        await p.foto('144-projeto-fim');
+        await painel.locator('[data-corpo-do-projeto]').evaluate((e) => e.scrollTo(0, 0));
+        await painel.locator('[data-faixa] button').last().click();
+        await p.waitForFunction(() => document.querySelector('[data-corpo-do-projeto]').scrollTop > 0);
+        await p.waitForTimeout(500);
+        certo(await barra() >= 0, 'nem ao clicar na etapa dentro do painel');
+        // A tarefa abre por cima, e fechar volta ao projeto.
+        const primeira = painel.locator('[data-na-lista]').first();
+        const t = await primeira.getAttribute('data-na-lista');
+        await primeira.click();
+        await p.getByRole('dialog').last().getByText(`#${t}`, { exact: true }).first().waitFor();
+        await p.keyboard.press('Escape');
+        await p.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 1);
+        await painel.getByRole('button', { name: 'Ver no quadro' }).click();
+        await p.locator('[data-quadro] article').first().waitFor();
+        igual(new URL(p.url()).searchParams.get('sistema'), String(alvo), 'o quadro já filtrado');
+        await p.goBack();
+        await painel.locator('[data-faixa]').waitFor();
+        await p.keyboard.press('Escape');
+        await p.waitForFunction(() => !location.search);
+        await p.goto(`${NORMAL}projetos?ver=999`);
+        await painel.getByText('Este projeto não existe mais.').waitFor();
+        igual(p.erros.filter((e) => !e.includes('status of 4')), [], 'erros');
+    },
+    async 'projetos no claro, no celular, no pior caso, carregando e com erro'() {
+        await Promise.all([['claro', NORMAL, { claro: true }], ['celular', NORMAL, { viewport: CELULAR }], ['pior', PIOR, {}], ['pior-celular', PIOR, { viewport: CELULAR, claro: true }], ['meio', PIOR, { viewport: { width: 900, height: 1000 } }]].map(async ([modo, base, opcoes]) => {
+            const p = await pagina(base + 'projetos', opcoes);
+            if (base === NORMAL) {
+                // Dois sem nada andando, e um deles nem fila tem.
+                await p.route('**/api/quadro', async (r) => { const v = await (await r.fetch()).json(); r.fulfill({ json: { ...v, tarefas: v.tarefas.filter((t) => t.sistema !== 4 && (t.sistema !== 7 || t.etapa === 'backlog')) } }); });
+                await p.reload();
+                await p.getByText('Sem nada em andamento').waitFor();
+            }
+            const foto = (nome) => p.screenshot({ path: `${prints}/${nome}-${modo}.png` });
+            const cabe = async (onde, corpo) => {
+                await p.semVazar(`${onde} (${modo})`);
+                const largo = await p.locator(corpo).evaluate((e) => e.scrollWidth - e.clientWidth);
+                certo(largo <= 0, `${onde} passa ${largo}px (${modo})`);
+            };
+            await p.locator('[data-ritmo]').first().waitFor();
+            await foto('145-projetos');
+            await cabe('projetos', '[data-corpo-dos-projetos]');
+            igual(await p.locator('[data-tabela] td, [data-projeto] [data-faixa] > *').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).length), 0, `texto por cima do vizinho (${modo})`);
+            await p.locator('[data-corpo-dos-projetos]').evaluate((e) => e.scrollTo(0, 99999));
+            await foto('146-projetos-fim');
+            await p.goto(`${base}projetos?ver=2`);
+            const painel = p.locator('[data-corpo-do-projeto]');
+            await painel.getByRole('heading', { name: 'Reuniões compartilhadas com você' }).waitFor();
+            await p.waitForTimeout(250);
+            await foto('147-projeto');
+            await cabe('projeto', '[data-corpo-do-projeto]');
+            const mais = painel.getByRole('button', { name: /^Mostrar mais/ }).first();
+            if (await mais.count()) await mais.click();
+            await painel.getByRole('heading', { name: 'Concluídas nas últimas 8 semanas' }).scrollIntoViewIfNeeded();
+            await foto('148-projeto-meio');
+            await painel.evaluate((e) => e.scrollTo(0, 99999));
+            await foto('149-projeto-fim');
+            await cabe('projeto aberto', '[data-corpo-do-projeto]');
+            igual(p.erros, [], `erros (${modo})`);
+        }));
+        const p = await pagina(NORMAL + 'projetos');
+        let soltar;
+        await p.route('**/api/projetos', async (r) => { await new Promise((ok) => (soltar = ok)); await r.abort(); });
+        await p.reload();
+        await p.locator('tr[data-projeto]').first().waitFor();
+        await p.foto('150-projetos-carregando');
+        while (!soltar) await p.waitForTimeout(20);
+        soltar();
+        await p.getByText('Não consegui trazer as concluídas').waitFor();
+        await p.foto('151-projetos-erro');
+        await p.unroute('**/api/projetos');
+        await p.getByRole('button', { name: 'Tentar de novo' }).click();
+        await p.locator('[data-ritmo]').first().waitFor();
+        await p.route('**/api/quadro', async (r) => { const v = await r.fetch(); r.fulfill({ json: { ...await v.json(), sistemas: [] } }); });
+        await p.reload().catch(() => {});
+        await p.getByText('Nenhum projeto ainda').waitFor();
+        await p.foto('152-projetos-vazio');
     },
 };
 

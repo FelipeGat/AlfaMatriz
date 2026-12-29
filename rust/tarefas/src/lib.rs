@@ -25,6 +25,8 @@ pub mod monitor;
 pub mod monitor_demo;
 pub mod produtos;
 pub mod produtos_demo;
+pub mod projetos;
+pub mod projetos_demo;
 pub mod registro;
 pub mod regras;
 pub mod servidor;

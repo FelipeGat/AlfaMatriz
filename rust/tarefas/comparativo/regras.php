@@ -273,7 +273,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', 'projetos' => '/vixcard/projetos', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -411,6 +411,9 @@ $lerDaSessao = function (string $quem) use ($db, &$gente) {
 $tier = fn (int $s, ?int $r, string $n, string $base, ?int $inc, ?string $exc, ?int $lim, int $ordem, string $de = '2026-01-01', ?string $ate = null) => por('precos_atacado', ['sistema_id' => $s, 'revenda_id' => $r, 'nome' => $n, 'preco_base' => $base, 'unidades_inclusas' => $inc, 'valor_excedente_unidade' => $exc, 'limite_unidades' => $lim, 'ordem' => $ordem, 'vigencia_inicio' => $de, 'vigencia_fim' => $ate]);
 if (getenv('SO') === 'faturamento') {
     goto faturamento;
+}
+if (getenv('SO') === 'projetos') {
+    goto projetos;
 }
 
 // Arquivos de verdade.
@@ -1553,6 +1556,48 @@ foreach ($login as $q => $l) {
     confere("produtos: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/produtos', [$l['cookie']])[0], pedir('GET', RUST.'/api/produtos/porta', [$l['cookie']])[0] < 300]);
 }
 
+// ---- projetos -------------------------------------------------------------------------------
+// A tela mudou de desenho, mas os números que as duas mostram têm de bater.
+projetos:
+foreach ([[$gym, 'em_desenvolvimento', null], [$gym, 'em_staging', '2026-01-02'], [$gym, 'concluida', null], [$gym, 'concluida', null], [$gym, 'cancelada', null], [$control, 'em_producao', null], [$control, 'backlog', '2026-01-02'], [$control, 'concluida', null]] as $i => [$s, $e, $prazo]) {
+    $t = por('tarefas', ['titulo' => "Projeto $i", 'tipo' => 'operacional', 'prioridade' => 'media', 'status' => $e, 'criado_por_id' => $ana, 'sistema_id' => $s, 'prazo' => $prazo, 'created_at' => '2026-01-01 10:00:00', 'updated_at' => '2026-01-01 10:00:00']);
+    por('tarefa_eventos', ['tarefa_id' => $t, 'user_id' => $ana, 'para_status' => $e, 'entrou_em' => '2026-01-01 10:00:00']);
+}
+copiar(['tarefas', 'tarefa_eventos', 'sistemas']);
+sleep(3); // O quadro do Rust olha o banco de tempos em tempos.
+$html = pedir('GET', PHP_.'/vixcard/projetos', [$login['ana']['cookie']])[1];
+$q = json_decode(pedir('GET', RUST.'/api/quadro', [$login['ana']['cookie']])[1], true);
+$p = json_decode(pedir('GET', RUST.'/api/projetos', [$login['ana']['cookie']])[1], true);
+$nomes = array_column($q['sistemas'], 'nome', 'id');
+$php = $rust = [];
+foreach (achar($html, '//h2/ancestor::a[1]') as $a) {
+    preg_match('~(\d+)/\d+ concluídas~u', $limpo($a), $m);
+    $php[$limpo($a->getElementsByTagName('h2')[0])] = (int) $m[1];
+}
+foreach ($p['projetos'] as $x) {
+    $rust[$nomes[$x['id']]] = $x['concluidas'];
+}
+ksort($php);
+ksort($rust);
+confere('projetos: concluídas de cada um dos '.count($php), $php, $rust);
+$dela = array_filter($q['tarefas'], fn ($t) => isset($t['sistema']) && in_array($t['sistema'], array_column($p['projetos'], 'id'), true));
+$andando = count(array_filter($dela, fn ($t) => in_array($t['etapa'], ['em_desenvolvimento', 'em_revisao', 'em_staging', 'em_producao'], true)));
+// O PHP tira da conta a primeira tarefa do sistema, se ela ainda está na fila.
+$maes = array_column($db->query("SELECT MIN(id) id FROM teste.tarefas WHERE tarefa_pai_id IS NULL AND deleted_at IS NULL AND arquivada_em IS NULL AND status<>'cancelada' GROUP BY sistema_id")->fetchAll(PDO::FETCH_ASSOC), 'id');
+$vencidas = count(array_filter($dela, fn ($t) => isset($t['prazo']) && $t['prazo'] < date('Y-m-d') && ! (in_array($t['id'], array_map(intval(...), $maes), true) && in_array($t['etapa'], ['aberta', 'backlog'], true))));
+$topo = [];
+foreach (achar($html, '//p[contains(@class,"text-[21px]")]') as $n) {
+    $topo[] = (int) $limpo($n);
+}
+confere("projetos: quantos, andando e com prazo vencido (".implode(', ', array_slice($topo, 0, 3)).')', array_slice($topo, 0, 3), [count($p['projetos']), $andando, $vencidas]);
+foreach ($login as $n => $l) {
+    $s = pedir('GET', PHP_.'/vixcard/projetos', [$l['cookie']])[0];
+    confere("projetos: $n abre ($s)", [$s, $s === 200], [pedir('GET', RUST.'/api/projetos', [$l['cookie']])[0], pedir('GET', RUST.'/api/projetos/porta', [$l['cookie']])[0] < 300]);
+}
+if (getenv('SO') === 'projetos') {
+    exit($falhas ? 1 : 0);
+}
+
 // ---- faturamento ----------------------------------------------------------------------------
 faturamento:
 $lerSessao = $lerDaSessao;
@@ -1626,6 +1671,11 @@ $fechar = function (string $nome, string $q, string $mes) use ($simples, $doMes)
 $fechar('sem poder', 'tudo', '2026-01');
 $fechar('sem ver a tela', 'bia', '2026-01');
 foreach (['2026-01' => 'com vencimento em fevereiro', '2026-02' => 'com módulo que começa e outro que acaba', '2026-03' => 'com módulos que já acabaram', '2025-12' => 'da virada do ano', date('Y-m') => 'do mês de hoje', '2028-01' => 'com vencimento em ano bissexto'] as $mes => $nome) {
+    // No dia 29, 30 ou 31 o PHP lê o mês que não tem esse dia como o seguinte (`createFromFormat('Y-m')`): aí não serve de gabarito.
+    if ((int) date('j') > (int) date('t', strtotime("$mes-01"))) {
+        echo "pulado faturamento: $mes ($nome), que o PHP lê errado hoje, dia ".date('j')."\n";
+        continue;
+    }
     $feitas = $fechar($nome, $mes === '2026-02' ? 'fecha' : 'ana', $mes);
     $gravado = (int) um("SELECT COUNT(*) FROM teste.cobrancas WHERE competencia='$mes'");
     confere("faturamento: $mes tem $gravado cobranças", [true, $gravado], [$feitas > 1, $feitas]);
@@ -1639,7 +1689,7 @@ foreach (['2026-01' => 'com vencimento em fevereiro', '2026-02' => 'com módulo 
         })());
 }
 // Uma sai pela tela nova, e o fechamento do fim do mês, no PHP, completa só o que faltou: o resultado é o mesmo de fechar tudo de uma vez.
-$mes = '2026-05';
+$mes = '2026-05'; // Tem 31 dias: o PHP acerta em qualquer dia.
 $doSul = array_values(array_filter($doMes($mes)['revendas'], fn ($r) => $r['id'] === $sul))[0];
 [$s] = pedir('POST', RUST.'/api/faturamento', [$login['ana']['cookie'], 'X-CSRF-TOKEN: '.$login['ana']['token'], 'Content-Type: application/json'], json_encode(['competencia' => $mes, 'revendas' => [['id' => $sul, 'total' => $doSul['total']]]]));
 foreach (['teste', 'rust'] as $onde) {

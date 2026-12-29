@@ -75,7 +75,7 @@ const DO_VIGIA: &str = "CAST(EXISTS (SELECT 1 FROM users v WHERE v.id = t.criado
     AND v.email = 'vigia-de-logs@alfamatriz.interno') AS SIGNED)";
 
 /// Quando a tarefa `t` foi encerrada pela última vez. A que não tem linha do tempo vale pela última mexida.
-const FIM: &str = "COALESCE((SELECT MAX(e.entrou_em) FROM tarefa_eventos e
+pub(crate) const FIM: &str = "COALESCE((SELECT MAX(e.entrou_em) FROM tarefa_eventos e
     WHERE e.tarefa_id = t.id AND e.para_status IN ('concluida','cancelada')), t.updated_at)";
 
 impl Banco {

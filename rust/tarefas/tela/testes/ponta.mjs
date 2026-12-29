@@ -1863,6 +1863,55 @@ const testes = {
         await p.foto('63-faturamento-apagada');
         await sql(semFaturamento);
     },
+    async 'projetos: ao vivo, concluir conta no ritmo, a agenda e as reuniões de cada um'() {
+        await sql('DELETE FROM secretario_reunioes; DELETE FROM secretario_reuniao_participantes; DELETE FROM compromissos; DELETE FROM atualizacoes');
+        await sql("UPDATE tarefas SET deleted_at=NOW() WHERE deleted_at IS NULL");
+        const [a, b] = [await nasceu('Relatório do mês', { status: 'em_producao', tipo: 'operacional', responsavel_id: 1 }), await nasceu('Fila', { status: 'backlog' })];
+        const p = await como(1);
+        await p.getByRole('link', { name: 'Projetos' }).first().click();
+        await p.waitForFunction(() => location.pathname.endsWith('/projetos'));
+        const gym = p.locator('tr[data-projeto="7"]');
+        const casas = () => gym.locator('td.casa').evaluateAll((l) => l.map((e) => Number(e.textContent.trim())));
+        await chega('as etapas', casas, [1, 0, 0, 0, 1]);
+        igual(await p.locator('tr[data-projeto]').count(), 2, 'os dois sistemas');
+        await gym.getByText('Ana', { exact: true }).waitFor();
+        // Outra pessoa trava uma: aparece sozinho, sem recarregar.
+        await sql(`UPDATE tarefas SET bloqueado_em=${AGORA}, bloqueio_motivo='Sem acesso', updated_at=${AGORA} WHERE id=?`, [b]);
+        await gym.getByText('1 travada').waitFor();
+        // Concluir tira da esteira e entra no ritmo da semana.
+        const feitas = () => gym.locator('[data-ritmo]').count();
+        const antes = await um("SELECT COUNT(*) FROM tarefas WHERE status='concluida' AND deleted_at IS NULL");
+        igual([antes, await feitas()], [0, 0], 'nada concluído ainda');
+        await sql(`UPDATE tarefas SET status='concluida', updated_at=${AGORA} WHERE id=?; UPDATE tarefa_eventos SET saiu_em=${AGORA} WHERE tarefa_id=? AND saiu_em IS NULL; INSERT INTO tarefa_eventos (tarefa_id,user_id,para_status,entrou_em) VALUES (?,1,'concluida',${AGORA})`, [a, a, a]);
+        await chega('saiu da esteira', casas, [1, 0, 0, 0, 0]);
+        await gym.locator('[data-ritmo]').waitFor();
+        igual(await gym.locator('td:nth-child(8) strong').innerText(), '1', 'concluída conta em 7 dias');
+        await p.getByText('Sem nada em andamento').waitFor();
+        // O painel: a agenda, a reunião e a concluída.
+        await sql(`INSERT INTO compromissos (id,titulo,categoria,data,hora,data_fim,hora_fim,criado_por_id,sistema_id) VALUES (900,'Mostrar o relatório','cliente',CURDATE()+INTERVAL 3 DAY,'10:00',CURDATE()+INTERVAL 3 DAY,'11:00',1,7);
+            INSERT INTO secretario_reunioes (id,user_id,titulo,resumo,origem,mime,tamanho,sha256,sistema_id,created_at) VALUES (5,3,'Conversa com o cliente','O combinado.','web','a',1,'a',7,${AGORA}); INSERT INTO secretario_reuniao_participantes (reuniao_id,user_id) VALUES (5,1)`);
+        await gym.click();
+        await p.painel.getByText('Mostrar o relatório').waitFor();
+        await p.painel.locator('[data-na-lista]').getByText('Travada', { exact: true }).waitFor();
+        await p.painel.getByText('Relatório do mês').waitFor();
+        igual(await p.painel.getByRole('link', { name: /Conversa com o cliente/ }).getAttribute('href'), `http://127.0.0.1:${8190 + parte}/reunioes-compartilhadas/5`, 'reunião compartilhada');
+        await p.foto('64-projeto');
+        // Quem não participou não vê a reunião; quem não vê a Agenda não vê o compromisso.
+        await sql('DELETE FROM perfil_permissao WHERE perfil_id=2 AND permissao_id=3');
+        const v = await como(2);
+        await v.goto(`${URL_}projetos?ver=7`);
+        await v.painel.getByText('Relatório do mês').waitFor();
+        igual([await v.painel.getByText('Mostrar o relatório').count(), await v.painel.getByText('Conversa com o cliente').count()], [0, 0], 'só o que é de cada um');
+        const h = await (await v.request.get(`${URL_}api/projetos/7`)).json();
+        igual([h.compromissos.length, h.reunioes.length], [0, 0], 'nem pela porta');
+        await sql('INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar) VALUES (2,3,1,1,1)');
+        // Sem ver as tarefas, não há projetos.
+        await sql('UPDATE perfil_permissao SET ler=0 WHERE perfil_id=2 AND permissao_id=1');
+        const status = [];
+        for (const c of ['api/projetos', 'api/projetos/porta', 'api/projetos/7']) status.push((await v.request.get(`${URL_}${c}`)).status());
+        igual(status, [403, 403, 403], 'quem não vê as tarefas');
+        await sql('UPDATE perfil_permissao SET ler=1 WHERE perfil_id=2 AND permissao_id=1; DELETE FROM compromissos; DELETE FROM secretario_reunioes; DELETE FROM secretario_reuniao_participantes');
+    },
     async 'faturamento: quem só lê e quem não vê, e o aviso de quem gerou'() {
         await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'faturamento','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir) VALUES (1,20,1,1),(2,20,1,0); DELETE FROM perfil_permissao WHERE perfil_id=2 AND permissao_id IN (9); ${cenarioDoFaturamento}`);
         const p = await como(2);

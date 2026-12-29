@@ -40,6 +40,8 @@ use crate::faturamento_demo;
 use crate::funil::{self, Funil, Historia};
 use crate::funil_demo;
 use crate::produtos::{self, Catalogo};
+use crate::projetos::{Historia as HistoriaDoProjeto, Projetos};
+use crate::projetos_demo;
 use crate::produtos_demo;
 use crate::registro::{self, PESSOA};
 use crate::manutencao::{self, Atualizacoes, Erros, Programada};
@@ -358,6 +360,9 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/faturamento", get(faturamento).post(gerar_faturamento))
         .route("/api/faturamento/porta", get(porta_do_faturamento))
         .route("/api/faturamento/planilha", get(planilha_do_faturamento))
+        .route("/api/projetos", get(os_projetos))
+        .route("/api/projetos/porta", get(porta_dos_projetos))
+        .route("/api/projetos/{id}", get(historia_do_projeto))
         .route("/marcas/{slug}", get(marca));
     if matches!(estado.fonte, Fonte::Demo(_)) {
         rotas = rotas.route("/demo/simular", post(simular));
@@ -1659,6 +1664,27 @@ async fn gerar_faturamento(w: Escrita, Json(p): Json<faturamento::Pedido>) -> Re
     }
     w.tocar_sinos().await;
     Ok(aviso(frase))
+}
+
+// ---- Projetos -------------------------------------------------------------------------------
+
+async fn porta_dos_projetos(_: Leitor) -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
+async fn os_projetos(State(e): State<Estado>, _: Leitor) -> Resposta<Json<Projetos>> {
+    Ok(Json(match &e.fonte {
+        Fonte::Demo(demo) => projetos_demo::projetos(&e.publicador.atual(), registro::agora().date(), demo.1),
+        Fonte::Banco { banco, .. } => banco.projetos().await?,
+    }))
+}
+
+async fn historia_do_projeto(State(e): State<Estado>, l: Leitor, Path(id): Path<Id>) -> Resposta<Json<HistoriaDoProjeto>> {
+    let historia = match &e.fonte {
+        Fonte::Demo(demo) => projetos_demo::historia(&e.publicador.atual(), id, registro::agora().date(), demo.1),
+        Fonte::Banco { banco, .. } => banco.historia_do_projeto(id, l.quem()).await?,
+    };
+    historia.map(Json).ok_or(Falha::Acao(Erro::NaoAchou("Este projeto não existe mais.")))
 }
 
 // ---- o Monitor ------------------------------------------------------------------------------

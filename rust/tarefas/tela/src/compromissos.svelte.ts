@@ -107,6 +107,8 @@ export type Horario = Pick<Compromisso, 'data' | 'hora' | 'data_fim' | 'hora_fim
 /** Terminar à meia-noite em ponto é ocupar um dia só, até o fim dele. */
 export const terminaAMeiaNoite = (c: Horario) => c.hora_fim === '00:00' && diasEntre(c.data, c.data_fim) === 1;
 export const viraANoite = (c: Horario) => c.data !== c.data_fim && minutos(c.hora_fim) <= minutos(c.hora) && !terminaAMeiaNoite(c);
+/** O compromisso ligado a uma tarefa ou a um projeto, fora da Agenda. */
+export const itemDe = (c: Compromisso): Item => ({ chave: `c${c.id}`, dia: c.data, ordem: '', titulo: c.titulo, rotulo: c.data === c.data_fim ? quando(c) : `até ${diaEMes(c.data_fim)}`, meta: nomes(c.pessoas), cor: corDe(c), compromisso: c });
 /** O último dia que ele ocupa: é nele que fica a borda de estender. */
 export const ultimoDia = (c: Horario) => (terminaAMeiaNoite(c) ? c.data : c.data_fim);
 /** "sex, 25/12, 10:00–11:00", "25/12 a 27/12, 10:00–11:00" ou "25/12 às 22:00 até 26/12 às 01:30". */

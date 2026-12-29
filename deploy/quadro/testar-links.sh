@@ -73,6 +73,9 @@ ve 'faturamento de um mês'    '302 /quadro/faturamento?competencia=2026-11' "$S
 ve 'faturamento: a planilha antiga é do PHP' 'php GET /faturamento?exportar=csv' "$S/faturamento?exportar=csv"
 ve 'faturamento: gerar é do PHP'  'php POST /faturamento/gerar' -X POST $S/faturamento/gerar
 for r in 401 403 500; do ve "faturamento com $r fica no PHP" 'php GET /faturamento?competencia=2026-11' -b "r=$r" "$S/faturamento?competencia=2026-11"; done
+ve 'projetos'                 '302 /quadro/projetos' $S/vixcard/projetos
+ve 'projetos: a pasta antiga' '302 /quadro/projetos' "$S/vixcard/projetos?pasta=alfa"
+for r in 401 403 500; do ve "projetos com $r fica no PHP" 'php GET /vixcard/projetos?pasta=alfa' -b "r=$r" "$S/vixcard/projetos?pasta=alfa"; done
 ve 'funil'                     '302 /quadro/funil' $S/leads
 ve 'agenda'                    '302 /quadro/agenda?d=1' "$S/agenda?d=1"
 ve 'monitor'                   '302 /quadro/monitor?ver=incidentes' $S/monitor/incidentes

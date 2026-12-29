@@ -120,6 +120,15 @@ impl Banco {
     }
 }
 
+/// Os próximos de um sistema: os dele e os das tarefas dele.
+pub async fn do_sistema(c: &mut MySqlConnection, sistema: Id, hoje: NaiveDate) -> sqlx::Result<Vec<Compromisso>> {
+    let mut q = QueryBuilder::<MySql>::new(COLUNAS);
+    q.push("WHERE c.data_fim >= ").push_bind(hoje).push(" AND (c.sistema_id = ").push_bind(sistema);
+    q.push(" OR c.tarefa_id IN (SELECT t.id FROM tarefas t WHERE t.deleted_at IS NULL AND t.sistema_id = ").push_bind(sistema);
+    q.push(")) ORDER BY c.data, c.hora, c.id LIMIT 5");
+    q.build().fetch_all(c).await?.iter().map(da_linha).collect()
+}
+
 /// As reuniões ligadas a uma tarefa, de qualquer data.
 pub async fn reunioes(c: &mut MySqlConnection, tarefa: Id) -> sqlx::Result<Vec<Compromisso>> {
     let mut q = QueryBuilder::<MySql>::new(COLUNAS);

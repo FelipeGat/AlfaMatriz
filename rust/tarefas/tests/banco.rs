@@ -535,3 +535,63 @@ async fn o_link_do_t3_e_de_uma_conta_so() {
     gravar(&dono, None).await.unwrap();
     assert_eq!(gravado().await, None);
 }
+
+#[tokio::test]
+async fn projetos_ritmo_e_historia() {
+    let Some(banco) = preparar("projetos").await else { return };
+    // Oito é inativo e nove é da VixCard: nenhum dos dois é projeto da casa.
+    banco
+        .pool()
+        .execute(sqlx::raw_sql(
+            "SET @hoje = DATE(UTC_TIMESTAMP() - INTERVAL 3 HOUR);
+             INSERT INTO sistemas (id,nome,slug,ativo,natureza) VALUES (8,'Parado','parado',0,'produto'),(9,'Vix','vix',1,'vixcard'),(10,'Interno','interno',1,'interno');
+             INSERT INTO tarefas (id,titulo,tipo,prioridade,status,criado_por_id,responsavel_id,sistema_id,created_at,updated_at,deleted_at,arquivada_em) VALUES
+               (20,'Hoje','bug','media','concluida',1,2,7,@hoje,@hoje,NULL,NULL),
+               (21,'Seis dias','bug','media','concluida',1,2,7,@hoje,@hoje,NULL,NULL),
+               (22,'Sete dias','bug','media','concluida',1,2,7,@hoje,@hoje,NULL,NULL),
+               (23,'55 dias','bug','media','concluida',1,2,7,@hoje,@hoje,NULL,NULL),
+               (24,'56 dias','bug','media','concluida',1,2,7,@hoje,@hoje,NULL,NULL),
+               (25,'Apagada','bug','media','concluida',1,2,7,@hoje,@hoje,@hoje,NULL),
+               (26,'Arquivada','bug','media','concluida',1,2,7,@hoje,@hoje,NULL,@hoje),
+               (27,'Cancelada','bug','media','cancelada',1,2,7,@hoje,@hoje,NULL,NULL),
+               (28,'Do inativo','bug','media','concluida',1,2,8,@hoje,@hoje,NULL,NULL);
+             INSERT INTO tarefa_eventos (tarefa_id,user_id,para_status,entrou_em) VALUES
+               (20,1,'concluida',@hoje + INTERVAL 10 MINUTE),(21,1,'concluida',@hoje - INTERVAL 6 DAY),(22,1,'concluida',@hoje - INTERVAL 7 DAY + INTERVAL 23 HOUR),
+               (23,1,'concluida',@hoje - INTERVAL 55 DAY),(24,1,'concluida',@hoje - INTERVAL 56 DAY),(25,1,'concluida',@hoje),(26,1,'concluida',@hoje),(27,1,'cancelada',@hoje),(28,1,'concluida',@hoje);
+             INSERT INTO atualizacoes (id,sistema_id,titulo,data,versao,texto,chave) VALUES
+               (11,7,'Velha','2026-12-01','v1','a','a'),(12,7,'Nova','2026-12-20','v3','b','b'),(1,7,'Mesmo dia, antes','2026-12-20','v2','c','c');
+             INSERT INTO compromissos (id,titulo,categoria,data,hora,data_fim,hora_fim,criado_por_id,sistema_id,tarefa_id) VALUES
+               (1,'Do sistema','cliente',@hoje + INTERVAL 2 DAY,'10:00','2099-01-01','11:00',1,7,NULL),
+               (2,'Da tarefa','interna',@hoje + INTERVAL 1 DAY,'10:00','2099-01-01','11:00',1,NULL,1),
+               (3,'Passado','interna',@hoje - INTERVAL 1 DAY,'10:00',@hoje - INTERVAL 1 DAY,'11:00',1,7,NULL),
+               (4,'De outro','interna',@hoje,'10:00','2099-01-01','11:00',1,10,NULL);
+             INSERT INTO secretario_reunioes (id,user_id,titulo,origem,mime,tamanho,sha256,sistema_id,created_at) VALUES
+               (1,1,'Com a Bia','web','a',1,'a',7,@hoje),(2,1,'Só da Ana','web','a',1,'b',7,@hoje),(3,1,'De outro sistema','web','a',1,'c',10,@hoje);
+             INSERT INTO secretario_reuniao_participantes (reuniao_id,user_id) VALUES (1,2),(1,1),(3,2);",
+        ))
+        .await
+        .unwrap();
+    let d = banco.projetos().await.unwrap();
+    assert_eq!(d.projetos.iter().map(|p| p.id).collect::<Vec<_>>(), [7, 10]);
+    let gym = &d.projetos[0];
+    assert_eq!((gym.semanas, gym.concluidas), ([1, 0, 0, 0, 0, 0, 1, 2], 5));
+    let no_ar = gym.no_ar.as_ref().unwrap();
+    assert_eq!((no_ar.data.to_string().as_str(), no_ar.versao.as_deref()), ("2026-12-20", Some("v3")));
+    assert_eq!((d.projetos[1].concluidas, &d.projetos[1].no_ar), (0, &None));
+
+    let mut bia = Quem { id: 2, ler: true, ..Quem::default() };
+    let h = banco.historia_do_projeto(7, &bia).await.unwrap().unwrap();
+    assert_eq!(h.concluidas.iter().map(|t| t.id).collect::<Vec<_>>(), [20, 21, 22, 23, 24]);
+    assert_eq!(h.publicadas.iter().map(|p| p.versao.as_deref().unwrap()).collect::<Vec<_>>(), ["v3", "v2", "v1"]);
+    assert!(h.compromissos.is_empty(), "sem a Agenda, não vê os compromissos");
+    assert_eq!(h.reunioes.iter().map(|r| r.titulo.as_str()).collect::<Vec<_>>(), ["Com a Bia"]);
+    bia.agenda.ler = true;
+    let h = banco.historia_do_projeto(7, &bia).await.unwrap().unwrap();
+    assert_eq!(h.compromissos.iter().map(|c| c.id).collect::<Vec<_>>(), [2, 1]);
+    for (quem, por) in [(1, "a própria não se compartilha"), (3, "quem não participou")] {
+        assert!(banco.historia_do_projeto(7, &Quem { id: quem, ..bia.clone() }).await.unwrap().unwrap().reunioes.is_empty(), "{por}");
+    }
+    for fora in [8, 9, 999] {
+        assert!(banco.historia_do_projeto(fora, &bia).await.unwrap().is_none());
+    }
+}
