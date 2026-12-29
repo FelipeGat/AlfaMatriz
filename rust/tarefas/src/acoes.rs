@@ -201,7 +201,7 @@ pub(crate) struct Aviso {
     /// Leva a este dia da Agenda, e não ao quadro.
     dia: Option<NaiveDate>,
     /// Leva a esta tela do AlfaMatriz, e não ao quadro.
-    caminho: Option<&'static str>,
+    caminho: Option<String>,
     tarefa: Option<Id>,
 }
 
@@ -216,12 +216,18 @@ impl Aviso {
     /// O lead que virou cliente: o aviso leva aos clientes.
     pub(crate) fn do_funil(titulo: String, meta: String) -> Self {
         let aviso = Aviso::novo("lead_convertido", "marca", "trending-up", 0, titulo).meta(meta);
-        Aviso { caminho: Some("/clientes"), tarefa: None, ..aviso }
+        Aviso { caminho: Some("/clientes".into()), tarefa: None, ..aviso }
     }
     /// Um aviso sobre um cliente: leva à lista deles.
     pub(crate) fn dos_clientes(tipo: &'static str, nivel: &'static str, icone: &'static str, titulo: String, meta: String) -> Self {
         let aviso = Aviso::novo(tipo, nivel, icone, 0, titulo).meta(meta);
-        Aviso { caminho: Some("/clientes"), tarefa: None, ..aviso }
+        Aviso { caminho: Some("/clientes".into()), tarefa: None, ..aviso }
+    }
+    /// O fechamento do mês: leva ao Faturamento daquele mês.
+    pub(crate) fn do_faturamento(competencia: &str, cobrancas: usize, total: &str) -> Self {
+        let titulo = format!("Faturamento de {competencia} gerado: {cobrancas} cobrança(s)");
+        let aviso = Aviso::novo("faturamento", "marca", "banknotes", 0, titulo).meta(format!("{total} em licenciamento"));
+        Aviso { caminho: Some(format!("/faturamento?competencia={competencia}")), tarefa: None, ..aviso }
     }
     pub(crate) fn meta(mut self, meta: impl Into<String>) -> Self {
         self.meta = Some(meta.into());
@@ -364,7 +370,7 @@ impl Acao {
             }
             format!("{}…", t.chars().take(254).collect::<String>().trim_end())
         };
-        let rota = match (a.dia, a.caminho) {
+        let rota = match (a.dia, &a.caminho) {
             (Some(dia), _) => format!("{}/agenda?em={dia}", self.casa.url),
             (_, Some(caminho)) => format!("{}{caminho}", self.casa.url),
             _ => self.casa.rota() + if a.esperando { "?esperando=1" } else { "" },

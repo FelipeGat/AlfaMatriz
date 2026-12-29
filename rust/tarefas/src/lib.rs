@@ -13,6 +13,8 @@ pub mod conversa;
 pub mod demo;
 pub mod detalhe;
 pub mod dominio;
+pub mod faturamento;
+pub mod faturamento_demo;
 pub mod funil;
 pub mod funil_demo;
 pub mod manutencao;

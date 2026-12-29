@@ -271,6 +271,18 @@ pub const PRECO: Modelo = Modelo {
     textos: &["nome", "preco_base", "valor_excedente_unidade", "vigencia_inicio", "vigencia_fim"],
 };
 
+pub const COBRANCA: Modelo = Modelo {
+    tabela: "cobrancas",
+    classe: "App\\Models\\Cobranca",
+    recurso: "cobrancas",
+    nome: "descricao",
+    corta_o_nome: false,
+    inteiros: &["revenda_id", "cliente_id", "sistema_id", "conta_financeira_id"],
+    textos: &[
+        "descricao", "valor", "data_vencimento", "data_pagamento", "valor_pago", "status", "tipo", "competencia", "forma_pagamento", "detalhamento",
+    ],
+};
+
 /// `ordem` é posição na tela, não conteúdo. Menos no preço, em que ela decide qual deles vale.
 /// O link do T3 é de uma pessoa só, e a auditoria não.
 fn fora_da_auditoria(m: &Modelo, campo: &str) -> bool {
@@ -456,6 +468,23 @@ pub async fn anotar(
     descricao: &str,
     alteracoes: Option<Map<String, Value>>,
 ) -> sqlx::Result<()> {
+    escrever(c, quem, m.recurso, Some((m.classe, id)), acao, descricao, alteracoes).await
+}
+
+/// O que não é de um registro só: um fechamento, por exemplo.
+pub async fn anotar_solta(c: &mut MySqlConnection, quem: &Quem, recurso: &'static str, acao: &'static str, descricao: &str) -> sqlx::Result<()> {
+    escrever(c, quem, recurso, None, acao, descricao, None).await
+}
+
+async fn escrever(
+    c: &mut MySqlConnection,
+    quem: &Quem,
+    recurso: &'static str,
+    alvo: Option<(&'static str, Id)>,
+    acao: &'static str,
+    descricao: &str,
+    alteracoes: Option<Map<String, Value>>,
+) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO auditorias (user_id, usuario_nome, recurso, acao, auditavel_type, auditavel_id, descricao,
                                  alteracoes, ip, agente, created_at)
@@ -463,10 +492,10 @@ pub async fn anotar(
     )
     .bind(quem.id)
     .bind(&quem.nome)
-    .bind(m.recurso)
+    .bind(recurso)
     .bind(acao)
-    .bind(m.classe)
-    .bind(id)
+    .bind(alvo.map(|a| a.0))
+    .bind(alvo.map(|a| a.1))
     .bind(descricao)
     .bind(alteracoes.map(|a| Value::Object(a).to_string()))
     .bind(&quem.ip)

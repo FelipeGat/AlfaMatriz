@@ -1083,6 +1083,109 @@ const testes = {
         await p.getByText('Nenhum produto cadastrado').waitFor();
         await p.foto('120-produtos-vazio');
     },
+    async 'faturamento: números, meses, escolher e conferir'() {
+        const p = await pagina(NORMAL + 'faturamento');
+        const d = await (await fetch(NORMAL + 'api/faturamento')).json();
+        const abertas = d.revendas.filter((r) => !r.cobranca && r.total > 0);
+        const real = (c) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: c % 100 ? 2 : 0 }).format(c / 100);
+        const soma = (l) => l.reduce((n, r) => n + r.total, 0);
+        const mes = p.getByRole('combobox', { name: 'Mês do faturamento' });
+        igual([await p.title(), await p.locator('h1').innerText()], ['Faturamento', 'Faturamento'], 'título');
+        igual(await p.locator('[data-revenda]').count(), d.revendas.length, 'todas as revendas');
+        igual(await p.locator('[data-total]').allInnerTexts(), d.revendas.map((r) => (r.total ? real(r.total) : '—')), 'totais');
+        certo((await p.locator('[data-numeros]').innerText()).includes(real(soma(d.revendas))), 'total do mês');
+        await p.foto('121-faturamento');
+        await p.getByRole('region', { name: abertas[0].nome }).getByRole('button', { name: /^Ver os/ }).click();
+        await p.locator('[data-clientes]').getByText('Tem contrato').first().waitFor();
+        await p.waitForTimeout(250);
+        await p.foto('122-faturamento-clientes');
+        await p.getByRole('checkbox', { name: `Gerar a cobrança de ${abertas[0].nome}` }).uncheck();
+        await p.getByRole('button', { name: `Gerar ${abertas.length - 1} cobranças` }).click();
+        const c = p.getByRole('dialog');
+        igual(await c.locator('li').getByText(abertas[0].nome).count(), 0, 'a desmarcada não vai');
+        certo((await c.innerText()).includes(real(soma(abertas.slice(1)))), 'total da conferência');
+        await p.waitForTimeout(250);
+        await p.foto('123-faturamento-conferir');
+        // A demonstração não grava: a recusa aparece na própria janela.
+        await c.getByRole('button', { name: /^Gerar/ }).click();
+        await c.getByRole('alert').waitFor();
+        await p.keyboard.press('Escape');
+        await c.waitFor({ state: 'detached' });
+        await p.getByRole('button', { name: 'Marcar todas' }).click();
+        await p.getByRole('button', { name: 'Desmarcar todas' }).click();
+        igual(await p.getByRole('button', { name: 'Escolha uma revenda' }).isDisabled(), true, 'sem nenhuma, não gera');
+        await p.getByRole('button', { name: /^Clientes sem preço/ }).click();
+        igual(await p.locator('[data-revenda]').count(), d.revendas.filter((r) => r.linhas.some((l) => l.situacao === 'sem_preco')).length, 'só as sem preço');
+        await p.foto('124-faturamento-sem-preco');
+        await p.getByRole('button', { name: 'Mês anterior' }).click();
+        await p.locator('[data-corpo-do-faturamento][aria-busy=false]').waitFor();
+        igual(new URL(p.url()).search, `?competencia=${await mes.inputValue()}`, 'o endereço diz o mês');
+        igual(await p.getByRole('button', { name: /^Gerar/ }).count(), 0, 'mês todo cobrado não gera');
+        await p.foto('125-faturamento-passado');
+        await p.reload();
+        igual(await mes.inputValue(), new URL(p.url()).searchParams.get('competencia'), 'F5 fica no mês');
+        await p.getByRole('button', { name: 'Mês seguinte' }).click();
+        await p.waitForFunction(() => !location.search);
+        await p.getByRole('button', { name: 'Mês seguinte' }).click();
+        await p.getByText('Este mês ainda não começou').waitFor();
+        await p.getByRole('button', { name: 'Ver preços' }).first().click();
+        await p.waitForFunction(() => location.pathname === '/produtos');
+        await p.goBack();
+        await p.locator('[data-corpo-do-faturamento]').waitFor();
+        igual(await p.locator('h1').innerText(), 'Faturamento', 'o voltar volta');
+        await p.goto(`${NORMAL}faturamento?competencia=2026-99`);
+        await p.locator('[data-revenda]').first().waitFor();
+        igual(await mes.inputValue(), d.atual, 'mês torto no endereço abre o de hoje');
+        igual(p.erros.filter((e) => !e.includes('status of 4')), [], 'erros');
+    },
+    async 'faturamento no claro, no celular, no pior caso, carregando e com erro'() {
+        await Promise.all([['claro', NORMAL, { claro: true }], ['celular', NORMAL, { viewport: CELULAR }], ['pior', PIOR, {}], ['pior-celular', PIOR, { viewport: CELULAR, claro: true }], ['meio', PIOR, { viewport: { width: 900, height: 1000 } }]].map(async ([modo, base, opcoes]) => {
+            const p = await pagina(base + 'faturamento', opcoes);
+            const foto = (nome) => p.screenshot({ path: `${prints}/${nome}-${modo}.png` });
+            const cabe = async (onde, corpo) => {
+                await p.semVazar(`${onde} (${modo})`);
+                const largo = await p.locator(corpo).evaluate((e) => e.scrollWidth - e.clientWidth);
+                certo(largo <= 0, `${onde} passa ${largo}px (${modo})`);
+            };
+            await foto('130-faturamento');
+            await cabe('faturamento', '[data-corpo-do-faturamento]');
+            igual(await p.locator('[data-tabela] td').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).length), 0, `texto por cima da coluna vizinha (${modo})`);
+            for (const b of await p.getByRole('button', { name: /^Ver os/ }).all()) { await b.click(); break; }
+            await p.waitForTimeout(250);
+            await p.locator('[data-clientes]').first().scrollIntoViewIfNeeded();
+            await foto('131-faturamento-clientes');
+            await cabe('clientes', '[data-corpo-do-faturamento]');
+            await p.locator('[data-corpo-do-faturamento]').evaluate((e) => e.scrollTo(0, 99999));
+            await foto('132-faturamento-fim');
+            await p.getByRole('button', { name: /^Gerar/ }).click();
+            await p.waitForTimeout(250);
+            await foto('133-faturamento-conferir');
+            await cabe('conferência', '[data-conferencia]');
+            await p.keyboard.press('Escape');
+            await p.getByRole('button', { name: 'Mês anterior' }).click();
+            await p.locator('[data-corpo-do-faturamento][aria-busy=false]').waitFor();
+            await p.locator('[data-corpo-do-faturamento]').evaluate((e) => e.scrollTo(0, 0));
+            await p.waitForTimeout(200);
+            await foto('134-faturamento-passado');
+            await cabe('mês passado', '[data-corpo-do-faturamento]');
+            igual(p.erros, [], `erros (${modo})`);
+        }));
+        const p = await pagina(NORMAL + 'faturamento');
+        let soltar;
+        await p.route('**/api/faturamento', async (r) => { await new Promise((ok) => (soltar = ok)); await r.abort(); });
+        await p.reload();
+        await p.getByText('Carregando…').waitFor();
+        await p.foto('135-faturamento-carregando');
+        while (!soltar) await p.waitForTimeout(20);
+        soltar();
+        await p.getByText('Não consegui abrir o faturamento.').waitFor();
+        await p.foto('136-faturamento-erro');
+        await p.unroute('**/api/faturamento');
+        await p.route('**/api/faturamento', async (r) => { const v = await r.fetch(); r.fulfill({ json: { ...await v.json(), revendas: [] } }); });
+        await p.getByRole('button', { name: 'Tentar de novo' }).click();
+        await p.getByText('Nada a cobrar em').waitFor();
+        await p.foto('137-faturamento-vazio');
+    },
 };
 
 // Seis por vez: todos juntos passam da memória que o container tem.

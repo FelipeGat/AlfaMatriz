@@ -68,6 +68,11 @@ ve 'produtos: cadastrar é do PHP' 'php POST /sistemas' -X POST $S/sistemas
 ve 'produtos: gravar é do PHP'    'php POST /sistemas/4' -X POST $S/sistemas/4
 ve 'produtos: preço é do PHP'     'php POST /sistemas/4/precos' -X POST $S/sistemas/4/precos
 for r in 401 403 500; do ve "produtos com $r fica no PHP" 'php GET /produtos?aba=internos' -b "r=$r" "$S/produtos?aba=internos"; done
+ve 'faturamento'              '302 /quadro/faturamento' $S/faturamento
+ve 'faturamento de um mês'    '302 /quadro/faturamento?competencia=2026-11' "$S/faturamento?competencia=2026-11"
+ve 'faturamento: a planilha antiga é do PHP' 'php GET /faturamento?exportar=csv' "$S/faturamento?exportar=csv"
+ve 'faturamento: gerar é do PHP'  'php POST /faturamento/gerar' -X POST $S/faturamento/gerar
+for r in 401 403 500; do ve "faturamento com $r fica no PHP" 'php GET /faturamento?competencia=2026-11' -b "r=$r" "$S/faturamento?competencia=2026-11"; done
 ve 'funil'                     '302 /quadro/funil' $S/leads
 ve 'agenda'                    '302 /quadro/agenda?d=1' "$S/agenda?d=1"
 ve 'monitor'                   '302 /quadro/monitor?ver=incidentes' $S/monitor/incidentes

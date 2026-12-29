@@ -668,6 +668,48 @@ CREATE TABLE `cobrancas` (
   CONSTRAINT `cobrancas_revenda_id_foreign` FOREIGN KEY (`revenda_id`) REFERENCES `revendas` (`id`) ON DELETE SET NULL,
   CONSTRAINT `cobrancas_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `cliente_contratos` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `cliente_id` bigint unsigned NOT NULL,
+  `sistema_id` bigint unsigned NOT NULL,
+  `plano` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `valor_mensal` decimal(12,2) NOT NULL,
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'ativo',
+  `data_inicio` date NOT NULL,
+  `data_fim` date DEFAULT NULL,
+  `detalhamento` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `cliente_contratos_cliente_id_sistema_id_unique` (`cliente_id`,`sistema_id`),
+  KEY `cliente_contratos_sistema_id_foreign` (`sistema_id`),
+  KEY `cliente_contratos_status_index` (`status`),
+  CONSTRAINT `cliente_contratos_cliente_id_foreign` FOREIGN KEY (`cliente_id`) REFERENCES `clientes` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `cliente_contratos_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `faturamento_snapshot` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `competencia` varchar(7) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'formato AAAA-MM',
+  `sistema_id` bigint unsigned NOT NULL,
+  `revenda_id` bigint unsigned NOT NULL,
+  `clientes_ativos` int unsigned NOT NULL,
+  `valor_unitario` decimal(10,2) NOT NULL,
+  `valor_licenciamento` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `valor_modulos` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `detalhe_modulos` json DEFAULT NULL,
+  `total` decimal(12,2) NOT NULL,
+  `cobranca_id` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `faturamento_snapshot_competencia_sistema_id_revenda_id_unique` (`competencia`,`sistema_id`,`revenda_id`),
+  KEY `faturamento_snapshot_sistema_id_foreign` (`sistema_id`),
+  KEY `faturamento_snapshot_revenda_id_foreign` (`revenda_id`),
+  KEY `faturamento_snapshot_cobranca_id_foreign` (`cobranca_id`),
+  CONSTRAINT `faturamento_snapshot_cobranca_id_foreign` FOREIGN KEY (`cobranca_id`) REFERENCES `cobrancas` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `faturamento_snapshot_revenda_id_foreign` FOREIGN KEY (`revenda_id`) REFERENCES `revendas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `faturamento_snapshot_sistema_id_foreign` FOREIGN KEY (`sistema_id`) REFERENCES `sistemas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `leads` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `nome` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,

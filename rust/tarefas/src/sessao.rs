@@ -87,6 +87,20 @@ pub struct EmProdutos {
     pub historico: bool,
 }
 
+/// O que a pessoa pode no Faturamento.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct NoFaturamento {
+    pub ler: bool,
+    /// Gerar as cobranças do mês.
+    pub gerar: bool,
+    /// Levar a planilha embora.
+    pub exportar: bool,
+    /// Abrir a cobrança em Receitas.
+    pub cobrancas: bool,
+    /// Escolher quem é cobrado, em Cobrança de revendas.
+    pub regras: bool,
+}
+
 /// O que a pessoa pode em Clientes. As licenças têm permissão própria.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct EmClientes {
@@ -122,6 +136,7 @@ pub struct Quem {
     pub revendas: EmRevendas,
     pub clientes: EmClientes,
     pub produtos: EmProdutos,
+    pub faturamento: NoFaturamento,
     /// Tudo o que pode ler no AlfaMatriz: é o que monta o menu.
     #[serde(skip)]
     pub leituras: BTreeSet<String>,
@@ -146,7 +161,7 @@ impl Quem {
 
     /// Tem ao menos uma das telas daqui. A Agenda não conta sozinha: ela mostra prazos de tarefas.
     pub fn entra(&self) -> bool {
-        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler || self.produtos.ler || self.ve_a_carteira()
+        self.ler || self.funil.ler || self.monitor.ler || self.manutencao.ler || self.produtos.ler || self.faturamento.ler || self.ve_a_carteira()
     }
 
     /// Revendas e Clientes são duas abas da mesma tela: uma delas basta para abrir.
@@ -396,6 +411,11 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
                 quem.produtos.editar |= pode("editar")?;
                 quem.produtos.excluir |= pode("excluir")?;
             }
+            Some("faturamento") => {
+                quem.faturamento.ler |= pode("ler")?;
+                quem.faturamento.gerar |= pode("incluir")?;
+                quem.faturamento.exportar |= pode("imprimir")?;
+            }
             Some("licencas") => {
                 quem.clientes.liberar |= pode("incluir")?;
                 quem.clientes.suspender |= pode("editar")?;
@@ -404,6 +424,8 @@ async fn permissoes(pool: &MySqlPool, quem: &mut Quem) -> sqlx::Result<()> {
             _ => {}
         }
     }
+    quem.faturamento.cobrancas = quem.le("cobrancas");
+    quem.faturamento.regras = quem.le("cobranca_revendas");
     quem.produtos.historico = quem.le("auditoria");
     quem.funil.so_os_meus = !quem.le("dashboard");
     // Sem poder ler as tarefas não há o que fazer nelas, nem na Agenda daqui, que as mostra.

@@ -10,7 +10,7 @@ use chrono::{Datelike, Months, NaiveDate, NaiveDateTime};
 use image::{ImageFormat, ImageReader, Limits};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::Row;
+use sqlx::{MySqlConnection, Row};
 
 use crate::acoes::{Acao, Erro, Feito, ate, dia, limpo, presente, regra};
 use crate::banco::{Banco, marca_enviada, texto};
@@ -51,7 +51,7 @@ impl Preco {
         self.limite.is_none_or(|l| unidades <= l)
     }
 
-    fn mensalidade(&self, unidades: i64) -> i64 {
+    pub(crate) fn mensalidade(&self, unidades: i64) -> i64 {
         let sobra = (unidades - self.inclusas.unwrap_or(0)).max(0);
         self.base + self.excedente.map_or(0, |v| v * sobra)
     }
@@ -59,7 +59,7 @@ impl Preco {
 
 /// O preço que uma revenda paga por esta quantidade: o primeiro, na ordem, que a comporta.
 /// O preço só dela e os padrões disputam a mesma fila. É a conta que o fechamento do mês faz.
-fn preco_de(precos: &[Preco], revenda: Option<Id>, unidades: i64) -> Option<&Preco> {
+pub(crate) fn preco_de(precos: &[Preco], revenda: Option<Id>, unidades: i64) -> Option<&Preco> {
     let mut fila: Vec<&Preco> = precos.iter().filter(|p| p.vigente && (p.revenda.is_none() || p.revenda == revenda)).collect();
     fila.sort_by_key(|p| (p.ordem, p.id));
     let mut vistos = HashSet::new();
@@ -67,6 +67,11 @@ fn preco_de(precos: &[Preco], revenda: Option<Id>, unidades: i64) -> Option<&Pre
         // Para uma revenda, de dois preços com o mesmo nome só o primeiro conta.
         .filter(|p| revenda.is_none() || vistos.insert((p.revenda.is_some(), p.nome.as_str())))
         .find(|p| p.comporta(unidades))
+}
+
+/// O preço feito para esta revenda, e nenhum outro.
+pub(crate) fn preco_so_dela(precos: &[Preco], revenda: Id) -> Option<&Preco> {
+    precos.iter().filter(|p| p.vigente && p.revenda == Some(revenda)).min_by_key(|p| (p.ordem, p.id))
 }
 
 /// Quanto uma revenda paga por mês por um produto.
@@ -169,6 +174,38 @@ fn partes(ativo: bool, precos: &[Preco], clientes: &BTreeMap<Option<Id>, i64>, n
     partes
 }
 
+/// Todos os preços, na ordem da fila de cada produto.
+pub(crate) async fn precos_por_sistema(c: &mut MySqlConnection, hoje: NaiveDate) -> sqlx::Result<HashMap<Id, Vec<Preco>>> {
+    let mut precos: HashMap<Id, Vec<Preco>> = HashMap::new();
+    for l in sqlx::query(
+        "SELECT p.id, p.sistema_id, p.nome, p.revenda_id, r.nome AS revenda_nome, CAST(p.preco_base * 100 AS SIGNED) AS base,
+                CAST(p.unidades_inclusas AS SIGNED) AS inclusas, CAST(p.valor_excedente_unidade * 100 AS SIGNED) AS excedente,
+                CAST(p.limite_unidades AS SIGNED) AS limite, CAST(p.ordem AS SIGNED) AS ordem, p.vigencia_inicio, p.vigencia_fim
+           FROM precos_atacado p LEFT JOIN revendas r ON r.id = p.revenda_id ORDER BY p.ordem, p.id",
+    )
+    .fetch_all(c)
+    .await?
+    {
+        let inicio: Option<NaiveDate> = l.try_get("vigencia_inicio")?;
+        let fim: Option<NaiveDate> = l.try_get("vigencia_fim")?;
+        precos.entry(l.try_get("sistema_id")?).or_default().push(Preco {
+            id: l.try_get("id")?,
+            nome: l.try_get("nome")?,
+            revenda: l.try_get("revenda_id")?,
+            revenda_nome: texto(&l, "revenda_nome")?,
+            base: l.try_get("base")?,
+            inclusas: l.try_get("inclusas")?,
+            excedente: l.try_get("excedente")?,
+            limite: l.try_get("limite")?,
+            ordem: l.try_get("ordem")?,
+            inicio,
+            fim,
+            vigente: inicio.is_none_or(|i| i <= hoje) && fim.is_none_or(|f| f >= hoje),
+        });
+    }
+    Ok(precos)
+}
+
 impl Banco {
     pub async fn marca_dos_produtos(&self) -> sqlx::Result<String> {
         sqlx::query_scalar(
@@ -197,33 +234,7 @@ impl Banco {
         let mes = hoje.with_day(1).unwrap_or(hoje);
         let fim_do_mes = (mes + Months::new(1)).pred_opt().unwrap_or(hoje);
 
-        let mut precos: HashMap<Id, Vec<Preco>> = HashMap::new();
-        for l in sqlx::query(
-            "SELECT p.id, p.sistema_id, p.nome, p.revenda_id, r.nome AS revenda_nome, CAST(p.preco_base * 100 AS SIGNED) AS base,
-                    CAST(p.unidades_inclusas AS SIGNED) AS inclusas, CAST(p.valor_excedente_unidade * 100 AS SIGNED) AS excedente,
-                    CAST(p.limite_unidades AS SIGNED) AS limite, CAST(p.ordem AS SIGNED) AS ordem, p.vigencia_inicio, p.vigencia_fim
-               FROM precos_atacado p LEFT JOIN revendas r ON r.id = p.revenda_id ORDER BY p.ordem, p.id",
-        )
-        .fetch_all(self.pool())
-        .await?
-        {
-            let inicio: Option<NaiveDate> = l.try_get("vigencia_inicio")?;
-            let fim: Option<NaiveDate> = l.try_get("vigencia_fim")?;
-            precos.entry(l.try_get("sistema_id")?).or_default().push(Preco {
-                id: l.try_get("id")?,
-                nome: l.try_get("nome")?,
-                revenda: l.try_get("revenda_id")?,
-                revenda_nome: texto(&l, "revenda_nome")?,
-                base: l.try_get("base")?,
-                inclusas: l.try_get("inclusas")?,
-                excedente: l.try_get("excedente")?,
-                limite: l.try_get("limite")?,
-                ordem: l.try_get("ordem")?,
-                inicio,
-                fim,
-                vigente: inicio.is_none_or(|i| i <= hoje) && fim.is_none_or(|f| f >= hoje),
-            });
-        }
+        let mut precos = precos_por_sistema(&mut *self.pool().acquire().await?, hoje).await?;
 
         let mut ativos: HashMap<Id, BTreeMap<Option<Id>, i64>> = HashMap::new();
         for (sistema, revenda, n) in sqlx::query_as::<_, (Id, Option<Id>, i64)>(

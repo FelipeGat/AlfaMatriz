@@ -2,7 +2,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { daCasa, irParaOLogin, ligacao, pedir } from './api';
 import type { Completo, Etapa, EtapaNaTela, Eu, Menu, Mudanca, Ordem, Pessoa, Sino, Sistema, Tarefa, Tipo } from './tipos';
 
-const NINGUEM: Eu = { id: 0, nome: '', email: '', ler: false, incluir: false, editar: false, excluir: false, triar: false, admin: false, exibicao: false, agenda: { ler: false, incluir: false, editar: false }, funil: { ler: false, incluir: false, editar: false, excluir: false, so_os_meus: false }, produtos: { ler: false, incluir: false, editar: false, excluir: false, historico: false }, revendas: { ler: false, incluir: false, editar: false, excluir: false }, clientes: { ler: false, incluir: false, editar: false, excluir: false, liberar: false, suspender: false }, monitor: { ler: false, exportar: false, hostinger: false }, manutencao: { ler: false, editar: false } };
+const NINGUEM: Eu = { id: 0, nome: '', email: '', ler: false, incluir: false, editar: false, excluir: false, triar: false, admin: false, exibicao: false, agenda: { ler: false, incluir: false, editar: false }, funil: { ler: false, incluir: false, editar: false, excluir: false, so_os_meus: false }, produtos: { ler: false, incluir: false, editar: false, excluir: false, historico: false }, faturamento: { ler: false, gerar: false, exportar: false, cobrancas: false, regras: false }, revendas: { ler: false, incluir: false, editar: false, excluir: false }, clientes: { ler: false, incluir: false, editar: false, excluir: false, liberar: false, suspender: false }, monitor: { ler: false, exportar: false, hostinger: false }, manutencao: { ler: false, editar: false } };
 
 /** O quadro que o servidor mandou, mantido em dia pela conexão ao vivo. */
 class Quadro {
@@ -22,6 +22,7 @@ class Quadro {
     aoMexerNoFunil: (marca: string) => void = () => {};
     aoMexerNaCarteira: (marca: string) => void = () => {};
     aoMexerNosProdutos: (marca: string) => void = () => {};
+    aoMexerNoFaturamento: (marca: string) => void = () => {};
     minutos = $state<number | null>(null);
     demo = $state(false);
     hoje = $state(0);
@@ -177,6 +178,7 @@ class Quadro {
         c.addEventListener('funil', (e) => this.aoMexerNoFunil(e.data));
         c.addEventListener('carteira', (e) => this.aoMexerNaCarteira(e.data));
         c.addEventListener('produtos', (e) => this.aoMexerNosProdutos(e.data));
+        c.addEventListener('faturamento', (e) => this.aoMexerNoFaturamento(e.data));
         c.addEventListener('sair', (e) => {
             c.close();
             irParaOLogin(e.data);

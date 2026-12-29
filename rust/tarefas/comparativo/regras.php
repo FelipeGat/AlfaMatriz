@@ -9,9 +9,9 @@ $db->exec("SET FOREIGN_KEY_CHECKS=0, sql_mode='NO_AUTO_VALUE_ON_ZERO'");
 const COMPARA = ['tarefas', 'tarefa_eventos', 'tarefa_comentarios', 'tarefa_itens', 'tarefa_anexos', 'tarefa_relatorios_teste',
     'tarefa_entregas', 'notificacoes', 'auditorias', 'chat_leituras', 'chat_participantes', 'compromissos', 'compromisso_participantes',
     'vigia_erros', 'vigia_ignorados', 'leads', 'lead_comentarios', 'lead_anexos', 'clientes', 'cliente_emails', 'cliente_telefones', 'cliente_sistema',
-    'revendas', 'origens_externas', 'sistemas', 'precos_atacado'];
+    'revendas', 'origens_externas', 'sistemas', 'precos_atacado', 'cobrancas', 'faturamento_snapshot'];
 const COPIA = [...COMPARA, 'users', 'perfis', 'permissoes', 'perfil_user', 'perfil_permissao', 'tarefa_referencias_git',
-    'suporte_atendimentos', 'cobrancas', 'modulos', 'cliente_modulo', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
+    'suporte_atendimentos', 'cliente_contratos', 'contas_financeiras', 'modulos', 'cliente_modulo', 'monitor_alertas', 'monitor_eventos', 'documento_pastas', 'documento_pasta_acessos', 'sessions',
     'vigia_erros_horas', 'atualizacoes', 'atualizacao_tarefa'];
 
 function copiar(array $tabelas): void
@@ -82,6 +82,15 @@ function abrir(string $fechado): string
 
     return hash_equals(hash_hmac('sha256', $p['iv'].$p['value'], $k), $p['mac']) ? openssl_decrypt($p['value'], 'aes-256-cbc', $k, 0, base64_decode($p['iv'])) : 'não abre';
 }
+/** Dentro da cobrança, o PHP escreve os clientes na ordem do cadastro; aqui, por nome. */
+function porNome(?array $itens): ?array
+{
+    foreach (array_keys($itens ?? []) as $k) {
+        sort($itens[$k]['clientes']);
+    }
+
+    return $itens;
+}
 function linhas(string $banco): array
 {
     global $db, $soEstas;
@@ -93,7 +102,15 @@ function linhas(string $banco): array
                 if ($t === 'auditorias' && $c === 'alteracoes') {
                     $v = preg_replace('/"eyJpdiI6[^"]+"/', '"(oculto)"', $v ?? 'null');
                 }
-                $j = $t === 'auditorias' && $c === 'alteracoes' ? json_decode($v ?? 'null', true) : $v;
+                $j = in_array("$t.$c", ['auditorias.alteracoes', 'cobrancas.detalhamento', 'faturamento_snapshot.detalhe_modulos'], true) ? json_decode($v ?? 'null', true) : $v;
+                if (isset($j['detalhamento']['para']) && is_string($j['detalhamento']['para'])) {
+                    $j['detalhamento']['para'] = porNome(json_decode($j['detalhamento']['para'], true));
+                    // O histórico de lá escreve 449.5; o daqui, 449.50.
+                    $j['valor']['para'] = (float) $j['valor']['para'];
+                }
+                if ("$t.$c" === 'cobrancas.detalhamento') {
+                    $j = porNome($j);
+                }
                 if ($t === 'sistemas' && $c === 'token') {
                     // Cada gravação da chave sai diferente: vale o que ela abre.
                     $l[$c] = $v === null ? null : abrir($v);
@@ -256,7 +273,7 @@ $desenhos = (function () {
 })();
 $porta = fn ($a) => [$limpo($a), $caminho($a->getAttribute('href')), $a->getElementsByTagName('path')[0]->getAttribute('d')];
 // O que mora aqui, no PHP é a página dele; a aba do celular abre a Agenda na lista.
-$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', default => '/tarefas' }, $desenhos[$i['icone']]];
+$daqui = fn (array $i, string $visao = '') => [$i['rotulo'], $i['caminho'] ?? match ($i['tela'] ?? '') { 'agenda' => "/agenda$visao", 'monitor' => '/monitor', 'manutencao' => '/manutencao', 'funil' => '/leads', 'revendas' => '/revendas', 'produtos' => '/produtos', 'faturamento' => '/faturamento', default => '/tarefas' }, $desenhos[$i['icone']]];
 foreach ($login as $n => $l) {
     $html = pedir('GET', PHP_.'/tarefas', [$l['cookie']])[1];
     $menu = json_decode(pedir('GET', RUST.'/api/quadro', [$l['cookie']])[1], true)['menu'];
@@ -378,6 +395,23 @@ $simples = fn (string $nome, string $quem, string $m, string $php, array $dp, st
 $mensagem = fn (string $nome, string $quem, int $id, string $corpo, ?int $para = null) => passo("conversa: $nome", $quem, ['POST', "/chat/$id", ['corpo' => $corpo, 'pergunta_para_id' => $para]], ['POST', "/api/conversas/$id", ['texto' => $corpo, 'para' => $para]]);
 $testar = fn (string $nome, string $quem, int $id, bool $ok, ?string $notas = null) => passo("veredito: $nome", $quem, ['POST', "/tarefas/$id/testar", ['aprovado' => $ok, 'notas' => $notas]], ['POST', "/api/tarefas/$id/veredito", ['aprovado' => $ok, 'nota' => $notas]]);
 $bloquear = fn (string $nome, string $quem, int $id, ?string $motivo = null) => passo("bloquear: $nome", $quem, ['POST', "/tarefas/$id/bloquear", ['motivo' => $motivo]], ['POST', "/api/tarefas/$id/bloquear", ['motivo' => $motivo]]);
+
+// O que várias telas usam.
+$idDe = fn (string $slug) => (int) um("SELECT id FROM teste.sistemas WHERE slug='$slug'");
+[$gym, $control, $home, $jornada] = array_map($idDe, ['alfagym', 'alfacontrol', 'alfahome', 'alfajornada']);
+$doCliente = ['clientes', 'cliente_sistema', 'cliente_emails', 'cliente_telefones'];
+$lerDaSessao = function (string $quem) use ($db, &$gente) {
+    $t = base64_decode($db->query("SELECT payload FROM teste.sessions WHERE user_id={$gente[$quem]} ORDER BY last_activity DESC LIMIT 1")->fetchColumn());
+    if (preg_match('/s:4:"erro";s:\d+:"(.*?)";/su', $t, $m) || preg_match('/s:\d+:"(?:integracao|licenca)";a:1:\{i:0;s:\d+:"(.*?)";\}/su', $t, $m)) {
+        return [true, $m[1]];
+    }
+
+    return [str_contains($t, 's:6:"errors"'), preg_match('/s:6:"status";s:\d+:"(.*?)";/su', $t, $m) ? $m[1] : ''];
+};
+$tier = fn (int $s, ?int $r, string $n, string $base, ?int $inc, ?string $exc, ?int $lim, int $ordem, string $de = '2026-01-01', ?string $ate = null) => por('precos_atacado', ['sistema_id' => $s, 'revenda_id' => $r, 'nome' => $n, 'preco_base' => $base, 'unidades_inclusas' => $inc, 'valor_excedente_unidade' => $exc, 'limite_unidades' => $lim, 'ordem' => $ordem, 'vigencia_inicio' => $de, 'vigencia_fim' => $ate]);
+if (getenv('SO') === 'faturamento') {
+    goto faturamento;
+}
 
 // Arquivos de verdade.
 $i = imagecreatetruecolor(1600, 900);
@@ -1068,26 +1102,16 @@ $fechar = function (string $t) {
 
     return base64_encode(json_encode(['iv' => $i, 'value' => $v, 'mac' => hash_hmac('sha256', $i.$v, $k), 'tag' => '']));
 };
-$idDe = fn (string $slug) => (int) um("SELECT id FROM teste.sistemas WHERE slug='$slug'");
-[$gym, $control, $home, $jornada] = array_map($idDe, ['alfagym', 'alfacontrol', 'alfahome', 'alfajornada']);
 $db->prepare("UPDATE teste.sistemas SET base_url='http://127.0.0.1:8004/', token=? WHERE id IN ($gym, $control)")->execute([$fechar('chave-de-teste')]);
 $db->prepare("UPDATE teste.sistemas SET base_url='http://127.0.0.1:8004', token=? WHERE id=$jornada")->execute([$fechar('chave-errada')]);
 $vinda = por('users', ['name' => 'Rui', 'email' => 'rui@teste.local', 'password' => 'x', 'ativo' => 1, 'primeiro_acesso' => 0, 'revenda_id' => $revenda]);
 // Sem chave estrangeira aqui: o que era dos clientes de antes cairia no colo do primeiro cliente novo.
-$doCliente = ['clientes', 'cliente_sistema', 'cliente_emails', 'cliente_telefones'];
 foreach ($doCliente as $t) {
     $db->exec("DELETE FROM teste.$t");
 }
 copiar(['sistemas', 'users', ...$doCliente]);
 @unlink('/var/log/regras/contrato.txt');
-$lerSessao = function (string $quem) use ($db, $gente) {
-    $t = base64_decode($db->query("SELECT payload FROM teste.sessions WHERE user_id={$gente[$quem]} ORDER BY last_activity DESC LIMIT 1")->fetchColumn());
-    if (preg_match('/s:4:"erro";s:\d+:"(.*?)";/su', $t, $m) || preg_match('/s:\d+:"(?:integracao|licenca)";a:1:\{i:0;s:\d+:"(.*?)";\}/su', $t, $m)) {
-        return [true, $m[1]];
-    }
-
-    return [str_contains($t, 's:6:"errors"'), preg_match('/s:6:"status";s:\d+:"(.*?)";/su', $t, $m) ? $m[1] : ''];
-};
+$lerSessao = $lerDaSessao;
 
 $revendaPhp = function (array $d) {
     foreach (['contato' => 'contato_nome', 'email' => 'contato_email', 'telefone' => 'contato_telefone', 'desde' => 'data_cadastro'] as $a => $b) {
@@ -1364,7 +1388,6 @@ $db->exec("DELETE FROM teste.revendas WHERE nome <> 'Revenda Sul'");
 $leste = por('revendas', ['nome' => 'Revenda Leste', 'ativo' => 1]);
 $hoje = date('Y-m-d');
 $dias = fn (int $n) => date('Y-m-d', strtotime("$n days"));
-$tier = fn (int $s, ?int $r, string $n, string $base, ?int $inc, ?string $exc, ?int $lim, int $ordem, string $de = '2026-01-01', ?string $ate = null) => por('precos_atacado', ['sistema_id' => $s, 'revenda_id' => $r, 'nome' => $n, 'preco_base' => $base, 'unidades_inclusas' => $inc, 'valor_excedente_unidade' => $exc, 'limite_unidades' => $lim, 'ordem' => $ordem, 'vigencia_inicio' => $de, 'vigencia_fim' => $ate]);
 $tier($gym, null, 'Start', '99.90', 3, null, 3, 1);
 $tier($gym, null, 'Growth', '249.00', 5, null, 5, 2);
 $tier($gym, $leste, 'Por cliente', '0', 0, '33.33', null, 0);
@@ -1529,10 +1552,125 @@ foreach ($login as $q => $l) {
     $n = pedir('GET', PHP_.'/produtos', [$l['cookie']])[0];
     confere("produtos: $q abre ($n)", [$n, $n === 200], [pedir('GET', RUST.'/api/produtos', [$l['cookie']])[0], pedir('GET', RUST.'/api/produtos/porta', [$l['cookie']])[0] < 300]);
 }
+
+// ---- faturamento ----------------------------------------------------------------------------
+faturamento:
+$lerSessao = $lerDaSessao;
+$perfil('fecha', ['tarefas', 'faturamento']);
+$login['fecha'] = entrar('fecha@teste.local', $senha);
+$db->exec("UPDATE teste.perfil_permissao pp JOIN teste.perfis f ON f.id=pp.perfil_id JOIN teste.permissoes p ON p.id=pp.permissao_id SET incluir=1 WHERE f.slug='fecha' AND p.recurso='faturamento'");
+foreach (['auditorias', 'precos_atacado', 'cliente_modulo', 'modulos', 'cobrancas', 'faturamento_snapshot', 'cliente_contratos', 'revendas', ...$doCliente] as $t) {
+    $db->exec("DELETE FROM teste.$t");
+}
+$caixa = por('contas_financeiras', ['nome' => 'Caixa', 'tipo' => 'caixa']);
+$sul = por('revendas', ['nome' => 'Sul', 'ativo' => 1]);
+$dia31 = por('revendas', ['nome' => 'Dia 31', 'ativo' => 1, 'dia_vencimento' => 31, 'conta_financeira_id' => $caixa]);
+$porCliente = por('revendas', ['nome' => 'Por cliente', 'ativo' => 1, 'cobranca_por_cliente' => 1, 'dia_vencimento' => 11]);
+$semPreco = por('revendas', ['nome' => 'Por cliente, sem preço dela', 'ativo' => 1, 'cobranca_por_cliente' => 1]);
+$parada = por('revendas', ['nome' => 'Parada', 'ativo' => 0]);
+$apagada = por('revendas', ['nome' => 'Apagada', 'ativo' => 1, 'deleted_at' => date('Y-m-d H:i:s')]);
+por('revendas', ['nome' => 'Sem ninguém', 'ativo' => 1]);
+$tier($gym, null, 'Start', '99.90', 3, null, 3, 1);
+$tier($gym, null, 'Growth', '249.00', 7, null, 7, 2);
+$tier($gym, $dia31, 'Só dela', '100', 2, '33.33', null, 0);
+$tier($gym, $porCliente, 'Por cliente', '0', 0, '89.90', null, 9); // no fim da fila, e mesmo assim é o dela
+$tier($control, null, 'Unidade', '0', 0, '19.95', null, 1);
+$tier($jornada, null, 'Pequeno', '50', 1, null, 1, 1); // ninguém cabe
+$tier($home, null, 'De graça', '0', 0, '0', null, 1);
+$modulo = [];
+foreach (['zeta', 'alfa', 'vazio'] as $x) {
+    $modulo[$x] = por('modulos', ['sistema_id' => $control, 'codigo' => $x, 'nome' => ucfirst($x)]);
+}
+$n = 0;
+$cliente = function (int $r, int $s, array $c = [], array $v = [], bool $contrato = false, array $modulos = []) use (&$n, $modulo) {
+    $n++;
+    $id = por('clientes', $c + ['nome' => 'Cliente '.chr(90 - $n % 26).$n, 'revenda_id' => $r, 'ativo' => 1]);
+    por('cliente_sistema', $v + ['cliente_id' => $id, 'sistema_id' => $s, 'ativo' => 1, 'faturavel' => 1]);
+    if ($contrato) {
+        por('cliente_contratos', ['cliente_id' => $id, 'sistema_id' => $s, 'plano' => 'x', 'valor_mensal' => 70, 'status' => 'ativo', 'data_inicio' => '2026-01-01']);
+    }
+    foreach ($modulos as [$m, $valor, $de, $ate, $status]) {
+        por('cliente_modulo', ['cliente_id' => $id, 'modulo_id' => $modulo[$m], 'valor_mensal' => $valor, 'data_inicio' => $de, 'data_fim' => $ate, 'status' => $status]);
+    }
+
+    return $id;
+};
+foreach ([$sul, $dia31, $porCliente, $semPreco, $parada, $apagada] as $r) {
+    for ($i = 0; $i < 4; $i++) {
+        $cliente($r, $gym);
+    }
+    $cliente($r, $gym, ['ativo' => 0]);
+    $cliente($r, $gym, ['deleted_at' => date('Y-m-d H:i:s')]);
+    $cliente($r, $gym, [], ['ativo' => 0]);
+    $cliente($r, $gym, [], ['faturavel' => 0]);
+    $cliente($r, $gym, [], [], true);
+    $cliente($r, $control, ['nome' => 'Pão & "Cia" D\'Água'], [], false, [['zeta', 30.10, '2026-01-01', null, 'ativo'], ['alfa', 12.35, null, '2026-02-15', 'ativo'], ['vazio', null, null, null, 'ativo']]);
+    $cliente($r, $control, [], [], false, [['zeta', 9.99, '2026-02-28', null, 'ativo'], ['alfa', 500, null, null, 'cancelado']]);
+    $cliente($r, $control, [], [], true, [['zeta', 1000, null, null, 'ativo']]);
+    $cliente($r, $control, [], ['faturavel' => 0], false, [['zeta', 7, '2026-03-01', null, 'ativo']]);
+    $cliente($r, $jornada);
+    $cliente($r, $jornada);
+    $cliente($r, $home);
+}
+$cliente($dia31, $jornada, [], [], true);
+copiar([...COPIA, ...COMPARA]);
+
+$doMes = fn (string $mes, string $q = 'ana') => json_decode(pedir('GET', RUST."/api/faturamento?competencia=$mes", [$login[$q]['cookie']])[1], true);
+$fechar = function (string $nome, string $q, string $mes) use ($simples, $doMes) {
+    $vai = array_values(array_filter($doMes($mes)['revendas'], fn ($r) => ! $r['cobranca'] && $r['total'] > 0));
+    usort($vai, fn ($a, $b) => $a['id'] <=> $b['id']);
+    $simples("faturamento: gerar $nome", $q, 'POST', '/faturamento/gerar', ['competencia' => $mes], '/api/faturamento', ['competencia' => $mes, 'revendas' => array_map(fn ($r) => ['id' => $r['id'], 'total' => $r['total']], $vai)]);
+
+    return count($vai);
+};
+$fechar('sem poder', 'tudo', '2026-01');
+$fechar('sem ver a tela', 'bia', '2026-01');
+foreach (['2026-01' => 'com vencimento em fevereiro', '2026-02' => 'com módulo que começa e outro que acaba', '2026-03' => 'com módulos que já acabaram', '2025-12' => 'da virada do ano', date('Y-m') => 'do mês de hoje', '2028-01' => 'com vencimento em ano bissexto'] as $mes => $nome) {
+    $feitas = $fechar($nome, $mes === '2026-02' ? 'fecha' : 'ana', $mes);
+    $gravado = (int) um("SELECT COUNT(*) FROM teste.cobrancas WHERE competencia='$mes'");
+    confere("faturamento: $mes tem $gravado cobranças", [true, $gravado], [$feitas > 1, $feitas]);
+    // O que foi cobrado, lido de volta: o total é o que está no banco.
+    confere("faturamento: $mes lido de volta", array_map(intval(...), array_column($db->query("SELECT ROUND(valor*100) FROM teste.cobrancas WHERE competencia='$mes' ORDER BY revenda_id")->fetchAll(PDO::FETCH_NUM), 0)),
+        (function () use ($doMes, $mes) {
+            $r = array_values(array_filter($doMes($mes)['revendas'], fn ($r) => $r['cobranca']));
+            usort($r, fn ($a, $b) => $a['id'] <=> $b['id']);
+
+            return array_map(fn ($x) => array_sum(array_column($x['linhas'], 'valor')) === $x['cobranca']['valor'] ? $x['cobranca']['valor'] : 'linhas não somam', $r);
+        })());
+}
+// Uma sai pela tela nova, e o fechamento do fim do mês, no PHP, completa só o que faltou: o resultado é o mesmo de fechar tudo de uma vez.
+$mes = '2026-05';
+$doSul = array_values(array_filter($doMes($mes)['revendas'], fn ($r) => $r['id'] === $sul))[0];
+[$s] = pedir('POST', RUST.'/api/faturamento', [$login['ana']['cookie'], 'X-CSRF-TOKEN: '.$login['ana']['token'], 'Content-Type: application/json'], json_encode(['competencia' => $mes, 'revendas' => [['id' => $sul, 'total' => $doSul['total']]]]));
+foreach (['teste', 'rust'] as $onde) {
+    exec("cd /srv/app && DB_DATABASE=$onde php artisan tinker --execute='app(App\\Services\\FaturamentoService::class)->gerarParaCompetencia(\"$mes\");' 2>&1", $saida, $codigo);
+}
+$tudo = fn (string $b) => $db->query("SELECT revenda_id, valor, data_vencimento, status, conta_financeira_id FROM $b.cobrancas WHERE competencia='$mes' ORDER BY revenda_id")->fetchAll(PDO::FETCH_ASSOC);
+confere("faturamento: uma pela tela nova ($s) e o resto pelo fechamento automático (".count($tudo('teste')).')', [200, true, $tudo('teste')], [$s, count($tudo('rust')) > 1, $tudo('rust')]);
+copiar(COMPARA);
+
+// Onde ninguém fica de fora, a prévia do PHP e a daqui fazem a mesma conta.
+$db->exec('DELETE FROM teste.cliente_contratos');
+$db->exec('UPDATE teste.cliente_sistema SET faturavel=1');
+copiar(['cliente_contratos', 'cliente_sistema']);
+$csv = function (string $raiz, string $url) use ($login) {
+    $linhas = array_map(fn ($l) => str_getcsv($l, ';', '"', ''), array_filter(explode("\n", substr(pedir('GET', $raiz.$url, [$login['ana']['cookie']])[1], 3))));
+
+    return array_values(array_filter(array_slice($linhas, 1), fn ($l) => in_array($l[0], ['Sul', 'Dia 31'], true)));
+};
+$real = fn ($v) => (int) round((float) str_replace(',', '.', $v === '' ? '0' : $v) * 100);
+$php = array_map(fn ($l) => [$l[0], $l[1], $l[2], $l[3], $l[4] === 'sem faixa' ? '' : $l[4], $l[4] === 'sem faixa' ? 0 : $real($l[6]), $l[4] === 'sem faixa' ? 0 : $real($l[7]), $real($l[8])], $csv(PHP_, '/faturamento?competencia=2026-07&exportar=csv'));
+$rust = array_map(fn ($l) => [$l[0], $l[1], $l[2], $l[3], $l[4], $real($l[6]), $real($l[7]), $real($l[8])], $csv(RUST, '/api/faturamento/planilha?competencia=2026-07'));
+confere('faturamento: a planilha, '.count($php).' linhas', $php, $rust);
+foreach ($login as $q => $l) {
+    [$n, $e] = [pedir('GET', PHP_.'/faturamento', [$l['cookie']])[0], pedir('GET', PHP_.'/faturamento?exportar=csv', [$l['cookie']])[0]];
+    confere("faturamento: $q abre ($n) e exporta ($e)", [$n, $n === 200, $e], [pedir('GET', RUST.'/api/faturamento', [$l['cookie']])[0], pedir('GET', RUST.'/api/faturamento/porta', [$l['cookie']])[0] < 300, pedir('GET', RUST.'/api/faturamento/planilha', [$l['cookie']])[0]]);
+}
+
 $lerSessao = null;
 
 // ---- o que a tela lê ------------------------------------------------------------------------
-$sem = pedir('POST', RUST."/api/tarefas/$b/bloquear", [$login['ana']['cookie'], 'Content-Type: application/json'], '{"motivo":"x"}');
+$sem = pedir('POST', RUST.'/api/tarefas/'.($b ?? 1).'/bloquear', [$login['ana']['cookie'], 'Content-Type: application/json'], '{"motivo":"x"}');
 $fora = pedir('GET', RUST.'/api/quadro', []);
 echo ($sem[0] === 419 && $fora[0] === 401 ? 'ok   ' : 'FALHA')." sem token: {$sem[0]}; sem login: {$fora[0]}\n";
 $falhas += ! ($sem[0] === 419 && $fora[0] === 401);

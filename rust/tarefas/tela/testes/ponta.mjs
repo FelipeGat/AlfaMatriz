@@ -170,6 +170,12 @@ const chega = async (o_que, f, esperado) => {
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 writeFileSync(`${prints}/print.png`, png);
 
+const cenarioDoFaturamento = `DELETE FROM cobrancas; DELETE FROM faturamento_snapshot; DELETE FROM precos_atacado; DELETE FROM cliente_sistema; DELETE FROM clientes; DELETE FROM revendas;
+    INSERT INTO revendas (id,nome,ativo,cobranca_por_cliente,dia_vencimento) VALUES (5,'Revenda Sul',1,0,NULL),(6,'Revenda Norte',1,1,11);
+    INSERT INTO precos_atacado (sistema_id,revenda_id,nome,preco_base,unidades_inclusas,valor_excedente_unidade,limite_unidades,ordem,vigencia_inicio) VALUES (7,NULL,'Start',99.90,2,NULL,2,1,'2026-01-01'),(7,NULL,'Growth',249,9,NULL,9,2,'2026-01-01'),(7,6,'Por cliente',0,0,89.90,NULL,0,'2026-01-01');
+    INSERT INTO clientes (id,nome,revenda_id,ativo) VALUES (70,'Loja Um',5,1),(71,'Loja Dois',5,1),(72,'Loja Três',6,1),(73,'Loja Cortesia',6,1);
+    INSERT INTO cliente_sistema (cliente_id,sistema_id,ativo,faturavel) VALUES (70,7,1,1),(71,7,1,1),(72,7,1,1),(73,7,1,0)`;
+const semFaturamento = `DELETE FROM cobrancas; DELETE FROM faturamento_snapshot; DELETE FROM precos_atacado; DELETE FROM cliente_sistema; DELETE FROM clientes; DELETE FROM revendas; DELETE FROM notificacoes WHERE tipo='faturamento'; DELETE FROM perfil_permissao WHERE permissao_id IN (20,21); DELETE FROM permissoes WHERE id IN (20,21)`;
 const testes = {
     async 'criar pelo formulário, com anexo e checklist'() {
         const p = await como(1);
@@ -1789,6 +1795,90 @@ const testes = {
         const v = await como(4);
         igual([(await v.request.get(`${URL_}api/produtos`)).status(), (await v.request.get(`${URL_}api/produtos/porta`)).status()], [403, 403], 'quem não vê');
         await sql('DELETE FROM precos_atacado; DELETE FROM perfil_permissao WHERE permissao_id=20; DELETE FROM permissoes WHERE id=20');
+    },
+    async 'faturamento: gerar uma, valor que muda, já cobrada e o que mudou depois'() {
+        await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'faturamento','x'),(21,'cobranca_revendas','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,imprimir) VALUES (1,20,1,1,1),(1,21,1,0,0); ${cenarioDoFaturamento}`);
+        const p = await como(1);
+        await p.getByRole('link', { name: 'Faturamento' }).first().click();
+        const sul = p.getByRole('region', { name: 'Revenda Sul' });
+        const norte = p.getByRole('region', { name: 'Revenda Norte' });
+        const total = async (r) => (await r.locator('[data-total]').innerText()).replace(/\s/g, ' ');
+        await sul.waitFor();
+        igual([await total(sul), await total(norte)], ['R$ 99,90', 'R$ 89,90'], 'a conta de cada uma');
+        await norte.getByText('1 fica de fora').waitFor();
+        igual(await norte.getByRole('link', { name: 'Escolher quem é cobrado' }).getAttribute('href'), `http://127.0.0.1:${8190 + parte}/financeiro/cobranca-revendas`, 'onde se escolhe');
+        const baixada = await p.request.get(`${URL_}api/faturamento/planilha`);
+        certo((await baixada.text()).includes('Revenda Norte;AlfaGym;1;'), 'planilha');
+        // Só a Norte. No meio da conferência entra mais um cliente nela: a tela mostra o valor novo e pede para conferir.
+        await p.getByRole('checkbox', { name: 'Gerar a cobrança de Revenda Sul' }).uncheck();
+        await p.route('**/api/faturamento', async (r) => {
+            if (r.request().method() === 'POST') await sql('UPDATE cliente_sistema SET faturavel=1 WHERE cliente_id=73');
+            await r.continue();
+        });
+        await p.getByRole('button', { name: 'Gerar 1 cobrança' }).click();
+        const d = p.getByRole('dialog');
+        await d.getByText('sai sozinho depois, às 8h').waitFor();
+        await d.getByRole('button', { name: 'Gerar 1 cobrança' }).click();
+        await d.getByRole('alert').getByText('mudou de R$ 89,90 para R$ 179,80').waitFor();
+        igual(await um('SELECT COUNT(*) FROM cobrancas'), 0, 'recusada não grava nada');
+        await d.locator('li').getByText('179,80').first().waitFor();
+        await p.foto('61-faturamento-mudou');
+        await d.getByRole('button', { name: 'Gerar 1 cobrança' }).click();
+        await d.waitFor({ state: 'detached' });
+        await norte.getByText('Cobrada', { exact: true }).waitFor();
+        const c = (await sql('SELECT * FROM cobrancas'))[0];
+        igual([c.revenda_id, c.valor, c.status, c.tipo, c.data_vencimento.slice(8)], [6, '179.80', 'pendente', 'locacao_sistema', '11'], 'gravada');
+        igual(JSON.parse(c.detalhamento)[0].clientes, ['Loja Cortesia', 'Loja Três'], 'os clientes ficam escritos nela');
+        igual(await um('SELECT cobranca_id FROM faturamento_snapshot'), c.id, 'fechamento ligado à cobrança');
+        igual(await um("SELECT CONCAT(recurso,' ',acao) FROM auditorias WHERE recurso='faturamento'"), 'faturamento gerou', 'histórico');
+        igual(await norte.getByRole('link', { name: 'Abrir a cobrança' }).getAttribute('href'), `http://127.0.0.1:${8190 + parte}/cobrancas/${c.id}`, 'abrir a cobrança');
+        // Pedir de novo é recusado, mesmo por fora da tela.
+        const q = await (await p.request.get(`${URL_}api/quadro`)).json();
+        const manda = (revendas, competencia = c.competencia) => p.request.post(`${URL_}api/faturamento`, { headers: { 'X-CSRF-TOKEN': q.token }, data: { competencia, revendas } });
+        const repetida = await manda([{ id: 5, total: 9990 }, { id: 6, total: 17980 }]);
+        certo(!repetida.ok() && (await repetida.json()).erro.includes('Revenda Norte já foi cobrada'), 'já cobrada');
+        igual(await um('SELECT COUNT(*) FROM cobrancas'), 1, 'e a outra do mesmo pedido não sai pela metade');
+        for (const [r, m] of [[[], undefined], [[{ id: 999, total: 1 }], undefined], [[{ id: 5, total: 9990 }], '2026-13']]) certo(!(await manda(r, m)).ok(), `recusa ${JSON.stringify(r)} ${m}`);
+        // Dois cliques ao mesmo tempo, em duas janelas: só uma cobrança.
+        const juntos = await Promise.all([1, 2, 3].map(() => manda([{ id: 5, total: 9990 }], '2027-01')));
+        igual([juntos.filter((r) => r.ok()).length, await um("SELECT COUNT(*) FROM cobrancas WHERE competencia='2027-01'")], [1, 1], 'pedidos juntos');
+        // Entrou cliente depois da cobrança: a tela conta sozinha.
+        await sql(`INSERT INTO clientes (id,nome,revenda_id,ativo) VALUES (74,'Loja Nova',6,1); INSERT INTO cliente_sistema (cliente_id,sistema_id,ativo,faturavel) VALUES (74,7,1,1)`);
+        await norte.getByText('AlfaGym foi de 2 para 3 clientes').waitFor();
+        await p.foto('62-faturamento-cobrada');
+        await sql("UPDATE cobrancas SET status='pago', data_pagamento=data_vencimento WHERE id=?", [c.id]);
+        await norte.getByText('Paga', { exact: true }).waitFor();
+        await sql("UPDATE cobrancas SET status='cancelado' WHERE id=?", [c.id]);
+        await norte.getByText('Cancelada não gera outra neste mês').waitFor();
+        await sql('DELETE FROM cobrancas WHERE id=?', [c.id]);
+        await norte.getByText('a cobrança foi apagada depois').waitFor();
+        igual(await p.getByRole('checkbox', { name: 'Gerar a cobrança de Revenda Norte' }).count(), 0, 'e não gera outra');
+        certo(!(await manda([{ id: 6, total: 26970 }])).ok(), 'nem por fora da tela');
+        await p.foto('63-faturamento-apagada');
+        await sql(semFaturamento);
+    },
+    async 'faturamento: quem só lê e quem não vê, e o aviso de quem gerou'() {
+        await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'faturamento','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir) VALUES (1,20,1,1),(2,20,1,0); DELETE FROM perfil_permissao WHERE perfil_id=2 AND permissao_id IN (9); ${cenarioDoFaturamento}`);
+        const p = await como(2);
+        await p.goto(`${URL_}faturamento`);
+        await p.getByRole('region', { name: 'Revenda Sul' }).waitFor();
+        igual([await p.getByRole('checkbox').count(), await p.getByRole('button', { name: /^Gerar|marcar todas/i }).count(), await p.getByRole('link', { name: 'Exportar' }).count(), await p.getByRole('link', { name: 'Escolher quem é cobrado' }).count()], [0, 0, 0, 0], 'quem só lê');
+        const mes = (await (await p.request.get(`${URL_}api/faturamento`)).json()).competencia;
+        const manda = async (q) => (await q.request.post(`${URL_}api/faturamento`, { headers: { 'X-CSRF-TOKEN': (await (await q.request.get(`${URL_}api/quadro`)).json()).token }, data: { competencia: mes, revendas: [{ id: 5, total: 9990 }] } })).status();
+        igual([await manda(p), (await p.request.get(`${URL_}api/faturamento/planilha`)).status()], [403, 403], 'e a porta também recusa');
+        const v = await como(4);
+        igual([(await v.request.get(`${URL_}api/faturamento`)).status(), (await v.request.get(`${URL_}api/faturamento/porta`)).status(), await manda(v)], [403, 403, 403], 'quem não vê');
+        igual(await v.getByRole('link', { name: 'Faturamento' }).count(), 0, 'nem no menu');
+        // Quem gera não recebe o próprio aviso; quem vê a tela recebe, e ele abre o mês.
+        igual(await manda(await como(1)), 200, 'a Ana gera');
+        igual((await sql("SELECT DISTINCT destinatario_id FROM notificacoes WHERE tipo='faturamento' ORDER BY 1")).map((l) => l.destinatario_id), [2, 3], 'quem recebe o aviso');
+        await p.getByRole('region', { name: 'Revenda Sul' }).getByText('Cobrada', { exact: true }).waitFor();
+        await p.goto(URL_);
+        await p.locator('aside').getByRole('button', { name: /^Notificações/ }).click();
+        await p.getByText(`Faturamento de ${mes} gerado: 1 cobrança(s)`).last().click();
+        await p.waitForURL(/\/notificacoes\/\d+\/abrir$/);
+        igual(await um("SELECT DISTINCT SUBSTRING_INDEX(rota,'/',-1) FROM notificacoes WHERE tipo='faturamento'"), `faturamento?competencia=${mes}`, 'o aviso abre o mês');
+        await sql(semFaturamento);
     },
     async 'as páginas da lista não ficam debaixo do botão das conversas'() {
         await sql(`INSERT INTO permissoes (id,recurso,descricao) VALUES (20,'clientes','x'); INSERT INTO perfil_permissao (perfil_id,permissao_id,ler,incluir,editar,excluir) VALUES (1,20,1,1,1,1); DELETE FROM clientes; DELETE FROM revendas`);

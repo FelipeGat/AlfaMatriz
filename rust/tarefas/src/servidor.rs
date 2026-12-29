@@ -35,6 +35,8 @@ use crate::clientes::{self, Carteira};
 use crate::clientes_demo;
 use crate::demo::Demo;
 use crate::dominio::*;
+use crate::faturamento::{self, Ciclo, Mes};
+use crate::faturamento_demo;
 use crate::funil::{self, Funil, Historia};
 use crate::funil_demo;
 use crate::produtos::{self, Catalogo};
@@ -353,6 +355,9 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/api/produtos/{id}/icone", put(trocar_icone).delete(tirar_icone))
         .route("/api/produtos/{id}/precos", post(criar_preco))
         .route("/api/produtos/{id}/precos/{preco}", delete(excluir_preco))
+        .route("/api/faturamento", get(faturamento).post(gerar_faturamento))
+        .route("/api/faturamento/porta", get(porta_do_faturamento))
+        .route("/api/faturamento/planilha", get(planilha_do_faturamento))
         .route("/marcas/{slug}", get(marca));
     if matches!(estado.fonte, Fonte::Demo(_)) {
         rotas = rotas.route("/demo/simular", post(simular));
@@ -518,6 +523,7 @@ async fn transmitir(
     let mut funis = e.publicador.assinar_funil();
     let mut carteiras = e.publicador.assinar_carteira();
     let mut catalogos = e.publicador.assinar_produtos();
+    let mut faturamentos = e.publicador.assinar_faturamento();
     let mut ronda = tokio::time::interval(Duration::from_secs(20));
     ronda.tick().await;
     loop {
@@ -580,6 +586,12 @@ async fn transmitir(
             _ = catalogos.changed() => {
                 let marca = catalogos.borrow_and_update().clone().unwrap_or_default();
                 if sessao.quem.produtos.ler && tx.send(Ok(Event::default().event("produtos").data(marca))).await.is_err() {
+                    return;
+                }
+            }
+            _ = faturamentos.changed() => {
+                let marca = faturamentos.borrow_and_update().clone().unwrap_or_default();
+                if sessao.quem.faturamento.ler && tx.send(Ok(Event::default().event("faturamento").data(marca))).await.is_err() {
                     return;
                 }
             }
@@ -1591,6 +1603,62 @@ async fn excluir_preco(w: Escrita, Path((id, preco)): Path<(Id, Id)>) -> Respost
     a.excluir_preco(id, preco).await?;
     valer_nos_produtos(&w, a).await?;
     Ok(aviso("Preço removido."))
+}
+
+// ---- Faturamento ----------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct DoMes {
+    #[serde(default)]
+    competencia: String,
+}
+
+async fn porta_do_faturamento(l: Ligado) -> Resposta<StatusCode> {
+    if l.quem().faturamento.ler { Ok(StatusCode::NO_CONTENT) } else { Err(sem_permissao()) }
+}
+
+/// Sem mês no endereço, ou com um que não existe, é o de hoje.
+async fn ciclo(e: &Estado, l: &Ligado, q: &DoMes) -> Resposta<Ciclo> {
+    if !l.quem().faturamento.ler {
+        return Err(sem_permissao());
+    }
+    let mes = Mes::ler(&q.competencia).unwrap_or_else(|| Mes::de(registro::agora().date()));
+    Ok(match &e.fonte {
+        Fonte::Demo(demo) => faturamento_demo::ciclo(mes, registro::agora().date(), demo.1),
+        Fonte::Banco { banco, .. } => banco.faturamento(mes).await?,
+    })
+}
+
+async fn faturamento(State(e): State<Estado>, l: Ligado, Query(q): Query<DoMes>) -> Resposta<Json<Ciclo>> {
+    ciclo(&e, &l, &q).await.map(Json)
+}
+
+async fn planilha_do_faturamento(State(e): State<Estado>, l: Ligado, Query(q): Query<DoMes>) -> Result<Response, Falha> {
+    if !l.quem().faturamento.exportar {
+        return Err(sem_permissao());
+    }
+    let ciclo = ciclo(&e, &l, &q).await?;
+    let nome = format!("faturamento-{}.csv", ciclo.competencia);
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/csv; charset=UTF-8".to_owned()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{nome}\"")),
+        ],
+        faturamento::planilha(&ciclo),
+    )
+        .into_response())
+}
+
+async fn gerar_faturamento(w: Escrita, Json(p): Json<faturamento::Pedido>) -> Resposta {
+    w.exige(|q| q.faturamento.ler && q.faturamento.gerar)?;
+    let mut a = w.acao().await?;
+    let frase = a.gerar_faturamento(p).await?;
+    a.valer().await?;
+    if let Err(e) = w.publicador.atualizar_faturamento(&w.banco).await {
+        eprintln!("quadro: não leu o faturamento ({e})");
+    }
+    w.tocar_sinos().await;
+    Ok(aviso(frase))
 }
 
 // ---- o Monitor ------------------------------------------------------------------------------

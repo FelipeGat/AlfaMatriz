@@ -208,3 +208,28 @@ async fn os_produtos_da_demonstracao() {
         assert_eq!(r.status().as_u16(), status, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn o_faturamento_da_demonstracao() {
+    let app = app();
+    let d = json(&app, "/api/faturamento").await;
+    assert_eq!(d["competencia"], d["atual"]);
+    for r in d["revendas"].as_array().unwrap() {
+        let linhas: i64 = r["linhas"].as_array().unwrap().iter().map(|l| l["valor"].as_i64().unwrap()).sum();
+        assert_eq!(r["total"].as_i64().unwrap(), linhas, "{}", r["nome"]);
+    }
+    let r = app.clone().oneshot(Request::get("/api/faturamento/planilha").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(r.headers()["content-type"], "text/csv; charset=UTF-8");
+    let texto = String::from_utf8(axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+    let quantas: usize = d["revendas"].as_array().unwrap().iter().map(|r| r["linhas"].as_array().unwrap().len()).sum();
+    assert!(texto.starts_with('\u{feff}') && texto.lines().count() == quantas + 1, "{texto}");
+    // A demonstração não grava. Mês torto no endereço abre o de hoje, em vez de quebrar.
+    let corpo = r#"{"competencia":"2026-12","revendas":[{"id":1,"total":1}]}"#;
+    let r = Request::post("/api/faturamento").header("content-type", "application/json").body(Body::from(corpo)).unwrap();
+    assert!(app.clone().oneshot(r).await.unwrap().status().is_client_error());
+    assert_eq!(json(&app, "/api/faturamento?competencia=2026-99").await["competencia"], d["atual"]);
+    for (uri, status) in [("/faturamento", 200), ("/api/faturamento/porta", 204)] {
+        let r = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(r.status().as_u16(), status, "{uri}");
+    }
+}
