@@ -47,7 +47,7 @@
                     <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
                         <div class="min-w-0"><p class="truncate text-[12px] text-ink-mute">{caixa.escolhida ? `Saldo de ${caixa.escolhida.nome}` : caixa.ativas.length > 1 ? `Saldo das ${caixa.ativas.length} contas` : 'Saldo'}</p>
                             <p data-saldo class="mt-1 font-display tabular text-[34px] max-md:text-[28px] font-semibold leading-none tracking-[-0.025em] [overflow-wrap:anywhere] {caixa.saldo < 0 ? 'text-crit' : ''}">{falado(caixa.saldo)}</p></div>
-                        {#if caixa.folga !== null && !caixa.escolhida}<p class="text-[12.5px] leading-[1.45] text-ink-dim" title="Pela média das despesas dos últimos três meses">Cobre cerca de <strong class="font-semibold text-ink">{plural(caixa.folga, 'dia', 'dias')}</strong> de despesas</p>{/if}
+                        {#if caixa.folga !== null && !caixa.escolhida}<p class="text-[12.5px] leading-[1.45] text-ink-dim" title="Pela média das despesas dos últimos três meses">{caixa.folga ? 'Cobre cerca de' : 'Cobre menos de'} <strong class="font-semibold text-ink">{plural(caixa.folga || 1, 'dia', 'dias')}</strong> de despesas</p>{/if}
                     </div>
                     {#if caixa.linha.length}<div class="mt-3"><Linha pontos={caixa.linha} /></div>{:else}<p class="py-6 text-[13px] text-ink-mute">O saldo dia a dia aparece aqui depois do primeiro lançamento.</p>{/if}
                 </section>

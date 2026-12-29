@@ -29,7 +29,7 @@
     let c = $derived(f?.conta);
     const fechar = () => caixa.abrir(null);
     const salvar = (corpo: object) => caixa.mandar('PUT', `contas/${id}`, corpo);
-    async function remover() { if (await caixa.mandar('DELETE', `contas/${id}`)) fechar(); }
+    const remover = () => caixa.remover(`contas/${id}`);
     async function trocar() {
         if (indo) return;
         indo = true;

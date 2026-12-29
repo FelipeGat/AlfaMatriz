@@ -33,7 +33,7 @@
     let documento = $derived(f?.lancadas.find((d) => d.fornecedor?.id === x?.fornecedor?.id)?.documento);
     const fechar = () => despesas.abrirFixa(null);
     const salvar = (corpo: object) => despesas.mandar('PUT', `recorrentes/${id}`, corpo);
-    async function remover() { if (await despesas.mandar('DELETE', `recorrentes/${id}`)) fechar(); }
+    const remover = () => despesas.remover(`recorrentes/${id}`);
     async function com(fazer: () => Promise<boolean>) {
         if (indo) return;
         indo = true;

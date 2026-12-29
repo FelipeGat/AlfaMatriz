@@ -162,6 +162,11 @@ export abstract class PorPeriodo<D extends DoPeriodo> {
         await this.carregar();
         return deu;
     }
+    /** Fecha a ficha antes de reler a lista: aberta, ela pediria de novo o que acabou de sair. */
+    async remover(caminho: string) {
+        if (await fazer('DELETE', `api/${this.tela}/${caminho}`)) this.abrir(null);
+        await this.carregar();
+    }
     /** Para as janelas: devolve a frase da recusa, que aparece nelas mesmas. Vazia, deu certo. */
     async gravar(caminho: string, corpo: object): Promise<{ erro: string; id?: number }> {
         try {

@@ -62,7 +62,7 @@
         await receitas.mandar('POST', `${id}/desfazer`);
         desfazendo = null;
     }
-    async function remover() { if (await receitas.mandar('DELETE', String(id))) fechar(); }
+    const remover = () => receitas.remover(String(id));
     function outraIgual() {
         const x = r!;
         fechar();

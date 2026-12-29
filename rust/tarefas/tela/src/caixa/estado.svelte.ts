@@ -12,8 +12,8 @@ export const TIPOS_DE_CONTA = [['corrente', 'Conta corrente'], ['poupanca', 'Pou
 export const tipoDaConta = (t: string) => TIPOS_DE_CONTA.find((x) => x[0] === t)?.[1] ?? t;
 export const FILTROS: Record<string, string> = { entrada: 'Só o que entrou', saida: 'Só o que saiu', acerto: 'Só os acertos' };
 
-/** "−R$ 5.154,44" */
-export const falado = (c: number) => reais(c).replace('-', '−');
+/** "−R$ 5.154,44". O `|| 0` tira o sinal do zero: somar nada e inverter dá -0, que sairia "−R$ 0". */
+export const falado = (c: number) => reais(c || 0).replace('-', '−');
 export const comSinal = (c: number) => (c > 0 ? '+' : '') + falado(c);
 /** O saldo que a pessoa escreveu: aceita o sinal, porque a conta pode estar no vermelho. */
 export function lerSaldo(texto: string): number | null | undefined {

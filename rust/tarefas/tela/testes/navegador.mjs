@@ -264,6 +264,8 @@ const testes = {
             await b.waitForTimeout(700);
             if (JSON.stringify(await b.evaluate(() => document.querySelector('main').innerText)) !== antes) mudou++;
             if (i === 0) await b.foto('09-ao-vivo-na-outra-janela');
+            // O cartão que muda de coluna fica nas duas enquanto desliza: com a máquina cheia, passa dos 700 ms.
+            for (let n = 0; n < 40 && JSON.stringify(await retrato(b)) !== JSON.stringify(await retrato(a)); n++) await b.waitForTimeout(100);
             igual(await retrato(b), await retrato(a), `janelas iguais na rodada ${i}`);
         }
         certo(mudou >= 8, `só ${mudou} de 12 mudanças apareceram na outra janela`);

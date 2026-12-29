@@ -49,7 +49,7 @@
         await despesas.mandar('POST', `${id}/desfazer`);
         desfazendo = null;
     }
-    async function remover() { if (await despesas.mandar('DELETE', String(id))) fechar(); }
+    const remover = () => despesas.remover(String(id));
     const trocarCancelada = () => despesas.mandar('POST', `${id}/${r!.status === 'cancelado' ? 'reabrir' : 'cancelar'}`);
     function outraIgual() {
         const x = r!;

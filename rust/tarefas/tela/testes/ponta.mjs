@@ -2340,6 +2340,10 @@ const testes = {
         igual([await p.getByRole('button', { name: /Acertar saldo|Dizer o saldo|Nova conta|Desfazer|Mais ações|Desativar/ }).count(), await painel.locator('input, select').count(), await painel.getByText('Quem mexeu').count()], [0, 0, 0], 'quem só lê');
         // Sem poder ver Despesas, o lançamento não leva a lugar nenhum.
         igual([await p.locator('tr[data-movimento="50"]').getByRole('button').count(), (await (await p.request.get(`${URL_}api/caixa`)).text()).includes('Rede')], [0, false], 'sem link nem o nome do fornecedor');
+        // Mês sem saída: o zero não leva sinal.
+        await p.goto(`${URL_}caixa?mes=2025-06`);
+        await p.getByText('nada saiu').waitFor();
+        igual((await p.locator('[data-numeros]').innerText()).includes('−R$\u00a00\n'), false, 'zero sem sinal');
         const tentar = async (q) => {
             const token = (await (await q.request.get(`${URL_}api/quadro`)).json()).token;
             const r = [];
