@@ -107,14 +107,19 @@
 :root {
     color-scheme: dark;
 
+    /* O escuro foi suavizado em 29/12/2026 (pedido do dono): com fundo quase preto e texto quase branco
+       (16,6:1), quem tem astigmatismo vê a letra clara vazar no fundo. O fundo subiu e a tinta desceu para
+       ~12:1; as cores de sinal clarearam junto, porque o vermelho antigo dava 4,1:1. Não escureça o fundo
+       nem clareie `ink` sem reler isto — o TokensTest cobra o teto e o mínimo. */
+
     /* estrutura */
-    --canvas: 7 13 15;              /* #070d0f — fundo da aplicação */
-    --panel: 10 18 21;              /* #0a1215 — sidebar, cabeçalho de painel */
-    --panel-raised: 16 26 30;       /* #101a1e */
-    --head: 10 18 21;               /* #0a1215 — faixa de cabeçalho, rodapé */
+    --canvas: 26 35 39;             /* #1a2327 — fundo da aplicação */
+    --panel: 31 41 46;              /* #1f292e — sidebar, cabeçalho de painel */
+    --panel-raised: 40 52 57;       /* #283439 */
+    --head: 35 46 51;               /* #232e33 — faixa de cabeçalho, rodapé */
     --surface: rgba(255, 255, 255, 0.025);
     --subtle: rgba(255, 255, 255, 0.018);
-    --board: rgba(0, 0, 0, 0.28);
+    --board: rgba(0, 0, 0, 0.14);
     --input: rgba(255, 255, 255, 0.03);
     --chip: rgba(255, 255, 255, 0.05);
     --zebra: rgba(255, 255, 255, 0.028);
@@ -132,32 +137,33 @@
     --bar-track: rgba(255, 255, 255, 0.05);
 
     /* tinta */
-    --ink: 230 238 240;             /* #e6eef0 */
-    --ink-dim: 157 176 182;         /* #9db0b6 */
-    --ink-mute: 135 152 160;        /* #8798a0 */
-    --ink-faint: 123 140 147;       /* #7b8c93 — 5,6:1 sobre canvas */
+    --ink: 217 225 227;             /* #d9e1e3 — 12,1:1 sobre canvas; 11,2 sobre panel */
+    --ink-dim: 179 193 198;         /* #b3c1c6 */
+    --ink-mute: 169 184 189;        /* #a9b8bd */
+    --ink-faint: 161 176 182;       /* #a1b0b6 — 7,2:1 sobre canvas */
 
     /* marca */
     --brand: 2 156 175;             /* #029caf — o MESMO nos dois temas */
-    --brand-text: 91 227 239;       /* #5be3ef — marca em texto */
+    --brand-text: 111 211 221;      /* #6fd3dd — marca em texto */
     --brand-bright: 38 212 230;     /* #26d4e6 — hover primário */
     --brand-mute: 2 61 68;          /* #023d44 */
     --on-brand: 4 24 27;            /* #04181b — texto sobre a marca */
-    --accent: 91 227 239;           /* #5be3ef */
+    --accent: 111 211 221;          /* #6fd3dd */
     --glow: rgba(2, 156, 175, 0.10);
     --nav-active: rgba(2, 156, 175, 0.16);
 
     /* sinal */
-    --good: 12 163 12;              /* #0ca30c */
-    --warn: 250 178 25;             /* #fab219 */
-    --crit: 208 59 59;              /* #d03b3b */
-    --amber: 232 160 69;            /* #e8a045 */
-    --chart-out: 201 133 0;         /* #c98500 */
-    --good-tint: rgba(12, 163, 12, 0.09);
-    --good-line: rgba(12, 163, 12, 0.25);
-    --warn-tint: rgba(250, 178, 25, 0.09);
-    --warn-line: rgba(250, 178, 25, 0.28);
-    --crit-tint: rgba(208, 59, 59, 0.12);
+    --good: 92 196 106;             /* #5cc46a */
+    --warn: 233 180 76;             /* #e9b44c */
+    --crit: 242 132 124;            /* #f2847c — vermelho de TEXTO e linha */
+    --crit-solid: 184 58 58;        /* #b83a3a — vermelho que leva texto branco por cima */
+    --amber: 232 170 88;            /* #e8aa58 */
+    --chart-out: 214 152 40;        /* #d69828 */
+    --good-tint: rgba(92, 196, 106, 0.09);
+    --good-line: rgba(92, 196, 106, 0.25);
+    --warn-tint: rgba(233, 180, 76, 0.09);
+    --warn-line: rgba(233, 180, 76, 0.28);
+    --crit-tint: rgba(242, 132, 124, 0.10);
 
     /* ---- as notícias do card ----
 
@@ -177,24 +183,24 @@
        Alta ele dava ΔE 8 no tema claro — a mesma cor, na prática. O ardósia
        resolve e ainda diz melhor o que ela é: falta de triagem não é um grau de
        gravidade, é a ausência de um. */
-    --pergunta: 167 139 250;        /* #a78bfa — aguardando resposta */
-    --pergunta-tint: rgba(167, 139, 250, 0.09);
-    --pergunta-line: rgba(167, 139, 250, 0.28);
-    --exame: 96 165 250;            /* #60a5fa — revisão/teste com alguém */
-    --exame-tint: rgba(96, 165, 250, 0.09);
-    --exame-line: rgba(96, 165, 250, 0.28);
-    --bloqueio: 244 114 182;        /* #f472b6 — travada */
-    --bloqueio-tint: rgba(244, 114, 182, 0.10);
-    --bloqueio-line: rgba(244, 114, 182, 0.28);
-    --retorno: 232 121 249;         /* #e879f9 — voltou de um portão */
-    --retorno-tint: rgba(232, 121, 249, 0.09);
-    --retorno-line: rgba(232, 121, 249, 0.28);
-    --triagem: 148 163 184;         /* #94a3b8 — prioridade a definir */
-    --triagem-tint: rgba(148, 163, 184, 0.10);
-    --triagem-line: rgba(148, 163, 184, 0.30);
+    --pergunta: 172 150 252;        /* #ac96fc — aguardando resposta */
+    --pergunta-tint: rgba(172, 150, 252, 0.09);
+    --pergunta-line: rgba(172, 150, 252, 0.28);
+    --exame: 120 176 248;           /* #78b0f8 — revisão/teste com alguém */
+    --exame-tint: rgba(120, 176, 248, 0.09);
+    --exame-line: rgba(120, 176, 248, 0.28);
+    --bloqueio: 246 138 184;        /* #f68ab8 — travada */
+    --bloqueio-tint: rgba(246, 138, 184, 0.10);
+    --bloqueio-line: rgba(246, 138, 184, 0.28);
+    --retorno: 238 134 242;         /* #ee86f2 — voltou de um portão */
+    --retorno-tint: rgba(238, 134, 242, 0.09);
+    --retorno-line: rgba(238, 134, 242, 0.28);
+    --triagem: 169 181 198;         /* #a9b5c6 — prioridade a definir */
+    --triagem-tint: rgba(169, 181, 198, 0.10);
+    --triagem-line: rgba(169, 181, 198, 0.30);
 
     /* alpha padrão do fundo de badge */
-    --tint-alpha: 0.13;
+    --tint-alpha: 0.10;
 
     /* O bloco da grade da Agenda precisa de MAIS tinta que um badge: ele é o
        único elemento colorido sobre o quadro quase-preto, sem borda ao redor
@@ -207,12 +213,11 @@
     --sombra-card-arrasto: 0 6px 16px -6px rgba(0, 0, 0, 0.6);
 
     /* O fundo do card do quadro.
-       Token próprio, e não `panel-raised`: o protótipo pede #101a1e no escuro
-       (que é o mesmo) mas BRANCO PURO no claro, e o `panel-raised` claro do
+       Token próprio, e não `panel-raised`: o card é um degrau próprio no escuro e BRANCO PURO no claro, e o `panel-raised` claro do
        repositório é #f2f7f8 — usado por modal de anexos e formulário de
        cliente, telas que já estão certas. Clarear o token compartilhado para
        acertar o card mexeria nelas de carona. */
-    --card-quadro: #101a1e;
+    --card-quadro: #253136;
 
     /* grade de fundo da tela de entrada */
     --grid-line: rgba(230, 238, 240, 0.025);
@@ -222,10 +227,10 @@
        um cinza fixo que não acompanha tema nenhum. A cor aqui é a mesma de
        --ink-dim; fica ao lado dele de propósito, porque data URI não entende
        currentColor nem var(), e separar as duas é como elas divergem. */
-    --seta-select: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%239db0b6' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+    --seta-select: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%23b3c1c6' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
 
     /* barra de rolagem */
-    --scroll-thumb: rgba(135, 152, 160, 0.34);
+    --scroll-thumb: rgba(169, 184, 189, 0.34);
     --scroll-thumb-hover: rgba(2, 156, 175, 0.75);
 }
 
@@ -259,7 +264,7 @@
     /* tinta */
     --ink: 11 26 30;                /* #0b1a1e */
     --ink-dim: 74 92 98;            /* #4a5c62 */
-    --ink-mute: 93 110 117;         /* #5d6e75 — 5,0:1 sobre canvas */
+    --ink-mute: 80 97 104;          /* #506168 — 6,1:1 sobre canvas */
     /* O handoff traz #66777e; medido contra o fundo claro da aplicação
        (#f5f8f9) ele dá 4,37:1 e reprova. Escurecido meio passo para 4,56:1,
        que é o que o próprio handoff exige. */
@@ -267,7 +272,7 @@
 
     /* marca */
     --brand: 2 156 175;             /* #029caf — igual ao tema escuro */
-    --brand-text: 6 120 138;        /* #06788a — #5be3ef não contrasta no claro */
+    --brand-text: 5 102 118;        /* #056676 — o tom do escuro não contrasta no claro */
     --brand-bright: 38 212 230;     /* #26d4e6 */
     --brand-mute: 207 233 237;      /* #cfe9ed */
     --on-brand: 255 255 255;        /* #ffffff */
@@ -276,15 +281,16 @@
     --nav-active: rgba(2, 156, 175, 0.10);
 
     /* sinal */
-    --good: 10 122 10;              /* #0a7a0a */
-    --warn: 181 117 0;              /* #b57500 */
+    --good: 9 105 9;                /* #096909 */
+    --warn: 134 84 0;               /* #865400 */
     --crit: 192 43 43;              /* #c02b2b */
-    --amber: 176 106 18;            /* #b06a12 */
+    --crit-solid: 192 43 43;        /* #c02b2b */
+    --amber: 168 80 0;              /* #a85000 */
     --chart-out: 181 117 0;         /* #b57500 */
     --good-tint: rgba(10, 122, 10, 0.07);
     --good-line: rgba(10, 122, 10, 0.22);
-    --warn-tint: rgba(181, 117, 0, 0.08);
-    --warn-line: rgba(181, 117, 0, 0.26);
+    --warn-tint: rgba(146, 92, 0, 0.08);
+    --warn-line: rgba(146, 92, 0, 0.26);
     --crit-tint: rgba(192, 43, 43, 0.10);
 
     /* As notícias do card descem no claro pelo mesmo motivo de `brandText`: os
@@ -296,10 +302,10 @@
     --exame: 29 78 216;             /* #1d4ed8 */
     --exame-tint: rgba(29, 78, 216, 0.08);
     --exame-line: rgba(29, 78, 216, 0.26);
-    --bloqueio: 190 24 93;          /* #be185d */
+    --bloqueio: 170 21 83;          /* #aa1553 */
     --bloqueio-tint: rgba(190, 24, 93, 0.09);
     --bloqueio-line: rgba(190, 24, 93, 0.26);
-    --retorno: 162 28 175;          /* #a21caf */
+    --retorno: 150 26 162;          /* #961aa2 */
     --retorno-tint: rgba(162, 28, 175, 0.08);
     --retorno-line: rgba(162, 28, 175, 0.26);
     --triagem: 71 85 105;           /* #475569 */

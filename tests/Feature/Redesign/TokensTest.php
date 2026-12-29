@@ -29,7 +29,7 @@ class TokensTest extends TestCase
         'brand', 'brand-text', 'brand-bright', 'brand-mute', 'on-brand',
         'accent', 'glow', 'nav-active',
         // sinal
-        'good', 'warn', 'crit', 'amber', 'chart-out',
+        'good', 'warn', 'crit', 'crit-solid', 'amber', 'chart-out',
         'good-tint', 'good-line', 'warn-tint', 'warn-line', 'crit-tint',
         // as notícias do card — uma cor por notícia (AC-358)
         'pergunta', 'exame', 'bloqueio', 'retorno', 'triagem',
@@ -213,6 +213,20 @@ class TokensTest extends TestCase
                 }
             }
         }
+
+        // Sinal também é texto ("há 48 dias", "vence hoje"): vale o mesmo mínimo.
+        foreach ($temas as $nome => $tokens) {
+            foreach (['good', 'warn', 'crit', 'amber', 'pergunta', 'exame', 'bloqueio', 'retorno', 'triagem'] as $sinal) {
+                foreach (['canvas', 'panel'] as $fundo) {
+                    $this->assertGreaterThanOrEqual(self::CONTRASTE_MINIMO, $this->contraste($tokens[$sinal], $tokens[$fundo]), "No tema {$nome}, `{$sinal}` sobre `{$fundo}` não se lê.");
+                }
+            }
+            $this->assertGreaterThanOrEqual(self::CONTRASTE_MINIMO, $this->contraste('255 255 255', $tokens['crit-solid']), "No tema {$nome}, o branco sobre `crit-solid` não se lê.");
+        }
+
+        // No escuro há também um TETO: contraste demais faz a letra clara vazar no fundo para quem tem
+        // astigmatismo (pedido do dono em 29/12/2026).
+        $this->assertLessThanOrEqual(13.0, $this->contraste($temas['escuro']['ink'], $temas['escuro']['canvas']));
 
         // O cinza reprovado na revisão do handoff não pode voltar por descuido.
         $this->assertStringNotContainsString(
