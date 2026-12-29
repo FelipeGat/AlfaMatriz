@@ -236,12 +236,13 @@ pub fn limpo(texto: Option<String>) -> Option<String> {
 
 /// Só o endereço do T3: ele vira o destino de um botão.
 fn link_do_t3(link: &str) -> bool {
-    let parte = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    // A conversa aberta por outra tem o id `mcp:…`, que o T3 escreve no link como `mcp%3A…`.
+    let parte = |p: &str, mais: &[u8]| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b) || mais.contains(&b));
     link.len() <= 255
         && link
             .strip_prefix("https://app.t3.codes/threads/")
             .and_then(|r| r.split_once('/'))
-            .is_some_and(|(ambiente, conversa)| parte(ambiente) && parte(conversa))
+            .is_some_and(|(ambiente, conversa)| parte(ambiente, b"") && parte(conversa, b":%"))
 }
 
 pub(crate) fn ate(texto: Option<String>, limite: usize, nome: &str) -> Feito<Option<String>> {

@@ -493,7 +493,7 @@ async fn o_link_do_t3_e_de_uma_conta_so() {
         return;
     };
     use tarefas::acoes::{Acao, Campo, Casa};
-    const LINK: &str = "https://app.t3.codes/threads/0a1b-2c3d/e3ba0367";
+    const LINK: &str = "https://app.t3.codes/threads/0a1b-2c3d/mcp%3Ae3ba0367";
     let base = Quem { ler: true, editar: true, triar: true, admin: true, ..Quem::default() };
     let dono = Quem { id: 1, email: "RossinideSouza06@gmail.com".into(), ..base.clone() };
     let outro = Quem { id: 2, email: "b@x".into(), ..base };
