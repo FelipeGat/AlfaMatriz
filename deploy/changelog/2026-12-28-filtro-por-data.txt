@@ -1,0 +1,11 @@
+<b>📋 AlfaMatriz — Changelog 28/12/2026</b>
+<i>Filtro por data nas tarefas</i>
+
+<b>✨ Novidades</b>
+• <b>Filtro por data no quadro e nas arquivadas.</b> Dá para ver as tarefas criadas ou com prazo hoje, em 7 dias, em 30 dias, neste mês ou entre duas datas, e também só as atrasadas. O prazo vale tanto para o do time quanto para o combinado com o cliente.
+• <b>Filtro por data no histórico.</b> Mostra o que foi encerrado ou criado no período escolhido.
+
+<b>🔧 Correções</b>
+• <b>Data de encerramento certa no histórico.</b> A coluna "Encerrada em" mudava quando alguém mexia na tarefa depois. Agora mostra o dia em que ela foi encerrada.
+
+<i>AlfaMatriz • Alfa Solucoes Tecnologicas</i>

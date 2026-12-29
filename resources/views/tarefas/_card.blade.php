@@ -689,6 +689,19 @@
         @endif
     @endif
 
+    {{-- A conversa do T3 (T-942), só para quem a tem. Linha própria porque no
+         rodapé um botão a mais derrubaria os selos. `draggable=false`: arrastar
+         pelo botão levaria o link, e não o card. --}}
+    @if ($tarefa->conversa_t3 && auth()->user()?->veConversasDoT3())
+        <a href="{{ $tarefa->conversa_t3 }}" target="_blank" rel="noopener noreferrer" draggable="false" @click.stop
+           data-conversa-t3 title="Abrir esta tarefa no T3"
+           class="mt-2 flex h-[26px] w-full items-center justify-center gap-1.5 rounded-tile border border-btn-line
+                  text-[11.5px] font-semibold text-ink-dim transition hover:bg-chip hover:text-ink">
+            <span class="h-3 w-3 shrink-0"><x-nav-icon name="abrir-fora" :peso="1.9" /></span>
+            Abrir no T3
+        </a>
+    @endif
+
     {{--
         O rodapé.
 

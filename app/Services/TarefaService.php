@@ -46,6 +46,16 @@ class TarefaService
         'combinado_para' => 'nullable|date',
     ];
 
+    /**
+     * O link da conversa do T3 (T-942). Só o endereço do T3: ele vira `href` de
+     * um botão, e aceitar qualquer texto deixaria gravar um `javascript:`.
+     */
+    public const REGRAS_DA_CONVERSA_T3 = [
+        'conversa_t3' => ['nullable', 'string', 'max:255', 'regex:~^https://app\.t3\.codes/threads/[\w-]+/[\w-]+$~D'],
+    ];
+
+    public const RECUSA_DA_CONVERSA_T3 = 'Use o link do T3, no formato https://app.t3.codes/threads/<ambiente>/<conversa>.';
+
     public function __construct(private readonly FluxoTarefaService $fluxo) {}
 
     /**
@@ -136,17 +146,26 @@ class TarefaService
      */
     public function atualizar(Tarefa $tarefa, array $dados, User $autor): ?string
     {
+        // Ligar a conversa do T3 não é editar a tarefa (T-942): não cobra o relato
+        // do bug antigo nem troca o card de coluna.
+        $soOLink = array_keys($dados) === ['conversa_t3'];
+
         // Envio sem o campo mantém o tipo que a tarefa já tem: `null` aqui
         // apagaria a coluna, porque o padrão do modelo só vale na criação.
         $dados['tipo'] ??= $tarefa->tipo;
         $dados['prioridade'] ??= $tarefa->prioridade;
 
-        $dados = $this->comORelatoDoBug($dados, $tarefa);
+        $dados = $soOLink ? $dados : $this->comORelatoDoBug($dados, $tarefa);
 
         // Na edição, o que a triagem decidiu fica como está: quem não triaga
         // salvar a tarefa não pode zerar a prioridade nem soltar o responsável
         // de passagem.
         $dados = $this->semTriagemDeQuemNaoTriaga($dados, $autor, $tarefa);
+
+        // Envio forjado de quem não vê o campo: ignorado, como a prioridade de quem não triaga.
+        if (! $autor->veConversasDoT3()) {
+            unset($dados['conversa_t3']);
+        }
 
         $responsavelAntes = $tarefa->responsavel_id;
 
@@ -154,7 +173,7 @@ class TarefaService
 
         $this->avisarPrazoDepoisDoCombinado($tarefa, $autor);
 
-        $etapaNova = $this->seguirOResponsavel($tarefa);
+        $etapaNova = $soOLink ? null : $this->seguirOResponsavel($tarefa);
 
         // Ganhar a tarefa pela edição é o mesmo fato que ganhá-la na criação, e
         // o aviso é o mesmo. Depois de `seguirOResponsavel`, para a meta dizer

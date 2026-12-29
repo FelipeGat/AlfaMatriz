@@ -6,6 +6,7 @@ use App\Models\Tarefa;
 use App\Models\User;
 use App\Services\TarefaService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Facades\Validator;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 
@@ -51,6 +52,10 @@ class EditarTarefa extends Ferramenta
             'pedido_por' => $schema->string()->max(255)->description('Quem pediu a tarefa.'),
             'combinado_para' => $schema->string()->description('Prazo combinado com o cliente, AAAA-MM-DD, ou "nenhum" para tirar.'),
             ...self::esquemaDoRelato($schema),
+            // Só para quem vê o link (T-942): para os outros o campo não existe.
+            ...(auth()->user()?->veConversasDoT3() ? [
+                'conversa_t3' => $schema->string()->max(255)->description('Link da conversa do T3 em que a tarefa está sendo feita (campo "link" de `t3 thread list --json`), ou "nenhum" para tirar. Vira o botão "Abrir no T3" no quadro.'),
+            ] : []),
         ];
     }
 
@@ -68,6 +73,8 @@ class EditarTarefa extends Ferramenta
             'pedido_por' => 'sometimes|nullable|string|max:255',
             'combinado_para' => 'sometimes|nullable|string|max:20',
             ...self::regrasDoRelato(),
+            // Quem não vê o link não recebe nem a recusa do formato.
+            ...($usuario->veConversasDoT3() ? ['conversa_t3' => 'sometimes|nullable|string|max:255'] : []),
         ]);
 
         $tarefa = $this->tarefaPeloCodigo($entrada['tarefa']);
@@ -133,6 +140,14 @@ class EditarTarefa extends Ferramenta
 
         if (array_key_exists('pedido_por', $entrada)) {
             $dados['pedido_por'] = $entrada['pedido_por'];
+        }
+
+        if (array_key_exists('conversa_t3', $entrada)) {
+            $dados['conversa_t3'] = $this->semValor($entrada['conversa_t3']) ? null : trim($entrada['conversa_t3']);
+
+            if (Validator::make($dados, TarefaService::REGRAS_DA_CONVERSA_T3)->fails()) {
+                return Response::error(TarefaService::RECUSA_DA_CONVERSA_T3);
+            }
         }
 
         if ($dados === []) {

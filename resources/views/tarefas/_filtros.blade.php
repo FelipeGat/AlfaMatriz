@@ -78,6 +78,28 @@
         @endforeach
     </select>
 
+    {{-- Cada opção já diz qual data e qual período (ver `FiltroDeData`). As
+         duas datas só aparecem no "entre…", e desligadas não vão para a URL. --}}
+    <div class="flex flex-wrap items-center gap-2" x-data="{ data: @js($filtros['data']) }">
+        <select name="data" x-model="data" aria-label="Filtrar por data"
+                class="max-md:w-full h-[34px] py-0 text-[13px] rounded-control bg-input border-line text-ink-dim">
+            <option value="">Qualquer data</option>
+            @foreach (\App\Support\FiltroDeData::opcoes($comDesfecho) as $chave => $rotulo)
+                <option value="{{ $chave }}" @selected($filtros['data'] === $chave)>{{ $rotulo }}</option>
+            @endforeach
+        </select>
+        <span x-show="data.endsWith('_datas')" x-cloak class="max-md:w-full flex items-center gap-2">
+            @foreach (['data_de' => 'Data inicial', 'data_ate' => 'Data final'] as $campo => $nome)
+                @if ($campo === 'data_ate')
+                    <span class="text-[12px] text-ink-faint">até</span>
+                @endif
+                <input type="date" name="{{ $campo }}" value="{{ $filtros[$campo] }}" aria-label="{{ $nome }}"
+                       :disabled="! data.endsWith('_datas')"
+                       class="max-md:flex-1 max-md:min-w-0 max-md:h-11 h-[34px] py-0 text-[13px] rounded-control bg-input border-line text-ink-dim">
+            @endforeach
+        </span>
+    </div>
+
     {{--
         Prioridade aceita MAIS DE UMA ao mesmo tempo (pedido do dono em
         18/08/2026): "as altas e as críticas" é uma pergunta só, e o select de

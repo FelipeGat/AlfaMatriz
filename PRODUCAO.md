@@ -2,7 +2,7 @@
 
 A produção é sempre a tag mais recente desta lista. Quem cria a tag atualiza as duas partes na mesma
 hora (regra no `~/dev/CLAUDE.md`, "Lista do que está em produção"). Neste sistema a tag sai da própria `main`, então o que
-falta subir também aparece em `git log v2026.12.28..origin/main`; este arquivo diz qual tarefa está pronta.
+falta subir também aparece em `git log v2026.12.28.1..origin/main`; este arquivo diz qual tarefa está pronta.
 
 ## Na main, esperando subir
 
@@ -15,6 +15,7 @@ falta subir também aparece em `git log v2026.12.28..origin/main`; este arquivo 
 
 | Versão | Data | Tarefas |
 |---|---|---|
+| v2026.12.28.1 | 28/12/2026 | T-942, e sem tarefa: filtro por data nas tarefas |
 | v2026.12.28 | 28/12/2026 | sem tarefa: Sincronização guarda a licença que vale hoje, não a renovação qu |
 | v2026.12.27.2 | 27/12/2026 | sem tarefa: Entrada do JARVIS na Central de IA |
 | v2026.12.27.1 | 27/12/2026 | sem tarefa: ícone novo do AlfaMatriz |

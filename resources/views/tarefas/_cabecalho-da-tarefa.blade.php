@@ -40,6 +40,18 @@
         </p>
 
         <div class="flex shrink-0 items-center gap-1">
+            {{-- A conversa do T3, onde a tarefa está sendo feita (T-942). A "Conversa"
+                 ao lado é o chat do time, daqui mesmo. --}}
+            @if ($tarefa->conversa_t3 && $usuario?->veConversasDoT3())
+                <a href="{{ $tarefa->conversa_t3 }}" target="_blank" rel="noopener noreferrer"
+                   data-conversa-t3 title="Abrir esta tarefa no T3"
+                   class="h-[30px] px-2 rounded-control inline-flex items-center gap-1.5 whitespace-nowrap
+                          text-[12.5px] font-medium text-ink-dim transition hover:bg-chip hover:text-ink">
+                    <span class="h-4 w-4"><x-nav-icon name="abrir-fora" :peso="1.8" /></span>
+                    Abrir no T3
+                </a>
+            @endif
+
             @if ($podeVerAConversa)
             {{-- Fecha a tarefa antes de abrir o chat: ele é do canto da tela, e
                  com o modal por cima ficaria escondido. --}}
