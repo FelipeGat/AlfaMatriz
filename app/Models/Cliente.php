@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\Auditavel;
 use App\Concerns\ComOrigemExterna;
+use App\Support\Documento;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -168,17 +169,7 @@ class Cliente extends Model
 
     public function getCpfCnpjFormatadoAttribute(): ?string
     {
-        $digitos = preg_replace('/\D/', '', (string) $this->cpf_cnpj);
-
-        if (strlen($digitos) === 11) {
-            return preg_replace('/(\d{3})(\d{3})(\d{3})(\d{2})/', '$1.$2.$3-$4', $digitos);
-        }
-
-        if (strlen($digitos) === 14) {
-            return preg_replace('/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/', '$1.$2.$3/$4-$5', $digitos);
-        }
-
-        return $this->cpf_cnpj;
+        return Documento::formatar($this->cpf_cnpj);
     }
 
     /**

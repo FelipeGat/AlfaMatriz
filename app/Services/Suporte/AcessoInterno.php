@@ -7,6 +7,7 @@ use App\Models\SecretarioGestorRetrato;
 use App\Models\SuporteConversa;
 use App\Models\User;
 use App\Services\Secretario\MontadorDeBriefing;
+use App\Support\Documento;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
@@ -255,7 +256,7 @@ class AcessoInterno
         $d = app(DiretorioGestor::class);
         $escritos = Contexto::documentos($texto);
         $pelo = collect($d->porDocumento($escritos))->mapWithKeys(fn ($c) => ['gestor:'.$c['id'] => $c]);
-        $doPelo = $pelo->map(fn ($c) => (string) preg_replace('/\D/', '', (string) ($c['documento'] ?? '')))->all();
+        $doPelo = $pelo->map(fn ($c) => (string) Documento::limpar((string) ($c['documento'] ?? '')))->all();
         $motivos = [];
         foreach ($escritos as $doc) {
             // CPF de 11 dígitos só vale como motivo se foi escrito como CPF: celular também tem 11, e um em cem passa no dígito.
@@ -324,7 +325,7 @@ class AcessoInterno
 
                     return '- '.$codigo.': '.(! empty($c['pre']) ? '[PRÉ-CLIENTE] ' : '[CLIENTE] ').trim(($c['fantasia'] ?? '') ?: ($c['nome'] ?? '')).(! empty($c['razao']) ? ' — '.$c['razao'] : '')
                         .' — cidade: '.(! empty($c['cidade']) ? $c['cidade'] : 'não informada').(! empty($c['empresa']) ? ' (empresa '.$c['empresa'].')' : '')
-                        .(in_array($codigo, $busca['pelo_documento'], true) ? ' — ACHADO PELO '.self::tipoDoc((string) preg_replace('/\D/', '', (string) $c['documento'])).' QUE ELE INFORMOU' : '')
+                        .(in_array($codigo, $busca['pelo_documento'], true) ? ' — ACHADO PELO '.self::tipoDoc((string) Documento::limpar((string) $c['documento'])).' QUE ELE INFORMOU' : '')
                         ."\n  Atendimentos (mais recentes primeiro):\n".($atendimentos->isNotEmpty() ? $atendimentos->implode("\n") : '    • nenhum')
                         .(($orc = collect($d->orcamentosDe((int) $c['id']))->take(6))->isNotEmpty()
                             ? "\n  Orçamentos em aberto:\n".$orc->map(fn ($o) => '    • orç. '.$o['numero'].' — '.str_replace('_', ' ', (string) $o['status'])

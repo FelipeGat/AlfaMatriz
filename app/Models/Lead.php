@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\Auditavel;
+use App\Support\Documento;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -141,7 +142,7 @@ class Lead extends Model
             'revenda_id' => $this->revenda_id,
             'nome' => $this->nome,
             'razao_social' => $this->nome,
-            'cpf_cnpj' => $this->cpf_cnpj,
+            'cpf_cnpj' => Documento::limparSeTiverLetras($this->cpf_cnpj),
             'tipo_pessoa' => 'PJ',
             'ativo' => true,
             'data_cadastro' => now()->toDateString(),

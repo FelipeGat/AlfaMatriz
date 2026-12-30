@@ -7,8 +7,10 @@ use App\Models\ContaFinanceira;
 use App\Models\PrecoAtacado;
 use App\Models\Revenda;
 use App\Models\Sistema;
+use App\Rules\CnpjComLetras;
 use App\Services\MercadoPago\BoletoDaRevenda;
 use App\Services\MercadoPago\ErroDoMercadoPago;
+use App\Support\Documento;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -56,10 +58,11 @@ class CobrancaRevendasController extends Controller
     public function salvarRevenda(Request $request, Revenda $revenda): RedirectResponse
     {
         $this->bloquearVisaoDaMatriz();
+        Documento::limparNoPedido($request, 'cnpj');
         $d = $request->validate([
             'cobranca_por_cliente' => ['boolean'],
             'dia_vencimento' => ['nullable', 'integer', 'between:1,28'],
-            'cnpj' => ['nullable', 'string', 'max:20'],
+            'cnpj' => ['nullable', 'string', 'max:20', new CnpjComLetras],
             'email_financeiro' => ['nullable', 'email', 'max:190'],
             'cep' => ['nullable', 'string', 'max:9'],
             'logradouro' => ['nullable', 'string', 'max:190'],

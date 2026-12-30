@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Fornecedor;
+use App\Support\Documento;
 use Illuminate\Http\Request;
 
 class FornecedorController extends Controller
@@ -26,6 +27,8 @@ class FornecedorController extends Controller
             'email' => 'nullable|email|max:255',
             'telefone' => 'nullable|string|max:30',
         ]);
+
+        $data['cpf_cnpj'] = Documento::limparSeTiverLetras($data['cpf_cnpj'] ?? null);
 
         Fornecedor::create($data);
 
