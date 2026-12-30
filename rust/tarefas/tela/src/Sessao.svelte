@@ -5,7 +5,8 @@
     import { plural } from './texto';
     import { guardar } from './ui.svelte';
 
-    let { minutos }: { minutos: number } = $props();
+    /** `olhando`: o quadro em tela cheia é para ser visto, sem ninguém mexer no mouse (T-994). */
+    let { minutos, olhando = false }: { minutos: number; olhando?: boolean } = $props();
     const CHAVE = 'alfamatriz:atividade';
     // Sai um pouco antes de o login vencer, e avisa um minuto antes de sair.
     let limite = $derived((minutos - Math.max(1, Math.min(10, Math.floor(minutos / 4)))) * 60);
@@ -16,13 +17,18 @@
     function mexeu(e?: Event) {
         // Com o aviso na tela, só o botão conta: um esbarrão no mouse não é resposta.
         if (faltam <= 60 && e) return;
+        contar(!e);
+    }
+    function contar(gravar = false) {
         ultima = Date.now();
-        if (ultima - gravada > 30_000 || !e) {
+        if (ultima - gravada > 30_000 || gravar) {
             gravada = ultima;
             guardar(CHAVE, String(ultima));
         }
     }
     function conferir() {
+        // Conta como uso: a outra aba parada também não derruba, e ao sair da tela cheia o prazo recomeça dali.
+        if (olhando) contar();
         let outraAba = 0;
         try { outraAba = Number(localStorage.getItem(CHAVE)) || 0; } catch { /* só esta aba */ }
         faltam = Math.ceil(limite - (Date.now() - Math.max(ultima, Math.min(outraAba, Date.now()))) / 1000);
