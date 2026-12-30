@@ -64,6 +64,12 @@ export const iniciais = (nome: string) =>
 export const achatar = (texto: string) =>
     texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
+/** Se a palavra buscada está no texto, os dois já achatados. Quem cola um CNPJ com pontos acha o que está gravado sem eles. */
+export function acha(texto: string, palavra: string): boolean {
+    const solta = palavra.replace(/[.\-/]/g, '');
+    return texto.includes(palavra) || (solta.length > 2 && texto.includes(solta));
+}
+
 /** Parte o texto onde o termo aparece, sem ligar para acento nem maiúscula. */
 export function realcar(texto: string, termo: string): { texto: string; achou: boolean }[] {
     const letras = [...texto];

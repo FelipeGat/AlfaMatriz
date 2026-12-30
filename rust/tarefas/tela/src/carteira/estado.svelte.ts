@@ -3,7 +3,7 @@ import { pedir } from '../api';
 import { quadro } from '../quadro.svelte';
 import { avisar, fazer, frase } from '../recados.svelte';
 import type { Recorte, Valor } from '../recortes.svelte';
-import { achatar, diaInteiro, diaIso, plural } from '../texto';
+import { acha, achatar, diaInteiro, diaIso, plural } from '../texto';
 import { ui } from '../ui.svelte';
 import type { Cliente, Completo, Ficha, Licenca, Revenda, Uso } from './tipos';
 
@@ -80,15 +80,11 @@ class Carteira {
         c.nome, c.razao_social, c.fantasia, c.documento, c.documento?.replace(/\W/g, ''), c.cidade, c.uf, c.email, c.telefone, c.revenda_nome,
         ...emUso(c).map((u) => quadro.sistema(u.sistema)?.nome),
     ].filter(Boolean).join('\n'))])));
-    #palavras = $derived.by(() => {
-        // Quem cola o CNPJ com pontos procura o mesmo que quem digita só os números.
-        const solto = this.termo.replace(/[.\-/]/g, '');
-        return achatar(/^\d+$/.test(solto) ? solto : this.termo).split(/\s+/).filter(Boolean);
-    });
+    #palavras = $derived(achatar(this.termo).split(/\s+/).filter(Boolean));
     /** O que os filtros escolhem, sem a situação da licença: é sobre isto que os botões dela contam. */
     #recorte = $derived.by(() => {
         const { revenda, sistema, status, cobranca, pagamento } = this.pedido;
-        return (this.dados?.clientes ?? []).filter((c) => this.#palavras.every((p) => this.#textos.get(c.id)!.includes(p))
+        return (this.dados?.clientes ?? []).filter((c) => this.#palavras.every((p) => acha(this.#textos.get(c.id)!, p))
             && (!revenda || (c.revenda_nome ? String(c.revenda) : 'sem') === revenda) && (!sistema || emUso(c).some((u) => String(u.sistema) === sistema))
             && (!status || c.ativo === (status === 'ativo')) && (!cobranca || c.contrato === (cobranca === 'contrato')) && (!pagamento || c.pagamento === pagamento));
     });
@@ -131,7 +127,7 @@ class Carteira {
         const { status } = this.pedido;
         const { ordem } = this;
         return (this.dados?.revendas ?? [])
-            .filter((r) => (!status || r.ativo === (status === 'ativo')) && this.#palavras.every((p) => achatar([r.nome, r.cnpj, r.cnpj?.replace(/\W/g, ''), r.contato, r.email, r.telefone].filter(Boolean).join('\n')).includes(p)))
+            .filter((r) => (!status || r.ativo === (status === 'ativo')) && this.#palavras.every((p) => acha(achatar([r.nome, r.cnpj, r.cnpj?.replace(/\W/g, ''), r.contato, r.email, r.telefone].filter(Boolean).join('\n')), p)))
             .sort((a, b) => (ordem === 'nome' ? 0 : b[ordem] - a[ordem]) || a.nome.localeCompare(b.nome, 'pt-BR'));
     });
 

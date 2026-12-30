@@ -4,7 +4,7 @@ import { ehDia, somarMeses } from '../dias';
 import { quadro } from '../quadro.svelte';
 import { fazer } from '../recados.svelte';
 import type { Recorte, Valor } from '../recortes.svelte';
-import { achatar, diaIso, plural } from '../texto';
+import { acha, achatar, diaIso, plural } from '../texto';
 import { guardar, ler, ui } from '../ui.svelte';
 import type { Completo, Estagio, Historia, Lead } from './tipos';
 
@@ -99,7 +99,7 @@ class Funil {
     porTemperatura = $derived(this.base.reduce((n, l) => { const t = this.temperaturaDe(l); if (t) n[t]++; return n; }, { quente: 0, esfriando: 0, frio: 0 }));
     visiveis = $derived.by(() => {
         const palavras = achatar(this.termo).split(/\s+/).filter(Boolean);
-        return this.base.filter((l) => (!this.temperatura || this.temperaturaDe(l) === this.temperatura) && palavras.every((p) => this.#textos.get(l.id)!.includes(p)));
+        return this.base.filter((l) => (!this.temperatura || this.temperaturaDe(l) === this.temperatura) && palavras.every((p) => acha(this.#textos.get(l.id)!, p)));
     });
     colunas = $derived(Map.groupBy(this.visiveis, (l) => l.estagio));
     /** Quantos filtros valem agora. */

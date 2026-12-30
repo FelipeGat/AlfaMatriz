@@ -1746,6 +1746,17 @@ const testes = {
 
         // A ficha grava campo a campo.
         const campo = async (nome, valor) => { await d.getByLabel(nome, { exact: true }).fill(valor); await d.getByLabel(nome, { exact: true }).press('Enter'); };
+        const doc = (await cliente()).cpf_cnpj;
+        await campo('CNPJ', '12.abc.345/01de-36');
+        await p.getByText('CNPJ inválido. Confira as letras e os números.').waitFor();
+        igual((await cliente()).cpf_cnpj, doc, 'CNPJ torto não grava');
+        await campo('CNPJ', '12.abc.345/01de-35');
+        await chega('CNPJ com letras', async () => (await cliente()).cpf_cnpj, '12ABC34501DE35');
+        const busca = await como(1);
+        for (const t of ['12.ABC.345/01DE-35', '12abc34501de35', '12.abc.345']) {
+            await busca.goto(`${URL_}revendas?aba=clientes&busca=${encodeURIComponent(t)}`);
+            await busca.locator(`tr[data-cliente="${id}"]`).getByText('12.ABC.345/01DE-35').waitFor();
+        }
         await campo('CNPJ', '12345678000199');
         await chega('CNPJ', async () => (await cliente()).cpf_cnpj, '12345678000199');
         await campo('Nome fantasia', 'Academia Nova');

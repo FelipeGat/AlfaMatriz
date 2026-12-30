@@ -10,6 +10,7 @@ use sqlx::{MySqlConnection, Row};
 
 use crate::acoes::{Acao, Aviso, Erro, Feito, ate, dia, presente, regra};
 use crate::banco::{Banco, texto};
+use crate::documento;
 use crate::dominio::Id;
 use crate::funil::{Opcao, dinheiro, parece_email};
 use crate::matriz::{self, Contrato, Sistema};
@@ -655,11 +656,6 @@ pub struct Operacao {
     fim: Option<Option<NaiveDate>>,
 }
 
-/// Só o que distingue um documento do outro: sem ponto, barra nem traço. O CNPJ novo tem letras.
-fn so_o_numero(documento: &str) -> String {
-    documento.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_uppercase()
-}
-
 fn formal(texto: Option<String>, limite: usize, nome: &str) -> Feito<Option<String>> {
     let v = ate(texto, limite, nome)?;
     if v.as_deref().is_some_and(|e| !parece_email(e)) {
@@ -738,6 +734,12 @@ fn contrato(d: &Dados, atual: Option<&Atual>) -> Feito<Campos> {
 }
 
 impl Acao {
+    /// O documento que a ficha tem hoje.
+    async fn gravado(&mut self, sql: &'static str, id: Option<Id>) -> Feito<Option<String>> {
+        let Some(id) = id else { return Ok(None) };
+        Ok(sqlx::query_scalar::<_, Option<String>>(sql).bind(id).fetch_optional(self.conexao()).await?.flatten())
+    }
+
     // ---- revendas -------------------------------------------------------------------------
 
     async fn colunas_da_revenda(&mut self, d: DadosDaRevenda, id: Option<Id>) -> Feito<Campos> {
@@ -747,15 +749,22 @@ impl Acao {
             campos.push(("nome", nome.into()));
         }
         if let Some(v) = d.cnpj {
-            let v = ate(v, 18, "CNPJ")?;
-            if let Some(cnpj) = &v {
+            let mut v = ate(v, 18, "CNPJ")?;
+            if let Some(cnpj) = &mut v {
+                // Só com números, fica como foi escrito; com letras, vai limpo, que é como os outros sistemas o recebem.
+                if cnpj.chars().any(char::is_alphabetic) {
+                    let gravado = self.gravado("SELECT cnpj FROM revendas WHERE id = ?", id).await?;
+                    if gravado.as_ref() != Some(cnpj) || documento::com_letras(cnpj).is_some() {
+                        *cnpj = documento::conferir(cnpj, None)?;
+                    }
+                }
                 // A revenda removida também conta: o banco não aceita dois CNPJs iguais.
                 let dona: Option<(String, i64)> = sqlx::query_as(
                     "SELECT nome, deleted_at IS NOT NULL FROM revendas
                       WHERE (cnpj = ? OR UPPER(REGEXP_REPLACE(cnpj, '[^0-9A-Za-z]', '')) = ?) AND id <> ? LIMIT 1",
                 )
-                .bind(cnpj)
-                .bind(so_o_numero(cnpj))
+                .bind(&*cnpj)
+                .bind(documento::sem_mascara(cnpj))
                 .bind(id.unwrap_or(0))
                 .fetch_optional(self.conexao())
                 .await?;
@@ -862,7 +871,8 @@ impl Acao {
         let campo = |nome: &str| texto(&r, nome);
         let corpo = json!({
             "nome_revenda": nome,
-            "cnpj": campo("cnpj")?,
+            // A revenda gravada antes de se limpar o CNPJ com letras ainda o tem com pontos.
+            "cnpj": campo("cnpj")?.map(|c| documento::com_letras(&c).unwrap_or(c)),
             "email": campo("contato_email")?,
             "telefone": campo("contato_telefone")?,
             "contato_adm": campo("contato_nome")?,
@@ -918,7 +928,13 @@ impl Acao {
             _ => {}
         }
         if let Some(v) = d.documento {
-            let v = ate(v, 20, "CPF ou CNPJ")?.map(|v| so_o_numero(&v)).filter(|v| !v.is_empty());
+            let v = match ate(v, 20, "CPF ou CNPJ")? {
+                Some(v) => {
+                    let gravado = self.gravado("SELECT cpf_cnpj FROM clientes WHERE id = ?", atual.map(|a| a.0)).await?;
+                    Some(documento::conferir(&v, gravado.as_deref())?).filter(|v| !v.is_empty())
+                }
+                None => None,
+            };
             if let Some(numero) = &v {
                 if numero.len() > 18 {
                     return regra("CPF ou CNPJ: até 18 caracteres.");
@@ -1453,12 +1469,6 @@ mod testes {
             }
         }
         assert!(Licenca::Suspensa < Licenca::Vencida && Licenca::Pendente < Licenca::Ativa && Licenca::Ativa < Licenca::SemLicenca);
-    }
-
-    #[test]
-    fn o_documento_perde_a_pontuacao_e_guarda_as_letras_do_cnpj_novo() {
-        assert_eq!(so_o_numero("12.345.678/0001-90"), "12345678000190");
-        assert_eq!(so_o_numero("12.abc.345/01de-35"), "12ABC34501DE35");
     }
 
     #[test]

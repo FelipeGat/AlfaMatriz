@@ -6,6 +6,7 @@ use sqlx::{MySql, MySqlConnection, QueryBuilder, Row};
 
 use crate::acoes::{Acao, ArquivoPronto, Aviso, Erro, Feito, ate, limpo, presente, regra};
 use crate::banco::{Banco, quando, texto};
+use crate::documento;
 use crate::dominio::{Id, Instante};
 use crate::registro::{self, CLIENTE, Campos, LEAD, LEAD_ANEXO, LEAD_COMENTARIO, Valor};
 use crate::sessao::Quem;
@@ -381,7 +382,9 @@ impl Acao {
             campos.push(("nome", nome.into()));
         }
         if let Some(v) = d.cpf_cnpj {
-            campos.push(("cpf_cnpj", ate(v, 18, "CPF ou CNPJ")?.into()));
+            // O lead aceita qualquer texto, mas o CNPJ com letras vai limpo: é assim que o cliente nasce dele.
+            let v = ate(v, 18, "CPF ou CNPJ")?.map(|v| documento::com_letras(&v).unwrap_or(v));
+            campos.push(("cpf_cnpj", v.into()));
         }
         if let Some(v) = d.email {
             let v = ate(v, 255, "E-mail")?;
@@ -510,7 +513,7 @@ impl Acao {
             ("revenda_id", l.try_get::<Option<Id>, _>("revenda_id")?.into()),
             ("nome", nome.clone().into()),
             ("razao_social", nome.into()),
-            ("cpf_cnpj", l.try_get::<Option<String>, _>("cpf_cnpj")?.into()),
+            ("cpf_cnpj", l.try_get::<Option<String>, _>("cpf_cnpj")?.map(|v| documento::com_letras(&v).unwrap_or(v)).into()),
             ("tipo_pessoa", "PJ".into()),
             ("ativo", true.into()),
             ("data_cadastro", hoje.into()),
