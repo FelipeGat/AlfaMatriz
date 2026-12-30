@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte';
-    import { sair } from './api';
+    import { manterLogin, sair } from './api';
     import Modal from './Modal.svelte';
     import { plural } from './texto';
     import { guardar } from './ui.svelte';
@@ -13,6 +13,8 @@
     let faltam = $state(Infinity);
     let ultima = Date.now();
     let gravada = Date.now();
+    const RENOVA = 5 * 60_000;
+    let renovada = 0;
 
     function mexeu(e?: Event) {
         // Com o aviso na tela, só o botão conta: um esbarrão no mouse não é resposta.
@@ -31,8 +33,15 @@
         if (olhando) contar();
         let outraAba = 0;
         try { outraAba = Number(localStorage.getItem(CHAVE)) || 0; } catch { /* só esta aba */ }
-        faltam = Math.ceil(limite - (Date.now() - Math.max(ultima, Math.min(outraAba, Date.now()))) / 1000);
-        if (faltam <= 0) sair();
+        const agora = Date.now();
+        const parada = agora - Math.max(ultima, Math.min(outraAba, agora));
+        faltam = Math.ceil(limite - parada / 1000);
+        if (faltam <= 0) return sair();
+        // Só com alguém do outro lado: tela esquecida não segura o login.
+        if (parada < RENOVA && agora - renovada >= RENOVA) {
+            renovada = agora;
+            manterLogin();
+        }
     }
     onMount(() => {
         mexeu();

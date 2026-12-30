@@ -63,7 +63,15 @@ async function login(pessoa) {
 
 // O AlfaMatriz de mentira: só para ver para onde a tela manda quem precisa entrar ou sair.
 // Em `/quadro/` ele repassa ao programa, como o nginx faz no servidor.
+// Em `/sessao` ele renova o cookie do login, que é o que o PHP faz em toda resposta.
+const renovacoes = [];
 const matriz = createServer((p, r) => {
+    if (p.url === '/sessao') {
+        const c = (p.headers.cookie ?? '').split('; ').find((x) => x.startsWith(`${COOKIE}=`));
+        renovacoes.push(c);
+        if (!c) return r.writeHead(401).end('{}');
+        return r.setHeader('set-cookie', `${c}; Max-Age=7200; Path=/; HttpOnly; SameSite=Lax`).end('{}');
+    }
     if (!p.url.startsWith('/quadro/')) return r.setHeader('content-type', 'text/html').end(`<h1>matriz ${p.method} ${p.url}</h1>`);
     const ida = request({ port: 8150 + parte, host: '127.0.0.1', path: p.url.slice(7), method: p.method, headers: p.headers }, (v) => { r.writeHead(v.statusCode, v.headers); v.pipe(r); });
     r.on('close', () => ida.destroy());
@@ -966,6 +974,29 @@ const testes = {
         await f.getByRole('button', { name: 'Tela cheia' }).click();
         await f.clock.fastForward('31:00');
         await f.getByText('matriz POST /sessao/encerrar').waitFor();
+    },
+    async 'o login não vence com o quadro em tela cheia, e a tela esquecida não o segura'() {
+        // O prazo do cookie é do navegador e corre em tempo de verdade: aqui ele vale poucos segundos.
+        const p = await como(1, { base: DENTRO, relogio: true });
+        const login = async () => (await p.context().cookies()).find((x) => x.name === COOKIE);
+        await p.getByRole('button', { name: 'Tela cheia' }).click();
+        await p.clock.runFor('00:05');
+        await p.context().addCookies([{ ...await login(), expires: Math.floor(Date.now() / 1000) + 4 }]);
+        const antes = renovacoes.length;
+        for (let i = 0; i < 6; i++) await p.clock.runFor('05:00');
+        await new Promise((r) => setTimeout(r, 5_000));
+        certo(await login(), 'o cookie do login continua lá');
+        certo(renovacoes.length - antes >= 5, `renova a cada 5 minutos: ${renovacoes.length - antes}`);
+        await p.reload();
+        await p.getByRole('navigation', { name: 'Tarefas' }).waitFor();
+
+        // A tela cheia sobrevive ao F5. Fora dela e sem ninguém mexer, para de renovar.
+        await p.keyboard.press('Escape');
+        await p.getByRole('button', { name: 'Tela cheia' }).waitFor();
+        await p.clock.runFor('06:00');
+        const parou = renovacoes.length;
+        await p.clock.runFor('20:00');
+        igual(renovacoes.length, parou, 'tela esquecida não renova');
     },
     async 'menu: as portas de cada um, recolher, grupos e conta'() {
         const p = await como(1);
