@@ -408,6 +408,6 @@
     {#if ui.ajuda}<Ajuda />{/if}
     {#if ui.compromisso}{#key ui.compromisso}<JanelaDoCompromisso dados={ui.compromisso} />{/key}{/if}
     {#if ui.nova}<Formulario rascunho={ui.nova} />{/if}
-    {#if quadro.minutos}<Sessao minutos={quadro.minutos} />{/if}
+    {#if quadro.minutos}<Sessao minutos={quadro.minutos} olhando={cheia && noQuadro} />{/if}
 {/if}
 {#if !ui.janelas.length}<Avisos />{/if}

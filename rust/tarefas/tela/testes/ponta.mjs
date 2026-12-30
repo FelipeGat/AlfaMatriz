@@ -865,6 +865,33 @@ const testes = {
         await p.clock.fastForward('31:00');
         await p.getByText('matriz POST /sessao/encerrar').waitFor();
     },
+    async 'quadro em tela cheia não sai por ficar parado; o Funil sai'() {
+        const aviso = (p) => p.getByText('Sua sessão está prestes a expirar');
+        const p = await como(1, { relogio: true });
+        const outra = await p.context().newPage();
+        await outra.goto(new URL('agenda', p.url()).href);
+        await outra.getByRole('heading', { name: 'Agenda' }).first().waitFor();
+        await p.getByRole('button', { name: 'Tela cheia' }).click();
+        // O relógio é do contexto: anda nas duas abas. De 5 em 5 minutos, por 2 horas.
+        for (let i = 0; i < 24; i++) await p.clock.runFor('05:00');
+        igual([await aviso(p).count(), await aviso(outra).count()], [0, 0], 'nem o quadro nem a outra aba avisam');
+        certo(!p.url().includes('encerrar') && !outra.url().includes('encerrar'), 'ninguém saiu');
+        await outra.close();
+        // Saiu da tela cheia: o prazo inteiro recomeça dali.
+        await p.keyboard.press('Escape');
+        await p.clock.runFor('28:00');
+        igual(await aviso(p).count(), 0, 'não sai na hora');
+        await p.clock.runFor('01:20');
+        await aviso(p).waitFor();
+        await p.clock.runFor('01:00');
+        await p.getByText('matriz POST /sessao/encerrar').waitFor();
+
+        const f = await como(1, { relogio: true });
+        await f.goto(`${URL_}funil`);
+        await f.getByRole('button', { name: 'Tela cheia' }).click();
+        await f.clock.fastForward('31:00');
+        await f.getByText('matriz POST /sessao/encerrar').waitFor();
+    },
     async 'menu: as portas de cada um, recolher, grupos e conta'() {
         const p = await como(1);
         const menu = p.getByRole('navigation', { name: 'Menu principal' });
