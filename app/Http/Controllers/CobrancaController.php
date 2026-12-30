@@ -9,6 +9,7 @@ use App\Models\CobrancaAnexo;
 use App\Models\ContaFinanceira;
 use App\Models\Revenda;
 use App\Models\Sistema;
+use App\Support\Documento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -216,22 +217,29 @@ class CobrancaController extends Controller
     private function aplicarBusca($query, string $busca)
     {
         $digitos = preg_replace('/\D/', '', $busca);
+        $trecho = Documento::trechoComLetras($busca);
         $valorBusca = str_replace(',', '.', $busca);
 
-        return $query->where(function ($qq) use ($busca, $digitos, $valorBusca) {
+        return $query->where(function ($qq) use ($busca, $digitos, $trecho, $valorBusca) {
             $qq->where('descricao', 'like', "%{$busca}%")
                 ->orWhere('valor', 'like', "%{$valorBusca}%")
-                ->orWhereHas('revenda', function ($r) use ($busca, $digitos) {
+                ->orWhereHas('revenda', function ($r) use ($busca, $digitos, $trecho) {
                     $r->where('nome', 'like', "%{$busca}%");
                     if ($digitos !== '') {
                         $r->orWhere('cnpj', 'like', "%{$digitos}%");
                     }
+                    if ($trecho !== null) {
+                        $r->orWhere('cnpj', 'like', "%{$trecho}%");
+                    }
                 })
-                ->orWhereHas('cliente', function ($c) use ($busca, $digitos) {
+                ->orWhereHas('cliente', function ($c) use ($busca, $digitos, $trecho) {
                     $c->where('nome', 'like', "%{$busca}%")
                         ->orWhere('razao_social', 'like', "%{$busca}%");
                     if ($digitos !== '') {
                         $c->orWhere('cpf_cnpj', 'like', "%{$digitos}%");
+                    }
+                    if ($trecho !== null) {
+                        $c->orWhere('cpf_cnpj', 'like', "%{$trecho}%");
                     }
                 });
         });

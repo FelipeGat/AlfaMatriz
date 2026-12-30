@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\Auditavel;
 use App\Concerns\ComOrigemExterna;
+use App\Support\Documento;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -73,7 +74,7 @@ class Revenda extends Model
     /** O que falta para emitir boleto: lista vazia = pronto. @return list<string> */
     public function faltaParaBoleto(): array
     {
-        $doc = preg_replace('/\D/', '', (string) $this->cnpj);
+        $doc = (string) Documento::limpar($this->cnpj);
 
         return array_values(array_filter([
             strlen($doc) === 14 ? null : 'CNPJ',

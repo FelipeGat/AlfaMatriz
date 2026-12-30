@@ -6,6 +6,7 @@ use App\Models\Compromisso;
 use App\Models\MonitorAlerta;
 use App\Models\SuporteConversa;
 use App\Models\Tarefa;
+use App\Support\Documento;
 use Illuminate\Support\Str;
 
 /**
@@ -731,7 +732,7 @@ class Contexto
         if (! $c->cliente_id) {
             $palavras = DiretorioGestor::palavrasDe($recentes);
             $ativos = \App\Models\Cliente::where('ativo', true)->get(['id', 'nome', 'nome_fantasia', 'cidade', 'uf', 'cpf_cnpj']);
-            if ($dele = $ativos->first(fn ($cl) => in_array(preg_replace('/\D/', '', (string) $cl->cpf_cnpj), $cnpjs, true))) {
+            if ($dele = $ativos->first(fn ($cl) => in_array(Documento::limpar($cl->cpf_cnpj), $cnpjs, true))) {
                 $citados = [['cliente' => $dele, 'pelo_cnpj' => true]];
                 $estados[] = 'confere';
             } else {
@@ -824,7 +825,7 @@ class Contexto
             return [$achados, null];
         }
         // Dois cadastros com o mesmo CNPJ são a mesma pessoa jurídica: vale o primeiro.
-        $bate = array_values(array_filter($achados, fn ($a) => ($d = preg_replace('/\D/', '', (string) ($a['documento'] ?? ''))) !== '' && in_array($d, $documentos, true)));
+        $bate = array_values(array_filter($achados, fn ($a) => ($d = Documento::limpar((string) ($a['documento'] ?? ''))) !== null && in_array($d, $documentos, true)));
 
         if ($bate) {
             return [[$bate[0] + ['pelo_cnpj' => true]], 'confere'];
@@ -844,7 +845,7 @@ class Contexto
     }
 
     /**
-     * Os CNPJ e CPF que a pessoa escreveu, só os dígitos ("12.345.678/0001-90" e "12345678000190" valem
+     * Os CNPJ e CPF que a pessoa escreveu, sem máscara ("12.345.678/0001-90" e "12345678000190" valem
      * igual). Só os de dígito verificador certo: telefone tem 11 dígitos também, e o Pedro não pode dizer
      * "esse CNPJ não confere" a quem só deu o celular.
      *
@@ -854,27 +855,11 @@ class Contexto
     {
         preg_match_all('/(?<!\d)(\d{14}|\d{11})(?!\d)/', (string) preg_replace('/(?<=\d)[.\/\-](?=\d)/', '', $texto), $m);
 
-        return array_values(array_unique(array_filter($m[1], fn ($d) => self::digitosConferem($d))));
-    }
+        // O CNPJ com letras, com ou sem a máscara: procurado no texto original, inteiro entre espaços ou pontuação.
+        preg_match_all('/(?<![\p{L}\d])[A-Z\d]{2}\.?[A-Z\d]{3}\.?[A-Z\d]{3}\/?[A-Z\d]{4}-?\d{2}(?![\p{L}\d])/iu', $texto, $l);
+        $comLetras = array_filter(array_map(Documento::semMascara(...), $l[0]), Documento::ehCnpjComLetras(...));
 
-    private static function digitosConferem(string $d): bool
-    {
-        if (preg_match('/^(\d)\1+$/', $d)) {
-            return false;
-        }
-        $pesos = strlen($d) === 14 ? [[5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]] : [range(10, 2), range(11, 2)];
-        foreach ($pesos as $p) {
-            $soma = 0;
-            foreach ($p as $i => $peso) {
-                $soma += (int) $d[$i] * $peso;
-            }
-            $resto = $soma % 11;
-            if ((int) $d[count($p)] !== ($resto < 2 ? 0 : 11 - $resto)) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_values(array_unique(array_filter([...$m[1], ...$comLetras], Documento::digitosConferem(...))));
     }
 
     /** Apelido de cliente (docs/specs/apelido-de-cliente): quem diz "Ipês" fala da torre Ipês deste cadastro. */

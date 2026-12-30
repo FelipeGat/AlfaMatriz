@@ -3,6 +3,7 @@
 namespace App\Services\Suporte;
 
 use App\Models\SuporteClienteApelido;
+use App\Support\Documento;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -248,7 +249,7 @@ class DiretorioGestor
 
     private static function digitos($v): string
     {
-        return (string) preg_replace('/\D/', '', (string) $v);
+        return (string) Documento::limpar((string) $v);
     }
 
     /**

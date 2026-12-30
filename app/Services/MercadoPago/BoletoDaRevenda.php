@@ -5,6 +5,7 @@ namespace App\Services\MercadoPago;
 use App\Models\Cobranca;
 use App\Models\Notificacao;
 use App\Models\User;
+use App\Support\Documento;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -78,7 +79,7 @@ class BoletoDaRevenda
                     'email' => $r->email_financeiro,
                     'first_name' => $primeiro,
                     'last_name' => $resto !== '' ? $resto : $primeiro,
-                    'identification' => ['type' => 'CNPJ', 'number' => preg_replace('/\D/', '', $r->cnpj)],
+                    'identification' => ['type' => 'CNPJ', 'number' => Documento::limpar($r->cnpj)],
                     'address' => [
                         'zip_code' => preg_replace('/\D/', '', $r->cep),
                         'street_name' => $r->logradouro,
