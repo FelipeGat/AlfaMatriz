@@ -21,7 +21,7 @@ export async function peloCep(cep: string): Promise<Partial<Endereco> | null> {
 
 export interface Empresa extends Endereco { razao_social: string; fantasia: string; cep: string; numero: string; complemento: string; telefone: string; email: string }
 export async function peloCnpj(cnpj: string): Promise<Partial<Empresa> | null> {
-    const n = cnpj.replace(/\W/g, '');
+    const n = cnpj.replace(/\W/g, '').toUpperCase();
     if (n.length !== 14) return null;
     const d = await perguntar(`https://brasilapi.com.br/api/cnpj/v1/${encodeURIComponent(n)}`);
     return d && cheios({

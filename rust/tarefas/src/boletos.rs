@@ -17,6 +17,7 @@ use sqlx::Row;
 use crate::acoes::{Acao, Aviso, Erro, Feito, ate, dia, presente, regra};
 use crate::banco::{Banco, instante, texto};
 use crate::clientes::{DadosDaRevenda, formal};
+use crate::documento;
 use crate::dominio::{Id, Instante};
 use crate::faturamento::{self, Fora, Mes, Situacao, em_reais};
 use crate::funil::{dinheiro, parece_email};
@@ -187,7 +188,7 @@ impl Revenda {
     pub(crate) fn faltando(&self) -> Vec<&'static str> {
         let tem = |t: &Option<String>| t.as_deref().is_some_and(|t| !t.trim().is_empty());
         let certos = [
-            so_numeros(self.cnpj.as_deref()).len() == 14,
+            self.cnpj.as_deref().and_then(documento::limpo).is_some_and(|c| c.len() == 14),
             self.email.as_deref().is_some_and(parece_email),
             so_numeros(self.cep.as_deref()).len() == 8,
             tem(&self.logradouro),
@@ -438,7 +439,7 @@ impl Trancada {
                 "email": r.email,
                 "first_name": primeiro,
                 "last_name": if resto.is_empty() { primeiro } else { resto },
-                "identification": { "type": "CNPJ", "number": so_numeros(r.cnpj.as_deref()) },
+                "identification": { "type": "CNPJ", "number": r.cnpj.as_deref().and_then(documento::limpo) },
                 "address": {
                     "zip_code": so_numeros(r.cep.as_deref()),
                     "street_name": r.logradouro,
@@ -827,6 +828,9 @@ mod testes {
         assert_eq!(Revenda::default().faltando(), ["cnpj", "email", "cep", "logradouro", "cidade", "uf", "conta"]);
         let torta = Revenda { cnpj: Some("123.456.789-00".into()), uf: Some("to".into()), cidade: Some("  ".into()), ..completa() };
         assert_eq!(torta.faltando(), ["cnpj", "cidade", "uf"]);
+        for (cnpj, falta) in [("12.abc.345/01de-35", false), ("12ABC34501DE35", false), ("12.ABC.345/01DE-36", true)] {
+            assert_eq!(!Revenda { cnpj: Some(cnpj.into()), ..completa() }.faltando().is_empty(), falta, "{cnpj}");
+        }
     }
 
     #[test]

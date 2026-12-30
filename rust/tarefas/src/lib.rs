@@ -19,6 +19,7 @@ pub mod contas_demo;
 pub mod despesas;
 pub mod despesas_demo;
 pub mod detalhe;
+pub mod documento;
 pub mod dominio;
 pub mod faturamento;
 pub mod faturamento_demo;

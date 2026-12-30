@@ -12,10 +12,22 @@ export function emCentavos(texto: string): number | null | undefined {
 }
 
 const preencher = (molde: string, numeros: string) => { let i = 0; return molde.replace(/0/g, () => numeros[i++]!); };
+/** Os dígitos do CNPJ com letras conferem? A letra vale o código dela menos 48. */
+function ehCnpjComLetras(n: string): boolean {
+    if (!/^[A-Z\d]{12}\d{2}$/.test(n) || !/[A-Z]/.test(n)) return false;
+    return [12, 13].every((t) => {
+        const resto = [...n.slice(0, t)].reverse().reduce((s, c, i) => s + (c.charCodeAt(0) - 48) * (2 + (i % 8)), 0) % 11;
+        return Number(n[t]) === (resto < 2 ? 0 : 11 - resto);
+    });
+}
 /** Só arruma o que tem o tamanho certo: o resto fica como a pessoa escreveu. */
 export function comoDocumento(texto: string): string {
     const n = texto.replace(/\D/g, '');
-    if (/[a-z]/i.test(texto)) return texto.trim();
+    if (/[a-z]/i.test(texto)) {
+        const doc = texto.replace(/\W/g, '').toUpperCase();
+        // "CPF 123…" também soma catorze posições: ali CPF é rótulo.
+        return !/^\s*cpf\W/i.test(texto) && ehCnpjComLetras(doc) ? preencher('00.000.000/0000-00', doc) : texto.trim();
+    }
     return n.length === 11 ? preencher('000.000.000-00', n) : n.length === 14 ? preencher('00.000.000/0000-00', n) : texto.trim();
 }
 export function comoTelefone(texto: string): string {

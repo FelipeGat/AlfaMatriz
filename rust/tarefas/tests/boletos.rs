@@ -180,7 +180,10 @@ async fn emite_uma_vez_e_so_quando_pode() {
 
     // Vencida sem boleto: sai com o dia novo, e a cobrança passa a vencer nele.
     let dia = hoje() + Days::new(7);
+    // O CNPJ com letras chega inteiro ao Mercado Pago, mesmo gravado com pontos.
+    sqlx::query("UPDATE revendas SET cnpj='12.abc.345/01de-35' WHERE id=1").execute(cena.banco.pool()).await.unwrap();
     cena.emitir(11, Some(dia), &mp).await.unwrap().unwrap();
+    assert_eq!(pedidos.lock().unwrap().last().unwrap().2["payer"]["identification"]["number"], "12ABC34501DE35");
     assert_eq!(cena.uma("SELECT CAST(data_vencimento AS CHAR) FROM cobrancas WHERE id=11").await, dia.to_string());
     let b = cena.banco.boletos(&mp).await.unwrap();
     assert_eq!(b.revendas.iter().map(|r| r.id).collect::<Vec<_>>(), [1, 2]);
@@ -322,6 +325,18 @@ async fn os_dados_o_preco_e_quem_e_cobrado() {
     assert!(r.por_cliente && r.falta.is_empty() && r.uf.as_deref() == Some("TO") && r.dia == Some(20));
     mudar(2, json!({"cidade":null})).await.unwrap();
     assert_eq!(da(2).await.falta, ["cidade"]);
+    mudar(2, json!({"cidade":"Palmas"})).await.unwrap();
+
+    // O CNPJ com letras: o torto não entra; o certo entra limpo, e uma revenda só o tem.
+    assert_eq!(mudar(2, json!({"cnpj":"12.abc.345/01de-36"})).await.unwrap_err(), "CNPJ inválido. Confira as letras e os números.");
+    mudar(2, json!({"cnpj":"12.abc.345/01de-35"})).await.unwrap();
+    let r = da(2).await;
+    assert_eq!((r.cnpj.as_deref(), r.falta.is_empty()), (Some("12ABC34501DE35"), true));
+    assert!(mudar(1, json!({"cnpj":"12ABC34501DE35"})).await.unwrap_err().contains("já é da revenda Sul"));
+    // Ficha antiga, com texto no campo: reenviada como está, não trava.
+    sqlx::query("UPDATE revendas SET cnpj='a definir 1' WHERE id=2").execute(cena.banco.pool()).await.unwrap();
+    mudar(2, json!({"cnpj":"a definir 1","dia":21})).await.unwrap();
+    assert_eq!(da(2).await.cnpj.as_deref(), Some("a definir 1"));
 
     let preco = async |valor| -> Result<(), String> {
         let mut a = cena.nova().await;
