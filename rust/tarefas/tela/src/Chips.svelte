@@ -9,6 +9,7 @@
         { chave: 'esperando_mim', rotulo: 'p/ você', icone: 'duvida', cor: 'pergunta', titulo: 'Perguntas esperando resposta sua' },
         { chave: 'travadas', rotulo: 'travadas', icone: 'cadeado', cor: 'bloqueio', titulo: 'Tarefas travadas esperando alguém' },
         { chave: 'prontas', rotulo: 'p/ subir', icone: 'subir', cor: 'good', titulo: 'Validadas no staging, esperando a tag subir' },
+        { chave: 'aprovadas', rotulo: 'p/ concluir', icone: 'check', cor: 'good', titulo: 'Conferidas em produção, só falta concluir' },
         { chave: 'para_arquivar', rotulo: 'p/ arquivar', icone: 'arquivo', cor: 'ink-mute', titulo: 'Paradas há 30 dias, ou 15 se travadas ou esperando resposta' },
     ];
     let contagens = $derived.by(() => {

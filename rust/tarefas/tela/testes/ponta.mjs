@@ -755,6 +755,81 @@ const testes = {
         await p.locator('h1').click();
         await lista.first().waitFor({ state: 'detached' });
     },
+    async 'aprovadas por etapa: staging e produção, só com o veredito desta passagem'() {
+        await sql("UPDATE tarefas SET arquivada_em=NOW() WHERE status IN ('em_revisao','em_staging','em_producao')");
+        const conferida = async (titulo, status, aprovado) => {
+            const id = await nasceu(titulo, { status, responsavel_id: 2, apontado: 1, versao_producao: 'v2026.12.30' });
+            const evento = await um('SELECT id FROM tarefa_eventos WHERE tarefa_id=?', [id]);
+            await sql(`INSERT INTO tarefa_relatorios_teste SET ?, created_at=${AGORA}, updated_at=${AGORA}`, [{ tarefa_id: id, tarefa_evento_id: evento, user_id: 1, aprovado }]);
+            return id;
+        };
+        const aprovada = await conferida('Conferida no ar', 'em_producao', 1);
+        const reprovada = await conferida('Reprovada no ar', 'em_producao', 0);
+        const semVeredito = await nasceu('Ninguém conferiu', { status: 'em_producao', responsavel_id: 2, apontado: 1 });
+        const noStaging = await conferida('Aprovada no staging', 'em_staging', 1);
+        // Foi aprovada, saiu e subiu de novo: a aprovação antiga não vale para esta passagem.
+        const deNovo = await conferida('Subiu de novo', 'em_producao', 1);
+        await sql(`UPDATE tarefa_eventos SET saiu_em=${AGORA} WHERE tarefa_id=?`, [deNovo]);
+        await sql(`INSERT INTO tarefa_eventos SET ?, entrou_em=${AGORA}`, [{ tarefa_id: deNovo, user_id: 1, para_status: 'em_producao', apontado_id: 1 }]);
+
+        const naRevisao = await nasceu('Esperando a revisão', { status: 'em_revisao', responsavel_id: 2, apontado: 1 });
+        const aTestar = await nasceu('Esperando o teste', { status: 'em_staging', responsavel_id: 2, apontado: 1 });
+
+        const p = await como(1);
+        const naTela = () => p.locator('[data-quadro] article[data-tarefa]').evaluateAll((l) => l.map((e) => Number(e.dataset.tarefa)).sort((a, b) => a - b));
+        const vista = (e) => p.waitForFunction((s) => { const r = document.querySelector(`[data-quadro] section[data-status=${s}]`).getBoundingClientRect(); return r.width > 200 && r.left >= 0 && r.right <= innerWidth; }, e);
+        for (const id of [aprovada, reprovada, semVeredito, noStaging, deNovo, naRevisao, aTestar]) await p.card(id).waitFor();
+        const chip = p.getByRole('button', { name: '1 p/ concluir', exact: true });
+        await chip.click();
+        await chega('só a aprovada', naTela, [aprovada]);
+        igual(new URL(p.url()).searchParams.get('situacao'), 'aprovadas', 'endereço');
+        await vista('em_producao');
+        await p.foto('97-aprovadas');
+        await p.reload();
+        await p.card(aprovada).waitFor();
+        igual(await naTela(), [aprovada], 'depois do F5');
+        await chip.click();
+        await p.card(reprovada).waitFor();
+        await p.locator('[data-filtro=mais]').click();
+        const opcao = p.locator('[data-secao=situacao] [data-valor=aprovadas]');
+        igual((await opcao.innerText()).replace(/\s+/g, ' ').trim(), 'Aprovadas em produção 1', 'no menu, com a contagem');
+        await p.foto('97-menu');
+        await opcao.click();
+        await chega('pelo menu', naTela, [aprovada]);
+        await p.locator('[data-filtro=mais]').click();
+        const doStaging = p.locator('[data-secao=situacao] [data-valor=prontas]');
+        igual((await doStaging.innerText()).replace(/\s+/g, ' ').trim(), 'Aprovadas no staging 1', 'a do staging, com a contagem');
+        await doStaging.click();
+        await chega('só a do staging', naTela, [noStaging]);
+        await chip.click();
+        await chega('de volta às de produção', naTela, [aprovada]);
+        for (const [chave, rotulo, quais, onde] of [
+            ['a_revisar', 'A aprovar na revisão 1', [naRevisao], 'em_revisao'],
+            ['a_testar', 'A aprovar no staging 1', [aTestar], 'em_staging'],
+            // A reprovada espera correção, e não aprovação.
+            ['a_conferir', 'A aprovar em produção 2', [semVeredito, deNovo], 'em_producao'],
+        ]) {
+            await p.locator('[data-filtro=mais]').click();
+            const o = p.locator(`[data-secao=situacao] [data-valor=${chave}]`);
+            igual((await o.innerText()).replace(/\s+/g, ' ').trim(), rotulo, 'no menu');
+            await o.click();
+            await chega(rotulo, naTela, quais);
+            await vista(onde);
+        }
+        await chip.click();
+        await chega('de novo as aprovadas', naTela, [aprovada]);
+        const c = await como(1, { onde: '?situacao=aprovadas', viewport: CELULAR });
+        await c.card(aprovada).waitFor();
+        await chega('a etapa escolhida à vista no celular', () => c.getByRole('button', { name: /^Em produção/, pressed: true }).evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), true);
+        await c.getByRole('button', { name: '1 p/ concluir', exact: true }).waitFor();
+        igual(await c.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'nada vaza no celular');
+        await c.foto('97-celular');
+        // Concluída, sai da fila sozinha.
+        await p.menu(aprovada, /Concluída/);
+        await p.card(aprovada).getByRole('button', { name: 'Dar por entregue' }).click();
+        await chega('concluiu', () => etapa(aprovada), 'concluida');
+        await chega('fila vazia', naTela, []);
+    },
     async 'raias viram lista quando há recorte'() {
         const id = await nasceu('Na lista de raias', { responsavel_id: 3 });
         const p = await como(1, { onde: '?raias=responsavel&busca=Na+lista+de+raias' });
