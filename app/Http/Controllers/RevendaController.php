@@ -394,7 +394,7 @@ class RevendaController extends Controller
 
         return $request->validate([
             'nome' => 'required|string|max:255',
-            'cnpj' => ['nullable', 'string', 'max:18', new CnpjComLetras, 'unique:revendas,cnpj,'.($ignoreId ?? 'NULL').',id'],
+            'cnpj' => ['nullable', 'string', 'max:18', new CnpjComLetras($ignoreId ? Revenda::whereKey($ignoreId)->value('cnpj') : null), 'unique:revendas,cnpj,'.($ignoreId ?? 'NULL').',id'],
             'contato_nome' => 'nullable|string|max:255',
             'contato_email' => 'nullable|email|max:255',
             'contato_telefone' => 'nullable|string|max:30',

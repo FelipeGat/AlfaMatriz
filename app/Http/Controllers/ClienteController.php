@@ -703,7 +703,8 @@ class ClienteController extends Controller
         }
 
         if (! empty($data['cpf_cnpj'])) {
-            $data['cpf_cnpj'] = Documento::limpar($data['cpf_cnpj']);
+            // Malformado só chega aqui se já estava gravado assim: fica como está.
+            $data['cpf_cnpj'] = Documento::malformado($data['cpf_cnpj']) ? $data['cpf_cnpj'] : Documento::limpar($data['cpf_cnpj']);
         }
 
         if (($data['tipo_cliente'] ?? 'AVULSO') === 'AVULSO') {
@@ -728,7 +729,7 @@ class ClienteController extends Controller
             'razao_social' => 'required_if:tipo_pessoa,PJ|nullable|string|max:255',
             'nome_fantasia' => 'nullable|string|max:255',
             'cpf_cnpj' => [
-                'nullable', 'string', 'max:20', new CnpjComLetras,
+                'nullable', 'string', 'max:20', new CnpjComLetras($ignoreId ? Cliente::whereKey($ignoreId)->value('cpf_cnpj') : null),
                 Rule::unique('clientes', 'cpf_cnpj')->ignore($ignoreId)->whereNull('deleted_at'),
             ],
             'tipo_cliente' => 'required|in:CONTRATO,AVULSO',

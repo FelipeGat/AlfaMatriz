@@ -62,7 +62,7 @@ class CobrancaRevendasController extends Controller
         $d = $request->validate([
             'cobranca_por_cliente' => ['boolean'],
             'dia_vencimento' => ['nullable', 'integer', 'between:1,28'],
-            'cnpj' => ['nullable', 'string', 'max:20', new CnpjComLetras],
+            'cnpj' => ['nullable', 'string', 'max:20', new CnpjComLetras($revenda->cnpj)],
             'email_financeiro' => ['nullable', 'email', 'max:190'],
             'cep' => ['nullable', 'string', 'max:9'],
             'logradouro' => ['nullable', 'string', 'max:190'],
