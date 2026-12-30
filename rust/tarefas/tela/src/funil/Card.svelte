@@ -19,7 +19,7 @@
         if (!funil.termo) return null;
         const alvo = funil.termo.toLowerCase();
         const tem = (t: string | null) => !!t?.toLowerCase().includes(alvo);
-        return tem(l.observacoes) ? 'nas observações' : tem(l.email) || tem(l.telefone) ? 'no contato' : l.cpf_cnpj && acha(achatar(l.cpf_cnpj), achatar(funil.termo)) ? 'no CPF ou CNPJ' : tem(l.vendedor) ? 'no vendedor' : null;
+        return tem(l.observacoes) ? 'nas observações' : tem(l.email) || tem(l.telefone) ? 'no contato' : l.cpf_cnpj && acha(achatar(`${l.cpf_cnpj}\n${l.cpf_cnpj.replace(/\W/g, '')}`), achatar(funil.termo)) ? 'no CPF ou CNPJ' : tem(l.vendedor) ? 'no vendedor' : null;
     });
     let inicio = { x: 0, y: 0 };
     function clicar(e: MouseEvent) {

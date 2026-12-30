@@ -82,7 +82,7 @@ class Funil {
 
     /** O texto onde a busca procura, já sem acento. */
     #textos = $derived(new Map((this.dados?.leads ?? []).map((l) => [l.id, achatar([
-        l.nome, l.email, l.telefone, l.cpf_cnpj, l.revenda_nome ?? 'Venda direta', quadro.sistema(l.sistema)?.nome, this.interesse(l.interesse),
+        l.nome, l.email, l.telefone, l.cpf_cnpj, l.cpf_cnpj?.replace(/\W/g, ''), l.revenda_nome ?? 'Venda direta', quadro.sistema(l.sistema)?.nome, this.interesse(l.interesse),
         l.origem, l.vendedor, l.proximo_passo, l.observacoes, l.estagio === PERDIDO ? this.motivo(l.motivo_perda) : '',
     ].filter(Boolean).join('\n'))])));
     #noPeriodo = $derived.by(() => {

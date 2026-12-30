@@ -1543,6 +1543,14 @@ const testes = {
         await d.getByLabel('CPF ou CNPJ').fill('12345678000199');
         await d.getByLabel('CPF ou CNPJ').press('Enter');
         await chega('documento', async () => (await lead('Academia Nova')).cpf_cnpj, '12.345.678/0001-99');
+        const busca = await como(1);
+        for (const [gravado, termos] of [['12.ABC.345/01DE-35', ['12abc34501de35', '12.abc.345/01de-35']], ['12ABC34501DE35', ['12.abc.345/01de-35']], ['12.345.678/0001-99', ['12345678000199', '12.345.678/0001-99']]]) {
+            await sql('UPDATE leads SET cpf_cnpj=? WHERE id=?', [gravado, id]);
+            for (const t of termos) {
+                await busca.goto(`${URL_}funil?busca=${encodeURIComponent(t)}`);
+                await busca.locator(`[data-lead="${id}"]`).getByText('no CPF ou CNPJ').waitFor();
+            }
+        }
         await d.getByLabel('E-mail').fill('errado');
         await d.getByLabel('E-mail').press('Enter');
         await p.getByText('Este e-mail não parece válido.').waitFor();
@@ -1669,6 +1677,8 @@ const testes = {
             DELETE FROM clientes; DELETE FROM revendas; INSERT INTO perfis (id,nome,slug) VALUES (30,'Revenda','revenda')`);
         await sql(`UPDATE sistemas SET base_url='http://127.0.0.1:${8250 + parte}', token=?, unidade_cobranca='academia ativa', capacidades='["provisiona_revenda","provisiona_cliente","exige_admin_no_cliente","gerencia_licenca"]' WHERE id=7`, [fechar('chave')]);
         const p = await como(1);
+        // Quem consulta CNPJ é a internet: aqui, de mentira.
+        await p.route('**/brasilapi.com.br/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {} }));
         await p.getByRole('link', { name: 'Revendas e clientes' }).first().click();
         await p.getByText('Nenhuma revenda cadastrada').waitFor();
         igual(new URL(p.url()).pathname, '/revendas', 'endereço');
@@ -1678,16 +1688,24 @@ const testes = {
         await d.getByLabel('Nome da revenda').fill('Revenda Sul');
         await d.getByLabel('Quem atende').fill('Lia');
         await d.getByLabel('Telefone').fill('00912345678');
+        await d.getByLabel('CNPJ').fill('12.abc.345/01de-36');
+        await d.getByRole('button', { name: 'Cadastrar' }).click();
+        await d.getByText('CNPJ inválido. Confira as letras e os números.').waitFor();
+        igual(await um('SELECT COUNT(*) FROM revendas'), 0, 'CNPJ torto não cadastra');
+        await d.getByLabel('CNPJ').fill('12.abc.345/01de-35');
         await d.getByRole('button', { name: 'Cadastrar' }).click();
         await p.getByRole('dialog', { name: 'Revenda Revenda Sul' }).waitFor();
         const r = (await sql('SELECT * FROM revendas'))[0];
-        igual([r.nome, r.contato_nome, r.contato_telefone, r.ativo], ['Revenda Sul', 'Lia', '(00) 91234-5678', 1], 'revenda');
+        igual([r.nome, r.contato_nome, r.contato_telefone, r.ativo, r.cnpj], ['Revenda Sul', 'Lia', '(00) 91234-5678', 1, '12ABC34501DE35'], 'revenda');
+        // Gravado antes com pontos, vai limpo ao outro sistema do mesmo jeito.
+        await sql("UPDATE revendas SET cnpj='12.abc.345/01de-35'");
         await d.getByRole('button', { name: 'Dar acesso' }).click();
         await d.getByLabel('Nome de quem administra').fill('Lia Sul');
         await d.getByLabel('E-mail para entrar').fill('bia@x.exemplo');
         await d.getByLabel(/^Senha/).fill('senha-de-teste');
         await d.getByRole('button', { name: 'Criar o acesso' }).click();
         await d.getByText('Já tem conta no AlfaGym e entra neste painel.').waitFor();
+        igual([pedidosAoSistema.at(-1)[0], pedidosAoSistema.at(-1)[1].cnpj], ['/revendas', '12ABC34501DE35'], 'CNPJ enviado da revenda');
         const conta = (await sql("SELECT * FROM users WHERE email='bia@x.exemplo'"))[0];
         igual([conta.revenda_id, conta.primeiro_acesso, conta.password.slice(0, 7)], [r.id, 0, '$2y$12$'], 'conta da revenda');
         certo(!JSON.stringify(await sql('SELECT alteracoes FROM auditorias')).includes('senha-de-teste'), 'a senha não vai à auditoria');
@@ -1697,6 +1715,7 @@ const testes = {
         await p.getByRole('button', { name: /^Clientes/ }).click();
         await p.getByRole('button', { name: 'Novo cliente' }).first().click();
         igual(await d.getByLabel('Revenda').inputValue(), String(r.id), 'a única revenda já vem escolhida');
+        await d.getByLabel('CNPJ').fill('ab.cde.fgh/0001-95');
         await d.getByLabel('Razão social').fill('Academia Recusada');
         await d.getByRole('button', { name: 'AlfaGym' }).click();
         await d.getByLabel('Nome de quem administra').fill('Rui');
@@ -1721,6 +1740,7 @@ const testes = {
         await p.getByRole('dialog', { name: 'Cliente Academia Nova Ltda' }).waitFor();
         const cliente = async () => (await sql('SELECT * FROM clientes ORDER BY id DESC LIMIT 1'))[0];
         const { id } = await cliente();
+        igual([(await cliente()).cpf_cnpj, pedidosAoSistema.at(-1)[0], pedidosAoSistema.at(-1)[1].cnpj], ['ABCDEFGH000195', '/clientes', 'ABCDEFGH000195'], 'CNPJ do cliente, gravado e enviado');
         igual([(await cliente()).valor_mensal, (await cliente()).dia_vencimento, (await cliente()).tipo_cliente], ['199.90', 10, 'CONTRATO'], 'contrato');
 
         const l = d.locator('[data-licenca="7"]');
@@ -1769,7 +1789,15 @@ const testes = {
         for (const t of ['12.ABC.345/01DE-35', '12abc34501de35', '12.abc.345']) {
             await busca.goto(`${URL_}revendas?aba=clientes&busca=${encodeURIComponent(t)}`);
             await busca.locator(`tr[data-cliente="${id}"]`).getByText('12.ABC.345/01DE-35').waitFor();
+            await busca.goto(`${URL_}revendas?busca=${encodeURIComponent(t)}`);
+            await busca.locator(`tr[data-revenda="${r.id}"]`).getByText('12.ABC.345/01DE-35').waitFor();
         }
+        // Ficha antiga, com texto no campo: reenviada igual, grava o resto e não mexe nele.
+        await sql("UPDATE clientes SET cpf_cnpj='a definir 1' WHERE id=?", [id]);
+        igual(await p.evaluate(async (c) => { const q = await (await fetch('api/quadro')).json(); return (await fetch(`api/clientes/${c}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': q.token }, body: JSON.stringify({ documento: 'a definir 1', numero: '77' }) })).ok; }, id), true, 'ficha antiga');
+        igual([(await cliente()).cpf_cnpj, (await cliente()).numero], ['a definir 1', '77'], 'ficha antiga fica como está');
+        // A mudança chega à ficha aberta sozinha: escrever antes disso perderia o que se digitou.
+        await chega('a ficha aberta acompanha', () => d.getByLabel('CNPJ', { exact: true }).inputValue(), 'a definir 1');
         await campo('CNPJ', '12345678000199');
         await chega('CNPJ', async () => (await cliente()).cpf_cnpj, '12345678000199');
         await campo('Nome fantasia', 'Academia Nova');

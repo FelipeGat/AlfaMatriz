@@ -61,11 +61,12 @@ pub fn limpo(t: &str) -> Option<String> {
 }
 
 /// O documento digitado num cadastro, já limpo. O que tem letra e não é documento só passa se já estava gravado
-/// assim: há ficha antiga com texto no campo, e recusá-la impediria de mudar o resto.
+/// assim, e fica como está: há ficha antiga com texto no campo, e recusá-la impediria de mudar o resto.
 pub fn conferir(digitado: &str, gravado: Option<&str>) -> Feito<String> {
     match limpo(digitado) {
         Some(doc) => Ok(doc),
-        None if gravado == Some(digitado) || !digitado.chars().any(char::is_alphabetic) => Ok(sem_mascara(digitado)),
+        None if gravado == Some(digitado) => Ok(digitado.to_owned()),
+        None if !digitado.chars().any(char::is_alphabetic) => Ok(sem_mascara(digitado)),
         None => regra("CNPJ inválido. Confira as letras e os números."),
     }
 }
@@ -98,7 +99,7 @@ mod testes {
         for t in ["12.ABC.345/01DE-36", "12ABC34501DE3", "12ABC34501DEA5", "12ÁBC34501DE35", "123.456.789-00 x", "isento"] {
             assert_eq!(limpo(t), None, "{t}");
             assert!(conferir(t, None).is_err(), "{t}");
-            assert!(conferir(t, Some(t)).is_ok(), "{t}");
+            assert_eq!(conferir(t, Some(t)).ok().as_deref(), Some(t));
         }
     }
 }
