@@ -35,6 +35,18 @@ export function sair(por = '/sessao/encerrar') {
     form.submit();
 }
 
+/**
+ * O cookie do login vence no navegador `SESSION_LIFETIME` minutos depois da última resposta do
+ * AlfaMatriz, e só ele o renova: as respostas daqui esticam a sessão no banco, não o cookie. Sem
+ * isto, quem ficava só nas telas novas caía no login a cada duas horas, usando ou não (T-1012).
+ */
+export async function manterLogin() {
+    // Aberta fora do sistema (os testes), a casa é outro endereço e o cookie de lá não é o daqui.
+    if (ligacao.casa) return;
+    // Falhou, a próxima tenta de novo. Login que já acabou aparece no próximo pedido da tela.
+    await fetch('/sessao', { headers: { Accept: 'application/json' }, cache: 'no-store' }).catch(() => {});
+}
+
 type Metodo = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 export async function pedir<T = Record<string, never>>(
