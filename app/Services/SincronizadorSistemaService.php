@@ -254,6 +254,11 @@ class SincronizadorSistemaService
                 $cnpjEmConflito++;
             }
 
+            if (Documento::malformado($item['cnpj'] ?? null)) {
+                $dados['cnpj'] = $revenda?->cnpj;
+                $this->avisarDocumentoMalformado('revenda', $item['id_externo']);
+            }
+
             if ($revenda) {
                 $revenda->update($dados);
                 // Reconciliada agora ou já ancorada: ancorar é idempotente.
@@ -296,6 +301,11 @@ class SincronizadorSistemaService
             ];
 
             $cliente ??= $this->reconciliarPorDocumento(Cliente::query(), 'cpf_cnpj', $dados['cpf_cnpj']);
+
+            if (Documento::malformado($item['cpf_cnpj'] ?? null)) {
+                $dados['cpf_cnpj'] = $cliente?->cpf_cnpj;
+                $this->avisarDocumentoMalformado('cliente', $item['id_externo']);
+            }
 
             if ($cliente) {
                 $cliente->update($dados);
@@ -755,6 +765,19 @@ class SincronizadorSistemaService
             ->when($exceto !== null, fn ($q) => $q->whereKeyNot($exceto))
             ->whereRaw("REPLACE(REPLACE(REPLACE(REPLACE(cnpj, '.', ''), '/', ''), '-', ''), ' ', '') = ?", [$cnpj])
             ->exists();
+    }
+
+    /**
+     * O documento que chegou mistura letras e números e não é um CNPJ válido:
+     * o da Matriz fica como está. O número não vai ao log — pode ser CPF.
+     */
+    private function avisarDocumentoMalformado(string $entidade, string|int $idExterno): void
+    {
+        Log::warning('Sincronização: CPF/CNPJ malformado; mantido o da Matriz.', [
+            'sistema' => $this->sistema->slug,
+            'entidade' => $entidade,
+            'id_externo' => $idExterno,
+        ]);
     }
 
     /**
