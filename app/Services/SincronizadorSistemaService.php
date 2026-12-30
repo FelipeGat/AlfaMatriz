@@ -769,11 +769,12 @@ class SincronizadorSistemaService
 
     /**
      * O documento que chegou mistura letras e números e não é um CNPJ válido:
-     * o da Matriz fica como está. O número não vai ao log — pode ser CPF.
+     * o da Matriz fica como está, e cadastro novo
+     * entra sem documento. O número não vai ao log — pode ser CPF.
      */
     private function avisarDocumentoMalformado(string $entidade, string|int $idExterno): void
     {
-        Log::warning('Sincronização: CPF/CNPJ malformado; mantido o da Matriz.', [
+        Log::warning('Sincronização: CPF/CNPJ malformado, não gravado.', [
             'sistema' => $this->sistema->slug,
             'entidade' => $entidade,
             'id_externo' => $idExterno,

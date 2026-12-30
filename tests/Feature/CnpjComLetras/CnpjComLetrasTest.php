@@ -64,6 +64,10 @@ class CnpjComLetrasTest extends TestCase
 
         // Texto em volta de documento só com números: os números, como sempre.
         $this->assertSame('12345678909', Documento::limpar('CPF 123.456.789-09'));
+        // Este CPF, somado às letras do rótulo, passa na conta do CNPJ.
+        $this->assertSame('31020019204', Documento::limpar('CPF 31020019204'));
+        $this->assertSame('31020019204', Documento::limpar('cpf 310.200.192-04'));
+        $this->assertSame('CPF31020019204', Documento::limpar('CPF31020019204'));
         $this->assertSame('12345678000190', Documento::limpar('CNPJ: 12.345.678/0001-90'));
         $this->assertSame('12345678000190', Documento::limpar('12.345.678/0001-90 matriz'));
         // O traço comprido, o espaço de documento copiado e o rótulo não estragam o CNPJ com letras.
