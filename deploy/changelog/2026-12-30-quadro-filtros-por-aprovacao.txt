@@ -1,0 +1,9 @@
+<b>📋 AlfaMatriz — Changelog 30/12/2026</b>
+
+🔎 <b>Quadro de tarefas: filtros por aprovação</b>
+• Em Mais → Situação, dá para ver o que espera aprovação na revisão, no staging e em produção.
+• Também dá para ver as já aprovadas no staging e em produção.
+• O botão "p/ concluir", no alto, mostra as aprovadas em produção que só falta encerrar.
+• Ao escolher um desses filtros, a tela vai direto à coluna com resultado, também no celular.
+
+<i>Equipe Alfa Soluções</i>
