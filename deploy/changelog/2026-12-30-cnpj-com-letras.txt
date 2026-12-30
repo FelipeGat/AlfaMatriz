@@ -1,0 +1,10 @@
+<b>📋 AlfaMatriz — Changelog 30/12/2026</b>
+
+🏢 <b>CNPJ novo, com letras</b>
+• O AlfaMatriz já aceita o CNPJ com letras em clientes, revendas e leads.
+• A busca encontra com ou sem os pontos.
+• CNPJ com letras digitado errado é recusado, com aviso na tela.
+• A sincronização com os outros sistemas e o boleto da revenda levam o CNPJ inteiro.
+• CNPJ só com números e CPF continuam como antes.
+
+<i>Equipe Alfa Soluções</i>
