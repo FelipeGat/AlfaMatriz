@@ -134,7 +134,13 @@ class Documento
     /** O CNPJ com letras que há no valor, limpo, ou null se ele não for um. */
     private static function comLetras(?string $valor): ?string
     {
-        foreach ([self::semMascara($valor), self::semRotulo($valor)] as $doc) {
+        // "CPF 310.200.192-04": com espaço depois, CPF é rótulo. Alguns CPFs, somados
+        // às três letras, também passam na conta do CNPJ. Colado, "CPF31020019204" é CNPJ.
+        $candidatos = preg_match('/^\s*CPF[\s\p{Z}]/ui', (string) $valor)
+            ? [self::semRotulo($valor)]
+            : [self::semMascara($valor), self::semRotulo($valor)];
+
+        foreach ($candidatos as $doc) {
             if (self::ehCnpjComLetras($doc)) {
                 return $doc;
             }
