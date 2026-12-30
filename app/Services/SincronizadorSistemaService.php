@@ -10,6 +10,7 @@ use App\Models\Notificacao;
 use App\Models\Revenda;
 use App\Models\Sistema;
 use App\Models\User;
+use App\Support\Documento;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -189,7 +190,7 @@ class SincronizadorSistemaService
         $criadas = $atualizadas = $ignoradas = $cnpjEmConflito = 0;
 
         foreach ($this->todasPaginas('/revendas') as $item) {
-            $cnpj = $this->normalizarDocumento($item['cnpj'] ?? null);
+            $cnpj = Documento::limpar($item['cnpj'] ?? null);
 
             // Todo produto que já nasce multi-tenant carrega uma revenda de
             // fábrica pra si mesmo — no AlfaJornada, por exemplo, uma linha
@@ -283,7 +284,7 @@ class SincronizadorSistemaService
             $dados = [
                 'nome' => $item['nome'] ?? 'Sem nome',
                 'razao_social' => $item['razao_social'] ?? null,
-                'cpf_cnpj' => $this->normalizarDocumento($item['cpf_cnpj'] ?? null),
+                'cpf_cnpj' => Documento::limpar($item['cpf_cnpj'] ?? null),
                 // `email` e `telefone` NÃO entram aqui: a tabela clientes não
                 // tem essas colunas e a atribuição em massa os descartava em
                 // silêncio. O contato mora em cliente_emails/cliente_telefones,
@@ -692,7 +693,7 @@ class SincronizadorSistemaService
      *
      * Três guardas contra casar errado — duplicar é ruim, mas fundir dois
      * clientes distintos é pior e não tem desfazer:
-     *  - documento precisa ter 11 (CPF) ou 14 (CNPJ) dígitos;
+     *  - documento precisa ter o tamanho de um CPF (11) ou de um CNPJ (14);
      *  - o resultado precisa ser único na base;
      *  - quem já está ancorado em OUTRO id externo deste mesmo sistema fica de
      *    fora, senão dois registros de lá colidiriam num só aqui.
@@ -705,8 +706,8 @@ class SincronizadorSistemaService
             return null;
         }
 
-        // Compara NORMALIZADO dos dois lados. O documento que chega já vem só
-        // com dígitos, mas o que está gravado aqui pode ter máscara: cadastro
+        // Compara NORMALIZADO dos dois lados. O documento que chega já vem
+        // sem máscara, mas o que está gravado aqui pode ter máscara: cadastro
         // feito à mão guarda "52.638.029/0001-05". Comparar cru contra
         // normalizado nunca casa — e o efeito é justamente a duplicação que
         // esta função existe para evitar. Pego no ensaio da primeira carga
@@ -754,17 +755,6 @@ class SincronizadorSistemaService
             ->when($exceto !== null, fn ($q) => $q->whereKeyNot($exceto))
             ->whereRaw("REPLACE(REPLACE(REPLACE(REPLACE(cnpj, '.', ''), '/', ''), '-', ''), ' ', '') = ?", [$cnpj])
             ->exists();
-    }
-
-    private function normalizarDocumento(?string $documento): ?string
-    {
-        if ($documento === null) {
-            return null;
-        }
-
-        $soDigitos = preg_replace('/\D/', '', $documento);
-
-        return $soDigitos === '' ? null : $soDigitos;
     }
 
     /**

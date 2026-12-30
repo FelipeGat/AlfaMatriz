@@ -9,6 +9,7 @@ use App\Models\ContaFinanceira;
 use App\Models\ContaPagar;
 use App\Models\ContaPagarAnexo;
 use App\Models\Fornecedor;
+use App\Support\Documento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -179,16 +180,20 @@ class ContaPagarController extends Controller
     private function aplicarBusca($query, string $busca)
     {
         $digitos = preg_replace('/\D/', '', $busca);
+        $trecho = Documento::trechoComLetras($busca);
         $valorBusca = str_replace(',', '.', $busca);
 
-        return $query->where(function ($qq) use ($busca, $digitos, $valorBusca) {
+        return $query->where(function ($qq) use ($busca, $digitos, $trecho, $valorBusca) {
             $qq->where('descricao', 'like', "%{$busca}%")
                 ->orWhere('valor', 'like', "%{$valorBusca}%")
-                ->orWhereHas('fornecedor', function ($f) use ($busca, $digitos) {
+                ->orWhereHas('fornecedor', function ($f) use ($busca, $digitos, $trecho) {
                     $f->where('razao_social', 'like', "%{$busca}%")
                         ->orWhere('nome_fantasia', 'like', "%{$busca}%");
                     if ($digitos !== '') {
                         $f->orWhere('cpf_cnpj', 'like', "%{$digitos}%");
+                    }
+                    if ($trecho !== null) {
+                        $f->orWhere('cpf_cnpj', 'like', "%{$trecho}%");
                     }
                 });
         });

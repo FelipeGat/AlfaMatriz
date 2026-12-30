@@ -15,14 +15,14 @@
         buscandoCep: false,
         erroCep: '',
         buscarCnpj() {
-            const digits = this.$refs.cpfCnpj.value.replace(/\D/g, '');
-            if (digits.length !== 14) {
-                this.erroCnpj = 'Digite um CNPJ válido (14 dígitos) para buscar.';
+            const cnpj = this.$refs.cpfCnpj.value.replace(/[^0-9a-z]/gi, '').toUpperCase();
+            if (!/^[0-9A-Z]{12}[0-9]{2}$/.test(cnpj)) {
+                this.erroCnpj = 'Digite um CNPJ válido (14 caracteres) para buscar.';
                 return;
             }
             this.buscandoCnpj = true;
             this.erroCnpj = '';
-            fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`)
+            fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`)
                 .then(r => { if (!r.ok) throw new Error('not found'); return r.json(); })
                 .then(d => {
                     this.$refs.razaoSocial.value = d.razao_social || '';
@@ -34,7 +34,7 @@
                     this.$refs.cidade.value = d.municipio || '';
                     this.$refs.uf.value = d.uf || '';
                 })
-                .catch(() => { this.erroCnpj = 'CNPJ não encontrado na Receita Federal.'; })
+                .catch(() => { this.erroCnpj = /[A-Z]/.test(cnpj) ? 'A busca não trouxe este CNPJ com letras. Preencha os dados à mão.' : 'CNPJ não encontrado na Receita Federal.'; })
                 .finally(() => { this.buscandoCnpj = false; });
         },
         buscarCep() {

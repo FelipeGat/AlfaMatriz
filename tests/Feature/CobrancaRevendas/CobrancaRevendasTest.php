@@ -135,6 +135,22 @@ class CobrancaRevendasTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    /** T-999: tirar as letras mandava 123450135 ao Mercado Pago. */
+    public function test_boleto_leva_o_cnpj_com_letras(): void
+    {
+        $this->cenario();
+        $dados = $this->invest->only(['dia_vencimento', 'email_financeiro', 'cep', 'logradouro', 'numero', 'bairro', 'cidade', 'uf', 'conta_financeira_id']) + ['cobranca_por_cliente' => 1];
+        $this->put(route('cobranca-revendas.revenda', $this->invest), $dados + ['cnpj' => '12.abc.345/01de-36'])->assertSessionHasErrors('cnpj');
+        $this->put(route('cobranca-revendas.revenda', $this->invest), $dados + ['cnpj' => '12.abc.345/01de-35'])->assertSessionHasNoErrors();
+        app(FaturamentoService::class)->gerarParaCompetencia('2026-10');
+        Carbon::setTestNow(Carbon::parse('2026-11-01 08:00', 'America/Sao_Paulo'));
+        $this->fakeMercadoPago();
+
+        $this->artisan('cobrancas:emitir-boletos-revendas')->assertSuccessful();
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r['payer']['identification'] === ['type' => 'CNPJ', 'number' => '12ABC34501DE35']);
+    }
+
     public function test_sem_dados_da_revenda_nao_emite_e_diz_o_que_falta(): void
     {
         $this->cenario();

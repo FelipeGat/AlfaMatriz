@@ -7,8 +7,10 @@ use App\Models\Cliente;
 use App\Models\Cobranca;
 use App\Models\Revenda;
 use App\Models\Sistema;
+use App\Rules\CnpjComLetras;
 use App\Services\GerenciadorLicencaService;
 use App\Services\ProvisionadorClienteService;
+use App\Support\Documento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -42,6 +44,7 @@ class ClienteController extends Controller
                 ->orWhere('razao_social', 'like', "%{$busca}%")
                 ->orWhere('nome_fantasia', 'like', "%{$busca}%")
                 ->orWhere('cpf_cnpj', 'like', "%{$busca}%")
+                ->when(Documento::trechoComLetras($busca), fn ($q, $trecho) => $q->orWhere('cpf_cnpj', 'like', "%{$trecho}%"))
                 ->orWhere('cidade', 'like', "%{$busca}%")))
             ->when(! $temEscopo && $filtroRevenda, fn ($q) => $q->where('revenda_id', $filtroRevenda))
             ->when($request->query('sistema'), fn ($q, $sistema) => $q->whereHas('sistemas',
@@ -700,7 +703,7 @@ class ClienteController extends Controller
         }
 
         if (! empty($data['cpf_cnpj'])) {
-            $data['cpf_cnpj'] = preg_replace('/\D/', '', $data['cpf_cnpj']);
+            $data['cpf_cnpj'] = Documento::limpar($data['cpf_cnpj']);
         }
 
         if (($data['tipo_cliente'] ?? 'AVULSO') === 'AVULSO') {
@@ -715,6 +718,9 @@ class ClienteController extends Controller
 
     private function validated(Request $request, ?int $ignoreId = null): array
     {
+        // Antes da validação: a unicidade compara com o que está gravado, sem máscara.
+        Documento::limparNoPedido($request, 'cpf_cnpj');
+
         return $request->validate([
             'revenda_id' => 'required|exists:revendas,id',
             'tipo_pessoa' => 'required|in:PF,PJ',
@@ -722,7 +728,7 @@ class ClienteController extends Controller
             'razao_social' => 'required_if:tipo_pessoa,PJ|nullable|string|max:255',
             'nome_fantasia' => 'nullable|string|max:255',
             'cpf_cnpj' => [
-                'nullable', 'string', 'max:20',
+                'nullable', 'string', 'max:20', new CnpjComLetras,
                 Rule::unique('clientes', 'cpf_cnpj')->ignore($ignoreId)->whereNull('deleted_at'),
             ],
             'tipo_cliente' => 'required|in:CONTRATO,AVULSO',

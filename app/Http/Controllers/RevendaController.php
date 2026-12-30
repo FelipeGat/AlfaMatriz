@@ -9,7 +9,9 @@ use App\Models\Perfil;
 use App\Models\Revenda;
 use App\Models\Sistema;
 use App\Models\User;
+use App\Rules\CnpjComLetras;
 use App\Services\ProvisionadorRevendaService;
+use App\Support\Documento;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -35,7 +37,8 @@ class RevendaController extends Controller
             ->when(auth()->user()->temEscopoDeRevenda(), fn ($q) => $q->where('id', auth()->user()->revenda_id))
             ->when($busca !== '', fn ($q) => $q->where(fn ($sub) => $sub
                 ->where('nome', 'like', "%{$busca}%")
-                ->orWhere('cnpj', 'like', "%{$busca}%")))
+                ->orWhere('cnpj', 'like', "%{$busca}%")
+                ->when(Documento::trechoComLetras($busca), fn ($q, $trecho) => $q->orWhere('cnpj', 'like', "%{$trecho}%"))))
             ->when($status === 'ativo', fn ($q) => $q->where('ativo', true))
             ->when($status === 'inativo', fn ($q) => $q->where('ativo', false))
             ->orderBy('nome')
@@ -387,9 +390,11 @@ class RevendaController extends Controller
 
     private function validated(Request $request, ?int $ignoreId = null): array
     {
+        Documento::limparNoPedido($request, 'cnpj');
+
         return $request->validate([
             'nome' => 'required|string|max:255',
-            'cnpj' => 'nullable|string|max:18|unique:revendas,cnpj,'.($ignoreId ?? 'NULL').',id',
+            'cnpj' => ['nullable', 'string', 'max:18', new CnpjComLetras, 'unique:revendas,cnpj,'.($ignoreId ?? 'NULL').',id'],
             'contato_nome' => 'nullable|string|max:255',
             'contato_email' => 'nullable|email|max:255',
             'contato_telefone' => 'nullable|string|max:30',
