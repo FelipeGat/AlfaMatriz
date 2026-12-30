@@ -754,9 +754,7 @@ impl Acao {
                 // Só com números, fica como foi escrito; com letras, vai limpo, que é como os outros sistemas o recebem.
                 if cnpj.chars().any(char::is_alphabetic) {
                     let gravado = self.gravado("SELECT cnpj FROM revendas WHERE id = ?", id).await?;
-                    if gravado.as_ref() != Some(cnpj) || documento::com_letras(cnpj).is_some() {
-                        *cnpj = documento::conferir(cnpj, None)?;
-                    }
+                    *cnpj = documento::conferir(cnpj, gravado.as_deref())?;
                 }
                 // A revenda removida também conta: o banco não aceita dois CNPJs iguais.
                 let dona: Option<(String, i64)> = sqlx::query_as(
@@ -944,7 +942,7 @@ impl Acao {
                         AND UPPER(REGEXP_REPLACE(cpf_cnpj, '[^0-9A-Za-z]', '')) = ? LIMIT 1",
                 )
                 .bind(atual.map_or(0, |a| a.0))
-                .bind(numero)
+                .bind(documento::sem_mascara(numero))
                 .fetch_optional(self.conexao())
                 .await?;
                 if let Some(dono) = dono {
