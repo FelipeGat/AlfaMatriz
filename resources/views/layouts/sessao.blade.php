@@ -164,14 +164,7 @@
             }
         };
 
-        const marcarAtividade = () => {
-            // Com o aviso na tela, mexer o mouse NÃO conta. É o único momento
-            // em que "ainda estou aqui" precisa ser deliberado: um esbarrão na
-            // mesa não pode segurar de pé a sessão de uma tela abandonada.
-            if (avisando) {
-                return;
-            }
-
+        const registrarAtividade = () => {
             const agora = Date.now();
             atividadeLocal = agora;
 
@@ -187,6 +180,24 @@
                 // ver `lerAtividade`
             }
         };
+
+        const marcarAtividade = () => {
+            // Com o aviso na tela, mexer o mouse NÃO conta. É o único momento
+            // em que "ainda estou aqui" precisa ser deliberado: um esbarrão na
+            // mesa não pode segurar de pé a sessão de uma tela abandonada.
+            if (avisando) {
+                return;
+            }
+
+            registrarAtividade();
+        };
+
+        // O quadro de tarefas em tela cheia é para ser OLHADO: ninguém mexe no
+        // mouse, e a ociosidade não quer dizer que a pessoa foi embora (T-994).
+        // São as duas condições porque o funil usa o mesmo
+        // `data-tela-cheia`, e a exceção é só do quadro.
+        const quadroEmTelaCheia = () => document.documentElement.hasAttribute('data-tela-cheia')
+            && document.querySelector('[data-segura-a-sessao]') !== null;
 
         @endunless
 
@@ -281,6 +292,15 @@
          * conta continua certa.
          */
         const tique = () => {
+            // Conta como ATIVIDADE, em vez de só pular o encerramento: assim a
+            // renovação do servidor continua, a outra aba parada enxerga pelo
+            // localStorage e não derruba o quadro, e ao sair da tela cheia o
+            // prazo recomeça dali. O prazo do SERVIDOR segue valendo: sessão
+            // que já morreu lá leva ao login também em tela cheia.
+            if (quadroEmTelaCheia()) {
+                registrarAtividade();
+            }
+
             const agora = Date.now();
             const restante = Math.min(prazoDoServidor, lerAtividade() + LIMITE_MS) - agora;
 

@@ -152,7 +152,7 @@
         {{-- Clicar no quadro fecha a barra flutuante da tela cheia: ela cobre a
              primeira coluna, e a saída não pode ser só o botão que a abriu. --}}
         <div x-data="quadroTarefas" @keydown.window="aoTeclar($event)"
-             @paste.window="colarImagens($event)" data-corpo-do-quadro
+             @paste.window="colarImagens($event)" data-corpo-do-quadro data-segura-a-sessao
              @click="filtrosAbertos && alternarFiltros(false)"
              class="relative flex-1 min-h-0 flex flex-col rounded-panel border border-line bg-board overflow-hidden">
             @include('tarefas._quadro', [

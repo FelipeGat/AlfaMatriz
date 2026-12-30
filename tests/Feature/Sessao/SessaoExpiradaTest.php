@@ -122,4 +122,24 @@ class SessaoExpiradaTest extends TestCase
         $this->actingAs($usuario)->get('/profile')
             ->assertSee('const LIMITE_MS = 15 * 60 * 1000;', false);
     }
+
+    /**
+     * O quadro em tela cheia não desconecta por ociosidade (T-994) — e só ele.
+     *
+     * O Funil liga o MESMO `data-tela-cheia`, então a exceção depende da marca
+     * que só o quadro de tarefas tem. Se ela sumir de lá, o monitor volta a
+     * cair; se vazar para o Funil, a sessão dele deixa de vencer.
+     */
+    public function test_so_o_quadro_de_tarefas_em_tela_cheia_segura_a_sessao(): void
+    {
+        $usuario = User::factory()->create();
+
+        $quadro = $this->actingAs($usuario)->get(route('tarefas.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-corpo-do-quadro data-segura-a-sessao', $quadro);
+        $this->assertStringContainsString("querySelector('[data-segura-a-sessao]')", $quadro);
+
+        $funil = $this->actingAs($usuario)->get(route('leads.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-corpo-do-quadro', $funil);
+        $this->assertStringNotContainsString('data-corpo-do-quadro data-segura-a-sessao', $funil);
+    }
 }
