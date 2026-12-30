@@ -101,6 +101,20 @@ class PedroBuscaDaCasaPorCnpjTest extends TestCase
         $this->assertStringContainsString('diga o motivo que a lista der e peça o CNPJ', $prompt);
     }
 
+    /** T-999: o CNPJ novo, com letras, com e sem máscara. */
+    public function test_o_cnpj_com_letras_acha_o_cliente(): void
+    {
+        app(DiretorioGestor::class)->gravar('wsl', now()->toDateTimeString(), [
+            ['id' => 802, 'nome' => 'ACADEMIA NOVA', 'fantasia' => 'ACADEMIA NOVA', 'razao' => '', 'cidade' => 'SERRA', 'empresa_id' => 3, 'empresa' => 'INVEST',
+                'telefones' => [], 'documento' => '12ABC34501DE35'],
+        ], [], []);
+
+        foreach (['12.abc.345/01de-35', '12ABC34501DE35'] as $cnpj) {
+            $this->assertSame('gestor:802', array_key_first($this->citados("orçamento para o cnpj $cnpj")));
+            $this->assertStringContainsString('ACHADO PELO CNPJ QUE ELE INFORMOU', $this->bloco("orçamento para o cnpj $cnpj"));
+        }
+    }
+
     public function test_o_pedro_diz_por_que_nao_achou(): void
     {
         $naoTem = $this->bloco('orçamento para o cliente de CNPJ 32.132.132/0001-63');

@@ -12,23 +12,42 @@ use Illuminate\Http\Request;
  * transformava 12ABC34501DE35 em 123450135, sem erro nenhum. A limpeza mora
  * num lugar só para nenhum ponto voltar a fazer isso por conta própria.
  *
- * Só o que tem a forma do CNPJ com letras é tratado diferente: o resto segue
- * a regra de sempre, só os dígitos.
+ * Letra só conta como parte do documento quando o CNPJ inteiro confere, com os
+ * dígitos verificadores. É o que separa 12ABC34501DE35 de "CPF 123.456.789-09",
+ * que também soma catorze posições.
  */
 class Documento
 {
-    /** Sem máscara, letras em maiúsculas; null quando não sobra documento. */
+    /**
+     * Sem máscara, letras em maiúsculas; null quando não sobra documento e
+     * também quando ele está malformado: cortar as letras gravaria um número
+     * que não é de ninguém. Quem precisa distinguir os dois usa `malformado`.
+     */
     public static function limpar(?string $valor): ?string
     {
-        $junto = self::semMascara($valor);
-
-        if (self::ehCnpjComLetras($junto)) {
-            return $junto;
+        if (self::malformado($valor)) {
+            return null;
         }
 
-        $digitos = preg_replace('/\D/', '', (string) $valor);
+        $doc = self::comLetras($valor) ?? preg_replace('/\D/', '', (string) $valor);
 
-        return $digitos === '' ? null : $digitos;
+        return $doc === '' ? null : $doc;
+    }
+
+    /**
+     * Mistura letras e números sem ser CNPJ com letras nem um CPF ou CNPJ
+     * inteiro com texto em volta ("CPF 123.456.789-09", "12345678000190 matriz").
+     */
+    public static function malformado(?string $valor): bool
+    {
+        $semRotulo = self::semRotulo($valor);
+
+        if (self::comLetras($valor) !== null || ! preg_match('/\p{L}/u', $semRotulo) || ! preg_match('/\d/', $semRotulo)) {
+            return false;
+        }
+
+        return ! preg_match('/^\D*(\d{14}|\d{11})\D*$/', $semRotulo, $m)
+            || (strlen($m[1]) === 11 && ! self::digitosConferem($m[1]));
     }
 
     /**
@@ -37,9 +56,7 @@ class Documento
      */
     public static function limparSeTiverLetras(?string $valor): ?string
     {
-        $junto = self::semMascara($valor);
-
-        return self::ehCnpjComLetras($junto) ? $junto : $valor;
+        return self::comLetras($valor) ?? $valor;
     }
 
     /** Campo que não veio continua sem vir: criá-lo aqui apagaria o documento gravado. */
@@ -105,11 +122,30 @@ class Documento
 
     public static function ehCnpjComLetras(string $doc): bool
     {
-        return (bool) preg_match('/^(?=.*[A-Z])[A-Z\d]{12}\d{2}$/', $doc);
+        return preg_match('/^(?=.*[A-Z])[A-Z\d]{12}\d{2}$/', $doc) && self::digitosConferem($doc);
     }
 
     public static function semMascara(?string $valor): string
     {
-        return strtoupper((string) preg_replace('/[.\/\-\s]/', '', (string) $valor));
+        // \p{Pd} e \p{Z}: o traço comprido e o espaço que vêm de texto copiado de documento.
+        return strtoupper((string) preg_replace('/[.\/\s\p{Pd}\p{Z}]/u', '', (string) $valor));
+    }
+
+    /** O CNPJ com letras que há no valor, limpo, ou null se ele não for um. */
+    private static function comLetras(?string $valor): ?string
+    {
+        foreach ([self::semMascara($valor), self::semRotulo($valor)] as $doc) {
+            if (self::ehCnpjComLetras($doc)) {
+                return $doc;
+            }
+        }
+
+        return null;
+    }
+
+    /** Sem o "CNPJ:" ou "CPF" que alguém escreveu na frente do número. */
+    private static function semRotulo(?string $valor): string
+    {
+        return (string) preg_replace('/^(CNPJ|CPF)[^A-Z\d]*/', '', self::semMascara($valor));
     }
 }

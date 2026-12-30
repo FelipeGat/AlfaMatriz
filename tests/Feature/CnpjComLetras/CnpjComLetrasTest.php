@@ -11,6 +11,7 @@ use App\Models\Revenda;
 use App\Models\Sistema;
 use App\Models\User;
 use App\Services\ProvisionadorClienteService;
+use App\Services\ProvisionadorRevendaService;
 use App\Services\SincronizadorSistemaService;
 use App\Services\Suporte\Contexto;
 use App\Support\Documento;
@@ -61,6 +62,23 @@ class CnpjComLetrasTest extends TestCase
         $this->assertNull(Documento::limpar(null));
         $this->assertNull(Documento::limpar('sem CNPJ'));
 
+        // Texto em volta de documento só com números: os números, como sempre.
+        $this->assertSame('12345678909', Documento::limpar('CPF 123.456.789-09'));
+        $this->assertSame('12345678000190', Documento::limpar('CNPJ: 12.345.678/0001-90'));
+        $this->assertSame('12345678000190', Documento::limpar('12.345.678/0001-90 matriz'));
+        // O traço comprido, o espaço de documento copiado e o rótulo não estragam o CNPJ com letras.
+        foreach (['12.ABC.345/01DE–35', "12.ABC.345/01DE-35\u{00A0}", 'CNPJ 12.ABC.345/01DE-35'] as $texto) {
+            $this->assertSame(self::LIMPO, Documento::limpar($texto), $texto);
+        }
+        // Malformado não vira outro número.
+        foreach (['12ABC34501DE3', '12ABC34501DE36', '12ABC345010135'] as $texto) {
+            $this->assertTrue(Documento::malformado($texto), $texto);
+            $this->assertNull(Documento::limpar($texto), $texto);
+        }
+        foreach (['12345678', '11.222.333/0001-44', 'isento', '', null] as $texto) {
+            $this->assertFalse(Documento::malformado($texto));
+        }
+
         $this->assertTrue(Documento::digitosConferem(self::LIMPO));
         $this->assertFalse(Documento::digitosConferem('12ABC34501DE36'));
         $this->assertTrue(Documento::digitosConferem('12312312000110'));
@@ -93,6 +111,53 @@ class CnpjComLetrasTest extends TestCase
         $this->post(route('clientes.store'), $this->dadosDoCliente(null))->assertSessionHasNoErrors();
 
         $this->assertSame(['11222333000144', null], Cliente::orderBy('id')->pluck('cpf_cnpj')->all());
+    }
+
+    public function test_cadastro_antigo_com_texto_no_campo_continua_editavel(): void
+    {
+        $this->actingAs($this->admin);
+        foreach (['isento', 'CNPJ 12.345.678/0', '12ABC34501DE36'] as $i => $antigo) {
+            $r = Revenda::create(['nome' => "Antiga $i", 'cnpj' => $antigo, 'ativo' => true]);
+            $this->put(route('revendas.update', $r), ['nome' => "Nova $i", 'cnpj' => $antigo, 'ativo' => 1])->assertSessionHasNoErrors();
+            $this->assertSame(["Nova $i", $antigo], [$r->fresh()->nome, $r->fresh()->cnpj]);
+        }
+        $c = Cliente::create(['nome' => 'Antigo', 'cpf_cnpj' => '12ABC34501DE36', 'revenda_id' => $this->revenda->id, 'ativo' => true]);
+        $this->put(route('clientes.update', $c), $this->dadosDoCliente('12ABC34501DE36'))->assertSessionHasNoErrors();
+        $this->assertSame(['Academia Nova', '12ABC34501DE36'], [$c->fresh()->nome, $c->fresh()->cpf_cnpj]);
+        // Trocar por outro malformado, não.
+        $this->put(route('clientes.update', $c), $this->dadosDoCliente('12ABC34501DE37'))->assertSessionHasErrors('cpf_cnpj');
+    }
+
+    public function test_sincronizacao_nao_troca_o_documento_por_um_malformado(): void
+    {
+        $control = Sistema::factory()->alfacontrol()->create(['token' => 'chave']);
+        $this->revenda->update(['cnpj' => self::LIMPO]);
+        $this->revenda->ancorarEm($control, '3');
+        $cliente = Cliente::create(['nome' => 'Academia', 'cpf_cnpj' => 'ABCDEFGH000195', 'revenda_id' => $this->revenda->id, 'ativo' => true]);
+        $cliente->ancorarEm($control, '7');
+        $resposta = fn (array $dados) => Http::response(['contrato' => '1.0', 'sistema' => 'alfacontrol', 'dados' => $dados]);
+        Http::preventStrayRequests();
+        Http::fake([
+            '*/api/matriz/v1/revendas*' => $resposta([['id_externo' => '3', 'nome' => 'Invest 2', 'cnpj' => '12ABC34501DE3', 'ativo' => true]]),
+            '*/api/matriz/v1/clientes*' => $resposta([['id_externo' => '7', 'nome' => 'Academia 2', 'cpf_cnpj' => 'ABCDEFGH000196', 'revenda_id_externo' => '3', 'ativo' => true]]),
+            '*/api/matriz/v1/*' => $resposta([]),
+        ]);
+
+        $this->assertTrue((new SincronizadorSistemaService($control))->sincronizar()['ok']);
+
+        $this->assertSame(['Invest 2', self::LIMPO], [$this->revenda->fresh()->nome, $this->revenda->fresh()->cnpj]);
+        $this->assertSame(['Academia 2', 'ABCDEFGH000195'], [$cliente->fresh()->nome, $cliente->fresh()->cpf_cnpj]);
+    }
+
+    public function test_envio_da_revenda_leva_as_letras(): void
+    {
+        $gym = Sistema::factory()->alfagym()->create(['token' => 'chave']);
+        $this->revenda->update(['cnpj' => self::LIMPO, 'contato_email' => 'r@teste.local']);
+        Http::fake(['*/api/matriz/v1/revendas' => Http::response(['contrato' => '1.0', 'sistema' => 'alfagym', 'dados' => ['id_externo' => '42', 'nome' => 'Invest']], 201)]);
+
+        (new ProvisionadorRevendaService($gym))->provisionar($this->revenda->fresh(), ['nome' => 'Ana', 'email' => 'ana@teste.local', 'senha' => 'senha-forte-456']);
+
+        Http::assertSent(fn (Request $r) => $r['cnpj'] === self::LIMPO);
     }
 
     public function test_revenda_grava_sem_mascara_e_nao_apaga_o_que_nao_veio(): void
@@ -132,7 +197,7 @@ class CnpjComLetrasTest extends TestCase
             ]]),
             '*/api/matriz/v1/clientes*' => Http::response(['contrato' => '1.0', 'sistema' => 'alfacontrol', 'dados' => [
                 ['id_externo' => '7', 'nome' => 'Academia', 'cpf_cnpj' => self::MASCARA, 'revenda_id_externo' => '3', 'ativo' => true],
-                ['id_externo' => '8', 'nome' => 'Cortado', 'cpf_cnpj' => '12XYZ34501DE00', 'revenda_id_externo' => '3', 'ativo' => true],
+                ['id_externo' => '8', 'nome' => 'Cortado', 'cpf_cnpj' => 'ABCDEFGH000195', 'revenda_id_externo' => '3', 'ativo' => true],
             ]]),
             '*/api/matriz/v1/*' => $vazio,
         ]);
@@ -144,7 +209,7 @@ class CnpjComLetrasTest extends TestCase
         $this->assertSame(2, Cliente::count());
         $this->assertSame(self::LIMPO, $solto->fresh()->cpf_cnpj);
         $this->assertSame('7', $solto->fresh()->idExternoNoSistema($control));
-        $this->assertSame('12XYZ34501DE00', $cortado->fresh()->cpf_cnpj);
+        $this->assertSame('ABCDEFGH000195', $cortado->fresh()->cpf_cnpj);
     }
 
     public function test_envio_ao_sistema_leva_as_letras(): void
