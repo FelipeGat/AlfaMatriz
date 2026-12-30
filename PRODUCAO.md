@@ -2,7 +2,7 @@
 
 A produção é sempre a tag mais recente desta lista. Quem cria a tag atualiza as duas partes na mesma
 hora (regra no `~/dev/CLAUDE.md`, "Lista do que está em produção"). Neste sistema a tag sai da própria `main`, então o que
-falta subir também aparece em `git log v2026.12.29.1..origin/main`; este arquivo diz qual tarefa está pronta.
+falta subir também aparece em `git log v2026.12.30..origin/main`; este arquivo diz qual tarefa está pronta.
 
 ## Na main, esperando subir
 
@@ -15,6 +15,7 @@ falta subir também aparece em `git log v2026.12.29.1..origin/main`; este arquiv
 
 | Versão | Data | Tarefas |
 |---|---|---|
+| v2026.12.30 | 30/12/2026 | T-994 |
 | v2026.12.29.1 | 29/12/2026 | sem tarefa: contador de Acompanhamentos visível no tema escuro |
 | v2026.12.29 | 29/12/2026 | sem tarefa: tema escuro mais confortável e avisos legíveis no claro |
 | v2026.12.28.2 | 28/12/2026 | T-942: aceita o link de conversa do T3 aberta por outra |
