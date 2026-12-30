@@ -1,6 +1,7 @@
 import { pedir } from './api';
 import { campoDe, camposDaAba, diaValido, existe, intervalo, naData, porDatas } from './datas';
 import { quadro } from './quadro.svelte';
+import { temPortoes } from './regras';
 import { achatar, diaIso, ORIGENS } from './texto';
 import type { Etapa, Prioridade, Tarefa } from './tipos';
 import { ui } from './ui.svelte';
@@ -9,18 +10,30 @@ export const SITUACOES = {
     esperando_mim: 'Esperando você',
     travadas: 'Travadas',
     em_curso: 'Não travadas',
-    prontas: 'Prontas p/ subir',
+    a_revisar: 'A aprovar na revisão',
+    a_testar: 'A aprovar no staging',
+    a_conferir: 'A aprovar em produção',
+    // A revisão não tem aprovadas: aprovar ali já é mandar para o staging.
+    prontas: 'Aprovadas no staging',
+    aprovadas: 'Aprovadas em produção',
     para_arquivar: 'Paradas (p/ arquivar)',
 } as const;
 export type Situacao = keyof typeof SITUACOES;
 export type Origem = keyof typeof ORIGENS;
 export type Raias = 'nenhuma' | 'responsavel' | 'sistema';
 
+/** Sem veredito nesta passagem. A reprovada não entra: ela espera correção, e não aprovação. */
+const aAprovar = (etapa: Etapa) => (t: Tarefa) => t.etapa === etapa && temPortoes(t.tipo) && !t.veredito;
+
 export const naSituacao: Record<Situacao, (t: Tarefa) => boolean> = {
     esperando_mim: (t) => t.pergunta?.para === quadro.eu.id,
     travadas: (t) => !!t.bloqueio,
     em_curso: (t) => !t.bloqueio,
+    a_revisar: aAprovar('em_revisao'),
+    a_testar: aAprovar('em_staging'),
+    a_conferir: aAprovar('em_producao'),
     prontas: (t) => t.etapa === 'em_staging' && !!t.veredito?.aprovado,
+    aprovadas: (t) => t.etapa === 'em_producao' && !!t.veredito?.aprovado,
     para_arquivar: (t) => t.parada,
 };
 

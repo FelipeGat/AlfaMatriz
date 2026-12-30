@@ -143,6 +143,24 @@
         void quadro.noticias;
         return untrack(() => filtros.procurarNoServidor());
     });
+    /** De novo com as letras carregadas: elas alargam as abas, e a última ficava cortada. */
+    function mostrarAba(el: HTMLElement) {
+        const mostrar = () => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        mostrar();
+        document.fonts.ready.then(mostrar);
+    }
+    // Em produção é a última coluna: sem ir até ela, o filtro parece não ter achado nada.
+    $effect(() => {
+        if (!filtros.situacao || ui.aba !== 'quadro' || quadro.estado !== 'pronto') return;
+        untrack(() => {
+            const etapa = quadro.etapas.find((e) => filtros.colunas[e.chave].length)?.chave;
+            if (!etapa) return;
+            ui.etapaNoCelular = etapa;
+            tick().then(() => rolagem?.querySelector(`section[data-status=${etapa}]`)?.scrollIntoView({
+                block: 'nearest', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            }));
+        });
+    });
     $effect(() => {
         void procura.termo;
         return untrack(() => procura.perguntar());
@@ -372,6 +390,7 @@
                     <div class="lg:hidden shrink-0 flex gap-1.5 overflow-x-auto px-3 pt-3">
                         {#each quadro.etapas as e (e.chave)}
                             <button type="button" onclick={() => (ui.etapaNoCelular = e.chave)} aria-pressed={ui.etapaNoCelular === e.chave}
+                                    {@attach (el) => { if (ui.etapaNoCelular === e.chave) mostrarAba(el); }}
                                     class="shrink-0 h-11 px-3 rounded-control border text-[12.5px] whitespace-nowrap {ui.etapaNoCelular === e.chave ? 'border-brand text-ink font-semibold bg-chip' : 'border-line text-ink-mute'}">
                                 {e.rotulo} <span class="ml-1 tabular text-[11px]">{filtros.colunas[e.chave].length}</span></button>
                         {/each}

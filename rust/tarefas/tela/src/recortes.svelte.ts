@@ -26,7 +26,7 @@ export interface Recorte {
     data?: boolean;
 }
 
-const ICONES_DA_SITUACAO: Record<Situacao, Desenho> = { esperando_mim: 'duvida', travadas: 'cadeado', em_curso: 'certo', prontas: 'subir', para_arquivar: 'arquivo' };
+const ICONES_DA_SITUACAO: Record<Situacao, Desenho> = { esperando_mim: 'duvida', travadas: 'cadeado', em_curso: 'certo', a_revisar: 'eye', a_testar: 'eye', a_conferir: 'eye', prontas: 'subir', aprovadas: 'check', para_arquivar: 'arquivo' };
 const ICONES_DO_TIPO: Record<string, Desenho> = { desenvolvimento: 'codigo', bug: 'alerta', operacional: 'lista' };
 
 /** Todos os filtros da aba, no mesmo molde: quem desenha não precisa saber qual é qual. */

@@ -27,7 +27,7 @@
     const abrir = (el: HTMLElement) => {
         const r = el.getBoundingClientRect();
         if (r.right > document.documentElement.clientWidth - 8) { el.style.left = 'auto'; el.style.right = '0'; }
-        el.style.maxHeight = `${Math.min(580, innerHeight - r.top - 12)}px`;
+        el.style.maxHeight = `${Math.min(740, innerHeight - r.top - 12)}px`;
         el.querySelector<HTMLElement>('[data-valor]')?.focus({ preventScroll: true });
         const fora = (e: PointerEvent) => { if (!el.parentElement!.contains(e.target as Node)) fechar(); };
         addEventListener('pointerdown', fora, true);
@@ -44,7 +44,7 @@
             {#each r.valores as v (v.valor)}
                 {const marcado = $derived(r.escolhidos.includes(v.valor))}
                 <button type="button" data-valor={v.valor} aria-pressed={marcado} onclick={() => { r.alternar(v.valor); if (!porDatas(v.valor)) fechar(); }}
-                        class="w-full h-9 max-md:h-11 flex items-center gap-2.5 px-2 rounded-tile text-left text-[13px] hover:bg-chip focus:bg-chip focus:outline-none {marcado ? 'font-semibold text-ink' : 'text-ink-dim'}">
+                        class="w-full h-8 max-md:h-11 flex items-center gap-2.5 px-2 rounded-tile text-left text-[13px] hover:bg-chip focus:bg-chip focus:outline-none {marcado ? 'font-semibold text-ink' : 'text-ink-dim'}">
                     <Sinal {v} /><span class="min-w-0 truncate">{v.rotulo}</span>
                     <span class="ml-auto pl-2 shrink-0 flex items-center gap-2 tabular text-[12px] font-normal text-ink-mute">{v.n ?? ''}<span class="h-3.5 w-3.5 text-brand-text">{#if marcado}<Icone nome="check" peso={2.4} />{/if}</span></span>
                 </button>
